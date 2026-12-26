@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>东线风云 Storm on the Eastern Front</title>
+<meta name="description" content="东线风云：浏览器里的二战东线战役级兵棋。师级单位、周回合、真实地形，从巴巴罗萨打到柏林。">
+<meta name="theme-color" content="#1a1c16">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/sef-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="menu"></div>
+<div id="game" hidden>
+  <canvas id="map" tabindex="0" aria-label="战役地图"></canvas>
+  <header id="top"></header>
+  <nav id="rail" aria-label="指挥窗口"></nav>
+  <aside id="side" aria-label="当前格信息"></aside>
+  <section id="dock">
+    <div id="minibox"><canvas id="mini" width="418" height="341" aria-label="缩略图"></canvas></div>
+    <div id="layers"></div>
+  </section>
+  <div id="modebar"></div>
+  <div id="tip" hidden></div>
+  <div id="banner" hidden></div>
+  <div id="coach" hidden></div>
+</div>
+<div id="wins"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="boot"><b>东线风云</b><span>正在展开地图</span></div>
+<script type="module" src="js/ui/main.js"></script>
+</body>
+</html>
