@@ -39,6 +39,7 @@ const good = u => u.t !== 'hq' && u.st < 2 && u.mp > 2 && !TOE[u.t].stat;
 const isM = u => TOE[u.t].mob === 'mot';
 
 export function* aiTurn(s, opt = {}) {
+  rc.v = -1; rc.m.clear();
   const P = posture(s), es = 1 - s; const D0 = fdist(s); fdist(es);
   if (opt.air !== false) { for (const a of G.air) if (a.s === s) a.auto = 1; const r = autoAir(s); if (r.length) yield { k: 'air', r }; }
   for (const u of S.divs(s)) { const p = S.pct(u); if (u.st === 0 && (p < .42 || (s === 0 && p < .5 && D0[u.h] > 2))) u.st = 1; else if (u.st === 1 && p > .72) u.st = 0; if (u.mp <= 0 && u.st !== 2) continue; }

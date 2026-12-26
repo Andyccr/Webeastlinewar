@@ -200,5 +200,5 @@ async function aiPlay(id) {
 // ---------- 引导 ----------
 function coach(i) { const c = $('#coach'), [t, x] = COACH[i], L = COACH.length; c.hidden = false; c.innerHTML = `<h3>${t}</h3><p>${x}</p><div class="row"><span class="mu">${i + 1} / ${L}</span><span class="row">${i ? `<button class="sm" data-a="coach:${i - 1}">上一步</button>` : '<button class="sm" data-a="coachx">跳过</button>'}${i < L - 1 ? `<button class="sm pri" data-a="coach:${i + 1}">下一步</button>` : '<button class="sm pri" data-a="coachx">开始指挥</button>'}</span></div>`; }
 
-Object.assign(window, { SEF: { get G() { return G; }, V, X, S, Map2, W, Save, rng, act, canAttack, N, click } });
+Object.assign(window, { SEF: { M, get G() { return G; }, V, X, S, Map2, W, Save, rng, act, canAttack, N, click } });
 boot();

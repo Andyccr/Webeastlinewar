@@ -20,8 +20,8 @@ const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = (
 export async function initMap(canvas, minimap) {
   cv = canvas; cx = cv.getContext('2d'); base = document.createElement('canvas'); bx = base.getContext('2d'); mini = minimap; mx = mini.getContext('2d');
   [low.s, low.w] = await Promise.all([img('assets/map/s_low.webp'), img('assets/map/w_low.webp')]);
-  const w = Math.ceil(M.wkm / 12.5), h = Math.ceil(M.hkm / 12.5); zonePix = { w, h, z: new Int8Array(w * h).fill(-1) };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let i = hexAtKm(Math.min(M.wkm - 14, Math.max(13, x * 12.5 + 6)), Math.min(M.hkm - 16, Math.max(15, y * 12.5 + 6))); zonePix.z[y * w + x] = i < 0 ? 2 : M.zone[i]; }
+  const w = Math.ceil(M.wkm / 12.5), h = Math.ceil(M.hkm / 12.5); zonePix = { w, h, z: new Int8Array(w * h).fill(-1), i: new Int32Array(w * h) };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let i = hexAtKm(Math.min(M.wkm - 14, Math.max(13, x * 12.5 + 6)), Math.min(M.hkm - 16, Math.max(15, y * 12.5 + 6))); zonePix.z[y * w + x] = i < 0 ? 2 : M.zone[i]; zonePix.i[y * w + x] = i; }
   addEventListener('resize', resize); resize();
 }
 function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; farOk = false; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
@@ -77,7 +77,7 @@ function paint(c, base) {
   if (mudC) { if (!wc) { wc = document.createElement('canvas'); wcx = wc.getContext('2d'); } if (wc.width !== base.width || wc.height !== base.height) { wc.width = base.width; wc.height = base.height; } wcx.setTransform(dpr, 0, 0, dpr, 0, 0); wcx.globalCompositeOperation = 'copy'; wcx.drawImage(mudC, sx(0), sy(0), M.wkm * z, M.hkm * z); wcx.globalCompositeOperation = 'source-in'; wcx.fillStyle = '#4a3a22'; wcx.fillRect(0, 0, W, H); c.globalAlpha = .34; c.drawImage(wc, 0, 0, W, H); c.globalAlpha = 1; }
   const L = [...vis()], me = V.me;
   // 控制区着色
-  if (V.opt.ctrl || V.layer === 'ctl') { const al = V.layer === 'ctl' ? .42 : .17; for (const s of [0, 1]) { c.beginPath(); for (const i of L) if (M.land[i] && G.own[i] === s) hexPath(c, i, 1.01); c.fillStyle = s ? `rgba(176,58,38,${al})` : `rgba(52,74,82,${al + .06})`; c.fill(); } }
+  if (V.opt.ctrl) { const al = .14; for (const s of [0, 1]) { c.beginPath(); for (const i of L) if (M.land[i] && G.own[i] === s) hexPath(c, i, 1.01); c.fillStyle = s ? `rgba(176,58,38,${al})` : `rgba(52,74,82,${al + .06})`; c.fill(); } }
   drawLayer(c, L, me);
   if (V.opt.grid && hw > 15) { c.beginPath(); for (const i of L) if (M.ter[i]) for (const d of [0, 1, 5]) edge(c, i, d); c.strokeStyle = `rgba(20,22,14,${Math.min(.3, (hw - 12) / 130)})`; c.lineWidth = 1; c.stroke(); }
   // 江河
@@ -120,7 +120,7 @@ function drawCities(c, L, hw) {
     if (hw > 34 && t.pop >= 2) { const n = big ? 3 : 2, s = r * 2 / n; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { if ((a * 7 + b * 3 + t.h) % 5 === 0) continue; c.fillRect(x - r + a * s + 1, y - r + b * s + 1, s - 1.6, s - 1.6); } c.strokeRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); }
     else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); }
     if (V0?.get(t.id)) { const n = V0.get(t.id), R = Math.max(9, Math.min(20, hw * .34)); c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = own ? '#a5301c' : '#33454c'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#e8b64a'; c.stroke(); c.fillStyle = '#fff3d0'; c.font = `600 ${R * 1.1}px ${NUM}`; c.fillText(n, x, y + 1); }
-    names.push([t, r]);
+    names.push([t, V0?.get(t.id) ? Math.max(r, 9, Math.min(20, hw * .34)) : r]);
   }
 }
 /** 地名画在兵牌之上，避让已有文字 */
@@ -189,7 +189,7 @@ export const clearFx = () => { fx = []; hidden = new Set(); };
 let miniC = null;
 function drawMini() {
   const w = mini.width, h = mini.height, k = w / M.wkm; if (!miniC || miniC.w !== wxKey) {
-    const o = document.createElement('canvas'); o.width = w; o.height = h; const c = o.getContext('2d'); c.drawImage(low[G.wx[2] >= 3 ? 'w' : 's'], 0, 0, w, h); for (let i = 0; i < M.N; i++) if (M.land[i]) { c.fillStyle = X.act && !X.act[i] ? 'rgba(12,14,10,.7)' : G.own[i] ? 'rgba(190,56,34,.5)' : 'rgba(44,66,74,.55)'; c.fillRect((M.cx[i] - 12.5) * k, (M.cy[i] - 11) * k, 25 * k + .5, M.rs * k + .5); }
+    const o = document.createElement('canvas'); o.width = w; o.height = h; const c = o.getContext('2d'); c.drawImage(low[G.wx[2] >= 3 ? 'w' : 's'], 0, 0, w, h); const q = document.createElement('canvas'); q.width = zonePix.w; q.height = zonePix.h; const qx = q.getContext('2d'), D = qx.createImageData(q.width, q.height); zonePix.i.forEach((i, n) => { if (i < 0 || !M.land[i]) return; D.data.set(X.act && !X.act[i] ? [12, 14, 10, 180] : G.own[i] ? [190, 56, 34, 128] : [44, 66, 74, 140], n * 4); }); qx.putImageData(D, 0, 0); c.drawImage(q, 0, 0, w, h);
     for (const u of S.divs()) { if (u.s !== V.me && det(u.h) < 1) continue; c.fillStyle = u.s ? '#ffb39c' : '#dfe8e4'; const r = Math.max(1.6, w / 190); c.fillRect(M.cx[u.h] * k - r / 2, M.cy[u.h] * k - r / 2, r, r); } o.w = wxKey; miniC = o;
   }
   mx.drawImage(miniC, 0, 0); mx.strokeStyle = '#ffd76a'; mx.lineWidth = Math.max(1.5, w / 200); mx.strokeRect((view.x - W / 2 / view.z) * k, (view.y - H / 2 / view.z) * k, W / view.z * k, H / view.z * k);

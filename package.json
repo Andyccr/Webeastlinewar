@@ -1,1 +1,1 @@
-{"name":"storm-on-the-eastern-front","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node --test tests/","sim":"node tools/sim.mjs","start":"npx http-server -c-1 ."}}
+{"name":"storm-on-the-eastern-front","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node --test","sim":"node tools/sim.mjs","start":"npx http-server -c-1 ."}}
