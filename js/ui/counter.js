@@ -50,7 +50,7 @@ export function sprite(u, z, o = {}) {
   symbol(c, T ? T.sym : 'hq', sx, sy, sw, sh, fg, u.lv);
   if (z >= 34 && d >= 3 && u.ab) { c.save(); c.translate(z * .9, z * .4); c.rotate(-Math.PI / 2); c.font = `500 ${z * .16}px "Barlow Condensed",sans-serif`; c.fillText(String(u.ab).slice(0, 5), 0, 0); c.restore(); }
   c.font = `600 ${z * .3}px "Barlow Condensed",sans-serif`;
-  if (T) { if (d >= 3) c.fillText(a != null ? `${a}·${df}` : `${df}`, z / 2, z * .79); } else if (mp != null) c.fillText(mp, z / 2, z * .79);
+  if (T) { if (d >= 3 && df != null) c.fillText(a != null ? `${a}·${df}` : `${df}`, z / 2, z * .79); } else if (mp != null) c.fillText(mp, z / 2, z * .79);
   if (T && mp != null && z >= 34) { c.font = `500 ${z * .16}px "Barlow Condensed",sans-serif`; c.fillText(mp, z * .12, z * .4); }
   // 状态角标
   if (u.iso && d >= 3) { c.fillStyle = '#e8462c'; c.beginPath(); c.arc(z - z * .1, z * .1, z * .09, 0, 7); c.fill(); }

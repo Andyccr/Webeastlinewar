@@ -24,8 +24,8 @@ export async function initMap(canvas, minimap) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let i = hexAtKm(Math.min(M.wkm - 14, Math.max(13, x * 12.5 + 6)), Math.min(M.hkm - 16, Math.max(15, y * 12.5 + 6))); zonePix.z[y * w + x] = i < 0 ? 2 : M.zone[i]; }
   addEventListener('resize', resize); resize();
 }
-function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
-export function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; for (const c of [cv, base]) { c.width = W * dpr; c.height = H * dpr; } clamp(); dirty(); }
+function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; farOk = false; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
+export function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; for (const c of [cv, base]) { c.width = W * dpr; c.height = H * dpr; } farOk = false; clamp(); dirty(); }
 export const minZ = () => Math.max(.18, Math.min(W / M.wkm, H / M.hkm) * .94);
 export function clamp() {
   view.z = Math.max(minZ(), Math.min(5.2, view.z)); const hw = W / 2 / view.z, hh = H / 2 / view.z; let [x0, y0, x1, y1] = [0, 0, M.wkm, M.hkm]; if (G?.box) { const b = boxKm(); x0 = b[0] - 160; y0 = b[1] - 160; x1 = b[2] + 160; y1 = b[3] + 160; } const pad = 140 / view.z;
@@ -42,11 +42,11 @@ export function center(h, z) { const x0 = view.x, y0 = view.y, z0 = view.z, x1 =
 export const inView = h => { const x = sx(M.cx[h]), y = sy(M.cy[h]); return x > 60 && x < W - 60 && y > 80 && y < H - 60; };
 /** 重绘：a 仅兵牌与覆盖层 */
 export function dirty(light) { if (!light) dB = true; dA = true; if (!raf) raf = requestAnimationFrame(frame); }
-export function invalidate() { supC = null; miniC = null; dirty(); }
+export function invalidate() { supC = null; miniC = null; farOk = false; dirty(); }
 
 function frame() {
   raf = 0; if (!G || !W) return; if (dB) { drawBase(); dB = false; }
-  if (dA || fx.length) { dA = false; cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(base, 0, 0); cx.setTransform(dpr, 0, 0, dpr, 0, 0); drawOver(); drawUnits(); drawTop(); drawFx(); drawMini(); }
+  if (dA || fx.length) { dA = false; cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(base, 0, 0); cx.setTransform(dpr, 0, 0, dpr, 0, 0); drawOver(); drawUnits(); drawNames(); drawTop(); drawFx(); drawMini(); }
   if (fx.length && !raf) raf = requestAnimationFrame(frame);
 }
 function range() { const hw = W / 2 / view.z + 30, hh = H / 2 / view.z + 30; return [Math.max(0, Math.floor((view.x - hw) / 25)), Math.min(M.cols - 1, Math.ceil((view.x + hw) / 25)), Math.max(0, Math.floor((view.y - hh) / M.rs)), Math.min(M.rows - 1, Math.ceil((view.y + hh) / M.rs))]; }
@@ -63,10 +63,17 @@ function masks() {
   const k = G.wx.join(''); if (k === wxKey && snowC != null) return; wxKey = k; const mk = f => { const c = document.createElement('canvas'); c.width = zonePix.w; c.height = zonePix.h; const x = c.getContext('2d'), D = x.createImageData(c.width, c.height); for (let i = 0; i < zonePix.z.length; i++) { D.data[i * 4 + 3] = f(G.wx[zonePix.z[i]]); } x.putImageData(D, 0, 0); const b = document.createElement('canvas'); b.width = c.width; b.height = c.height; const y = b.getContext('2d'); y.filter = 'blur(3px)'; y.drawImage(c, 0, 0); return b; };
   snowC = G.wx.some(w => w >= 3) ? mk(w => w >= 3 ? 255 : 0) : null; mudC = G.wx.some(w => w === 1 || w === 2) ? mk(w => w === 2 ? 255 : w === 1 ? 90 : 0) : null; if (!snowC) snowC = false;
 }
+const FAR = .58; let far = null, farOk = false;
+/** 远景：整张地图预先画成一幅，平移缩放时只需贴图 */
 function drawBase() {
-  const c = bx, z = view.z, hw = 25 * z; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a30'; c.fillRect(0, 0, W, H); masks();
+  masks(); if (view.z >= FAR) { paint(bx, base); drawCities(bx, [...vis()], 25 * view.z); return; }
+  if (!farOk) { far = far || document.createElement('canvas'); const o = { ...view }, w0 = W, h0 = H; W = Math.ceil(M.wkm * FAR); H = Math.ceil(M.hkm * FAR); if (far.width !== W * dpr || far.height !== H * dpr) { far.width = W * dpr; far.height = H * dpr; } view.x = M.wkm / 2; view.y = M.hkm / 2; view.z = FAR; paint(far.getContext('2d'), far); W = w0; H = h0; Object.assign(view, o); farOk = true; }
+  bx.setTransform(dpr, 0, 0, dpr, 0, 0); bx.fillStyle = '#1d2a30'; bx.fillRect(0, 0, W, H); bx.imageSmoothingQuality = 'medium'; bx.drawImage(far, sx(0), sy(0), M.wkm * view.z, M.hkm * view.z); drawCities(bx, [...vis()], 25 * view.z);
+}
+function paint(c, base) {
+  const z = view.z, hw = 25 * z; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a30'; c.fillRect(0, 0, W, H);
   c.imageSmoothingQuality = 'high'; drawTiles(c, 's');
-  if (snowC) { if (!wc) { wc = document.createElement('canvas'); wcx = wc.getContext('2d'); } if (wc.width !== base.width || wc.height !== base.height) { wc.width = base.width; wc.height = base.height; } wcx.setTransform(dpr, 0, 0, dpr, 0, 0); wcx.globalCompositeOperation = 'copy'; wcx.drawImage(snowC, sx(0), sy(0), M.wkm * z, M.hkm * z); wcx.globalCompositeOperation = 'source-in'; drawTilesAtop(wcx); c.drawImage(wc, 0, 0, W, H); }
+  if (snowC) { if (!wc) { wc = document.createElement('canvas'); wcx = wc.getContext('2d'); } if (wc.width !== base.width || wc.height !== base.height) { wc.width = base.width; wc.height = base.height; } wcx.setTransform(dpr, 0, 0, dpr, 0, 0); wcx.globalCompositeOperation = 'copy'; wcx.drawImage(snowC, sx(0), sy(0), M.wkm * z, M.hkm * z); wcx.globalCompositeOperation = 'source-in'; drawTilesAtop(wcx, base); c.drawImage(wc, 0, 0, W, H); }
   if (mudC) { if (!wc) { wc = document.createElement('canvas'); wcx = wc.getContext('2d'); } if (wc.width !== base.width || wc.height !== base.height) { wc.width = base.width; wc.height = base.height; } wcx.setTransform(dpr, 0, 0, dpr, 0, 0); wcx.globalCompositeOperation = 'copy'; wcx.drawImage(mudC, sx(0), sy(0), M.wkm * z, M.hkm * z); wcx.globalCompositeOperation = 'source-in'; wcx.fillStyle = '#4a3a22'; wcx.fillRect(0, 0, W, H); c.globalAlpha = .34; c.drawImage(wc, 0, 0, W, H); c.globalAlpha = 1; }
   const L = [...vis()], me = V.me;
   // 控制区着色
@@ -80,7 +87,7 @@ function drawBase() {
   // 铁路
   if (V.opt.rails && hw > 9) {
     const seg = (f, st, w, dash) => { c.beginPath(); for (const i of L) for (const d of [0, 1, 5]) if (M.rail[i] >> d & 1) { const j = M.nb[i * 6 + d]; if (f(i, j)) { c.moveTo(sx(M.cx[i]), sy(M.cy[i])); c.lineTo(sx(M.cx[j]), sy(M.cy[j])); } } c.setLineDash(dash || []); c.strokeStyle = st; c.lineWidth = w; c.stroke(); c.setLineDash([]); };
-    c.lineCap = 'butt'; const ok = (i, j) => !(G.rail[i] > 0 || G.rail[j] > 0), w = Math.max(1, hw * .035); seg(ok, 'rgba(24,22,18,.78)', w * 1.7); if (hw > 26) seg(ok, 'rgba(238,230,206,.75)', w * .7, [hw * .11, hw * .11]); seg((i, j) => !ok(i, j), 'rgba(150,38,22,.8)', w * 1.2, [hw * .06, hw * .1]);
+    c.lineCap = 'butt'; const ok = (i, j) => !(G.rail[i] > 0 || G.rail[j] > 0), w = Math.max(1, hw * .035); seg(ok, `rgba(24,22,18,${hw > 26 ? .78 : .42})`, hw > 26 ? w * 1.7 : 1.2); if (hw > 26) seg(ok, 'rgba(238,230,206,.75)', w * .7, [hw * .11, hw * .11]); seg((i, j) => !ok(i, j), 'rgba(150,38,22,.8)', w * 1.2, [hw * .06, hw * .1]);
   }
   // 局部剧本之外变暗
   if (X.act) { c.beginPath(); for (const i of L) if (!X.act[i]) hexPath(c, i, 1.02); c.fillStyle = 'rgba(14,16,12,.66)'; c.fill(); }
@@ -88,9 +95,8 @@ function drawBase() {
   if (hw > 26 && V.layer !== 'fort') for (const i of L) { const f = Math.floor(G.fort[i]); if (f >= 1 && (G.own[i] === me || det(i) >= 2)) fort(c, i, f, hw); }
   // 战线
   if (V.opt.front) { c.lineCap = 'round'; c.lineJoin = 'round'; for (const [s, col] of [[0, '#2c3a40'], [1, '#c23a22']]) { c.beginPath(); for (const i of L) if (G.own[i] === s && S.passable(i)) for (let d = 0; d < 6; d++) { const j = M.nb[i * 6 + d]; if (j >= 0 && S.passable(j) && G.own[j] !== s) edge(c, i, d, .93); } c.strokeStyle = 'rgba(245,240,220,.55)'; c.lineWidth = Math.max(2.6, hw * .11); c.stroke(); c.strokeStyle = col; c.lineWidth = Math.max(1.6, hw * .07); c.stroke(); } }
-  drawCities(c, L, hw);
 }
-function drawTilesAtop(c) { // 冬季底图只落在积雪蒙版内
+function drawTilesAtop(c, base) { // 冬季底图只落在积雪蒙版内
   const g = c.globalCompositeOperation; if (!wt) { wt = document.createElement('canvas'); wtx = wt.getContext('2d'); } if (wt.width !== base.width || wt.height !== base.height) { wt.width = base.width; wt.height = base.height; } wtx.setTransform(dpr, 0, 0, dpr, 0, 0); drawTiles(wtx, 'w'); c.globalCompositeOperation = g; c.drawImage(wt, 0, 0, W, H);
 }
 let wt, wtx;
@@ -106,7 +112,7 @@ function drawLayer(c, L, me) {
   else if (k === 'cv') { const A = new Map(); for (const u of S.divs()) if (u.s === me || det(u.h) >= 2) A.set(u.h, (A.get(u.h) || 0) + S.cv(u, 'd') * S.defMul(u.h)); fill(i => { const v = A.get(i); if (!v) return null; const t = Math.min(1, v / 40); return G.own[i] ? `rgba(196,50,30,${(.2 + .6 * t).toFixed(1)})` : `rgba(30,70,96,${(.2 + .6 * t).toFixed(1)})`; }); }
 }
 function drawCities(c, L, hw) {
-  const Q = []; for (const i of L) { const t = M.cityAt.get(i); if (t) Q.push(t); } Q.sort((a, b) => imp(b) - imp(a)); const boxes = []; const V0 = V.layer === 'vp' ? new Map(vp().L.map(x => [x[0].id, x[1]])) : null; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const Q = []; for (const i of L) { const t = M.cityAt.get(i); if (t) Q.push(t); } Q.sort((a, b) => imp(b) - imp(a)); names = []; const V0 = V.layer === 'vp' ? new Map(vp().L.map(x => [x[0].id, x[1]])) : null; c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const t of Q) {
     const x = sx(M.cx[t.h]), y = sy(M.cy[t.h]), v = imp(t); if (X.act && !X.act[t.h]) continue; const need = hw > 60 ? 0 : hw > 36 ? 2 : hw > 24 ? 5 : hw > 14 ? 9 : 16; const big = M.ter[t.h] === 8, own = G.own[t.h];
     if (v < need && !(V0?.get(t.id))) { if (hw > 14) { c.fillStyle = '#26221a'; c.beginPath(); c.arc(x, y, Math.max(1.2, hw * .05), 0, 7); c.fill(); } continue; }
@@ -114,10 +120,18 @@ function drawCities(c, L, hw) {
     if (hw > 34 && t.pop >= 2) { const n = big ? 3 : 2, s = r * 2 / n; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { if ((a * 7 + b * 3 + t.h) % 5 === 0) continue; c.fillRect(x - r + a * s + 1, y - r + b * s + 1, s - 1.6, s - 1.6); } c.strokeRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); }
     else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); }
     if (V0?.get(t.id)) { const n = V0.get(t.id), R = Math.max(9, Math.min(20, hw * .34)); c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = own ? '#a5301c' : '#33454c'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#e8b64a'; c.stroke(); c.fillStyle = '#fff3d0'; c.font = `600 ${R * 1.1}px ${NUM}`; c.fillText(n, x, y + 1); }
-    if (!V.opt.names) continue; const fs = Math.max(11, Math.min(big ? 21 : 17, (big ? 10 : 8.5) + hw * .1 + Math.min(3, t.pop * .2))); c.font = `700 ${fs}px ${FONT}`; const w = c.measureText(t.n).width, ty = y + (hw > 34 ? hw * .47 : r + fs * .72); const B = [x - w / 2 - 1, ty - fs * .52, x + w / 2 + 1, ty + fs * .52]; if (boxes.some(b => B[0] < b[2] && B[2] > b[0] && B[1] < b[3] && B[3] > b[1])) continue; boxes.push(B);
-    c.lineJoin = 'round'; c.strokeStyle = 'rgba(250,244,222,.86)'; c.lineWidth = Math.max(2.6, fs * .24); c.strokeText(t.n, x, ty); c.fillStyle = own ? '#4b150c' : '#152127'; c.fillText(t.n, x, ty);
+    names.push([t, r]);
   }
 }
+/** 地名画在兵牌之上，避让已有文字 */
+function drawNames() {
+  if (!V.opt.names) return; const c = cx, hw = 25 * view.z, boxes = []; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  for (const [t, r] of names) {
+    const x = sx(M.cx[t.h]), y = sy(M.cy[t.h]), big = M.ter[t.h] === 8, own = G.own[t.h]; const fs = Math.max(11, Math.min(big ? 20 : 16, (big ? 10 : 8.5) + hw * .09 + Math.min(3, t.pop * .2))); c.font = `700 ${fs}px ${FONT}`; const w = c.measureText(t.n).width, ty = y + (hw > 34 ? hw * .45 : r + fs * .72); const B = [x - w / 2 - 1, ty - fs * .52, x + w / 2 + 1, ty + fs * .52]; if (boxes.some(b => B[0] < b[2] && B[2] > b[0] && B[1] < b[3] && B[3] > b[1])) continue; boxes.push(B);
+    c.strokeStyle = 'rgba(250,244,222,.9)'; c.lineWidth = Math.max(2.6, fs * .24); c.strokeText(t.n, x, ty); c.fillStyle = own ? '#4b150c' : '#152127'; c.fillText(t.n, x, ty);
+  }
+}
+let names = [];
 const imp = t => t.pop + t.vp * .8 + (t.f.includes('s') ? 2 : 0);
 /** 兵牌尺寸 */
 const csz = () => { const hw = 25 * view.z; return Math.round(Math.max(7, Math.min(74, hw * (hw < 34 ? .74 : .64)))); };

@@ -7,7 +7,7 @@ import { RATES } from '../data/oob2.js';
 import * as S from './state.js';
 import { G, X, rng, log, ym, place, setSt, removeUnit } from './state.js';
 import { calcMP, sweepControl, capture } from './move.js';
-import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck } from './supply.js';
+import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots } from './supply.js';
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
 bindLoss((s, E) => bookLoss(s, E, .5));
@@ -73,7 +73,7 @@ function reinforce(s) {
 const ALARM = { berlin: [0, 'vg44', 'vg44', 'vg44'], konigsberg: [0, 'vg44', 'vg44'], breslau: [0, 'vg44', 'vg44'], budapest: [0, 'vg44'], moscow: [1, 'sr41b', 'sr41b', 'sr41b'], leningrad: [1, 'sr41b', 'sr41b'], stalingrad: [1, 'sr41b', 'sr41b'], kiev: [1, 'sr41b'], odessa: [1, 'sr41b'] };
 function alarm(s) {
   for (const k in ALARM) {
-    const [sd, ...L] = ALARM[k], c = M.city[k]; if (sd !== s || !c || G.ev['al_' + k] || G.own[c.h] !== s || !S.active(c.h) || X.fdist[s][c.h] > 7 || (s === 1 && ym() > '4212')) continue;
+    const [sd, ...L] = ALARM[k], c = M.city[k]; if (sd !== s || !c || G.ev['al_' + k] || G.own[c.h] !== s || !S.active(c.h) || X.fdist[s][c.h] > 7 || (s === 1 ? ym() > '4212' : ym() < '4306')) continue;
     G.ev['al_' + k] = G.turn; let n = 0;
     for (const t of L) { const h = S.findSpot(c.h, s, TOE[t].sz, 3); if (h < 0) break; const no = 700 + rng.i(280); const u = S.mkUnit({ t, c: s ? 'S' : 'G', n: s ? `${c.n}民兵第${++n}师` : `${c.n}要塞第${++n}师`, ab: String(no), g: 0 }, s, neediestHQ(s, s ? 'S' : 'G')?.id || 0, .8, s ? 24 : 38); G.u.push(u); X.byId.set(u.id, u); place(u, h); }
     G.fort[c.h] = Math.min(4, G.fort[c.h] + 1.5); if (n) log('event', s, `${c.n}告急，就地组建${n}个守备师，城防得到加强`, c.h);
@@ -118,7 +118,7 @@ export function beginSide() {
   const m0 = G.loss[s].men;
   if (!(G.turn === 1)) {
     production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
-  } else { network(s); if (s === 1) { R.sup = supplyPhase(s); R.rep = { men: 0, tk: 0 }; if (G.date0 === '1941-06-22') reinforce(s); } else { isoCheck(0); G.pool[0].railcap = 110; } }
+  } else { network(s); if (s === 1) { R.sup = supplyPhase(s); R.rep = { men: 0, tk: 0 }; if (G.date0 === '1941-06-22') reinforce(s); } else { isoCheck(0); G.pool[0].railcap = 110; for (const [h, rd] of depots(0)) G.dep[0][h] = { st: 1500, p: 2, rd, in: 0, dem: 0 }; } }
   forts(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
   const w = G.wx;
   for (const u of S.live(s)) {
