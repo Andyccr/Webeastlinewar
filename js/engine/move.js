@@ -17,13 +17,13 @@ export function calcMP(u) {
   if (T.mob === 'mot') b *= .22 + .78 * Math.min(1, u.fuel / 75); else b *= .6 + .4 * Math.min(1, u.sup / 45);
   b *= 1 - .45 * u.fat / 100;
   b *= leadRoll(u, 'adm') ? 1 : leadRoll(u, 'adm') ? .92 : .82;
-  if (u.s === 1) { const y = S.ym(); b *= y < '4203' ? .78 : y < '4211' ? .86 : y < '4307' ? .94 : 1; }
+  if (u.s === 1) { const y = S.ym(); b *= y < '4108' ? .55 : y < '4110' ? .68 : y < '4203' ? .78 : y < '4211' ? .82 : y < '4307' ? .87 : y < '4406' ? .93 : 1; }
   if (u.st === 2) b *= .6; if (u.iso) b *= u.iso > 1 ? .45 : .7;
   if (G.S1?.surprise && G.turn === 1 && u.s === 1) b *= .45;
   return Math.max(1, Math.round(b));
 }
 /** 作战节奏：控制区对各时期双方的迟滞系数 */
-export function tempo(s) { const y = S.ym(); return s === 0 ? (y < '4112' ? .5 : y < '4205' ? .9 : y < '4212' ? .55 : .85) : y < '4211' ? 1 : y < '4307' ? .75 : y < '4406' ? .65 : .5; }
+export function tempo(s) { const y = S.ym(); return s === 0 ? (y < '4112' ? .5 : y < '4205' ? .9 : y < '4212' ? .55 : .85) : y < '4211' ? 1.1 : y < '4307' ? 1 : y < '4406' ? .85 : .5; }
 /** 单步移动消耗；返回 Infinity 表示不可进入 */
 export function stepCost(cl, s, a, d, b, mt = 0) {
   const T = TER[M.ter[b]], foot = cl !== 'mot'; const w = G.wx[M.zone[b]];

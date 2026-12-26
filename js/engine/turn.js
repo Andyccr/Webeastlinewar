@@ -1,15 +1,16 @@
 // 回合流程、天气、事件、增援、胜负
-import { M, nbs, dist } from './geo.js';
+import { M, TER, nbs, dist, within } from './geo.js';
 import { TOE } from '../data/toe.js';
 import { SU } from '../data/equip.js';
 import { SCEN } from '../data/scen.js';
 import { RATES } from '../data/oob2.js';
 import * as S from './state.js';
-import { G, X, rng, log, ym, place, setSt, removeUnit } from './state.js';
+import { G, X, rng, log, ym, place, setSt, removeUnit, loadRein } from './state.js';
 import { calcMP, sweepControl, capture } from './move.js';
 import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots } from './supply.js';
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
+import { conq, conquestTick, initConquest, armistice } from './conquest.js';
 bindLoss((s, E) => bookLoss(s, E, .5));
 
 /** 到战线的格距（本方区域内） */
@@ -65,7 +66,7 @@ export { spawn };
 function reinforce(s) {
   const names = []; const now = G.rein.filter(r => r.s === s && r.t <= G.turn); G.rein = G.rein.filter(r => !now.includes(r));
   for (const r of now) { if (!r.free && ((r.c === 'R' && G.ev.rom) || (r.c === 'I' && G.ev.ita) || (r.c === 'H' && G.ev.hun))) continue; const u = r.toe ? buildArrive(r) : spawn(s, r.k, r.str); if (u) names.push(u.n); else if (r.tries < 4 || !r.tries) { r.tries = (r.tries || 0) + 1; r.t = G.turn + 1; G.rein.push(r); } }
-  if (!G.box) for (const [a, b, sd, k, n, str] of RATES) if (sd === s && S.inYm(a, b)) { const lim = s ? (ym() < '4301' ? 500 : 330) : 230; const f = (G.human[s] ? [1.15, 1, .9][G.diff] : [.9, 1, 1.1][G.diff]) * Math.max(0, Math.min(1, (lim - S.divs(s).length) / 80)); const c = rng.round(n * f); for (let i = 0; i < c; i++) { const u = spawn(s, k, str); if (u) names.push(u.n); } }
+  if (!G.box || conq()) for (const [a, b, sd, k, n, str] of RATES) if (sd === s && S.inYm(a, b)) { const lim = s ? (ym() < '4301' ? 440 : 330) : 230; const f = (G.human[s] ? [1.15, 1, .9][G.diff] : [.9, 1, 1.1][G.diff]) * Math.max(0, Math.min(1, (lim - S.divs(s).length) / 80)); const c = rng.round(n * f * (G.box ? .3 : 1)); for (let i = 0; i < c; i++) { const u = spawn(s, k, str); if (u) names.push(u.n); } }
   if (names.length) log('rein', s, `增援到达 ${names.length} 个单位：${names.slice(0, 6).join('、')}${names.length > 6 ? ' 等' : ''}`);
   for (const w of G.wd || []) if (w.t === G.turn && s === 0) for (const k of w.l) { const a = G.air.find(x => x.k === k); if (a) { G.air.splice(G.air.indexOf(a), 1); log('rein', 0, `${a.n}调往地中海战区`); continue; } const p = S.parseTok(k, 0, new Set(), ym()); const u = G.u.find(x => !x.dead && x.s === 0 && x.n === p.n); if (u && !u.iso) { log('rein', 0, `${u.n}调往西线`, u.h); removeUnit(u, 'wd'); } }
 }
@@ -79,7 +80,7 @@ function alarm(s) {
     G.fort[c.h] = Math.min(4, G.fort[c.h] + 1.5); if (n) log('event', s, `${c.n}告急，就地组建${n}个守备师，城防得到加强`, c.h);
   }
 }
-function buildArrive(r) { const T = TOE[r.toe]; const p = { t: r.toe, c: r.c, n: r.n, ab: r.ab, g: 0 }; const u = S.mkUnit(p, r.s, 0, .3, r.s ? 28 : 50, .15); const h = railTown(r.s, r.at ?? -1); if (h < 0) return null; const q = neediestHQ(r.s, r.c); u.hq = q?.id || 0; u.st = 1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u; }
+function buildArrive(r) { const T = TOE[r.toe]; if (r.re && G.u.some(u => !u.dead && u.s === r.s && u.n === r.n)) return null; const p = { t: r.toe, c: r.c, n: r.n, ab: r.ab, g: r.g || 0 }; const u = S.mkUnit(p, r.s, 0, .3, r.s ? 28 : 50, .15); const h = railTown(r.s, r.at ?? -1); if (h < 0) return null; const q = neediestHQ(r.s, r.c); u.hq = q?.id || 0; u.st = 1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u; }
 
 // ---------- 事件 ----------
 function quitNation(c, msg) { for (const u of G.u) if (!u.dead && u.c === c && u.s === 0) removeUnit(u, 'quit'); log('event', 1, msg); }
@@ -90,7 +91,7 @@ function events() {
     G.ev.rom = G.turn; quitNation('R', '罗马尼亚倒戈，退出轴心国阵营'); const i = G.air.findIndex(a => a.k === 'RAF'); if (i >= 0) G.air.splice(i, 1);
     for (let h = 0; h < M.N; h++) if ((M.cty[h] === 'R' || M.cty[h] === 'B') && G.own[h] === 0 && !S.at(h).length && !X.zoc[0][h] && rng.p(M.cty[h] === 'B' ? 1 : .6)) { G.own[h] = 1; if (M.rail[h]) G.rail[h] = Math.max(G.rail[h], .5); }
   }
-  if (!G.ev.fin && ((y >= '4409' && own('vyborg') === 1) || (y >= '4403' && own('narva') === 1 && own('vyborg') === 1) || (y >= '4409' && own('tallinn') === 1) || (y >= '4410'))) { G.ev.fin = G.turn; quitNation('F', '芬兰与苏联签订停战协定'); for (let h = 0; h < M.N; h++) if (M.cty[h] === 'F') G.own[h] = 1; }
+  if (!G.ev.fin && ((y >= '4409' && own('vyborg') === 1) || (y >= '4403' && own('narva') === 1 && own('vyborg') === 1) || (y >= '4409' && own('tallinn') === 1) || (y >= '4410' && own('leningrad') === 1))) { G.ev.fin = G.turn; quitNation('F', '芬兰与苏联签订停战协定'); for (let h = 0; h < M.N; h++) if (M.cty[h] === 'F') G.own[h] = 1; }
   if (!G.ev.ita && (y >= '4309')) { G.ev.ita = G.turn; if (S.live(0).some(u => u.c === 'I')) quitNation('I', '意大利投降，剩余意军撤出东线'); }
   if (!G.ev.ita2 && y === '4303') { G.ev.ita2 = 1; if (S.live(0).some(u => u.c === 'I')) { quitNation('I', '意大利第8集团军残部撤回本土'); } }
   if (G.ev.finOn == null && G.date0 === '1941-06-22' && G.turn >= 2) { G.ev.finOn = 1; for (const u of G.u) if (u.c === 'F' && u.st === 3) setSt(u, 0); if (!G.box) log('event', 0, '芬兰参战，卡累利阿地峡爆发战斗'); }
@@ -98,26 +99,44 @@ function events() {
 }
 export function evacuate(id, s = 1) { const c = M.city[id], q = G.city[id], P = G.pool[s]; if (G.own[c.h] !== s || q.ev >= 100 || q.evT === G.turn) return '无法疏散'; const cost = Math.ceil(c.ind * 2.2); if (P.railcap < cost) return '铁路运力不足'; if (!network(s).has(c.h)) return '城市已与铁路网断开'; P.railcap -= cost; q.evT = G.turn; q.ev = Math.min(100, (q.ev || 0) + 34); return null; }
 
+const PART = new Set(TER.map((t, i) => ['lwood', 'hwood', 'swamp'].includes(t.k) ? i : -1).filter(i => i >= 0));
+/** 游击队破坏敌后铁路；附近有驻军（尤其保安师）时多半失败 */
+function partisans() {
+  const y = ym(), k = (y < '4110' ? .4 : y < '4205' ? .9 : y < '4301' ? 1.8 : 3) * (G.box ? .3 : 1), D = X.fdist[0]; if (!D) return;
+  const L = []; for (let i = 0; i < M.N; i++) if (M.rail[i] && G.own[i] === 0 && M.cty[i] === 'S' && G.rail[i] <= 0 && D[i] > 5 && D[i] < 900 && PART.has(M.ter[i]) && !M.cityAt.has(i)) L.push(i);
+  if (L.length < 12) return; let hit = 0, foil = 0, h = -1;
+  for (let i = rng.round(k); i > 0; i--) { const x = rng.pick(L); let g = 0; for (const j of within(x, 4)) for (const u of S.combatAt(j, 0)) g = Math.max(g, TOE[u.t].sym === 'sec' ? .85 : dist(j, x) <= 2 ? .5 : 0); if (rng.p(g)) { foil++; continue; } G.rail[x] = .9; hit++; h = x; }
+  G.ev.pt = (G.ev.pt || 0) + hit; if (hit) log('event', 1, `游击队在敌后炸毁铁路 ${hit} 处${foil ? `，另有 ${foil} 处被驻军挫败` : ''}`, h);
+}
+/** 从已结束的战役继续打征服模式 */
+export function continueConquest() {
+  if (!G.over || (conq() && G.over.how !== 'peace')) return false; const T0 = G.T, s = G.side; G.mode = 'conq'; G.full = false; G.T = 9999; G.over = null; if (T0 < 9999) loadRein(Math.max(T0, G.turn)); if (!G.ev.p0) initConquest(); else G.ev.low = [0, 0];
+  if (s === 1) { G.turn++; G.side = 0; if (G.S1) G.S1.surprise = 0; } else G.side = 1; return true;
+}
+export function makePeace() { G.over = { r: armistice(), t: G.turn, how: 'peace' }; }
+
 // ---------- 胜利点 ----------
 export function vp() { const g = SCEN[G.sid].goal; let a = 0, t = 0, L = []; for (const c of M.cities) { const v = g ? g[c.id] || 0 : c.vp; if (!v) continue; t += v; const o = G.own[c.h]; if (o === 0) a += v; L.push([c, v, o]); } return { a, s: t - a, t, L }; }
 export const LVN = ['轴心国决定性胜利', '轴心国小胜', '平局', '苏联小胜', '苏联决定性胜利'];
 export function verdict(final) {
-  const v = vp(), c = SCEN[G.sid];
+  if (conq()) return -1; const v = vp(), c = SCEN[G.sid];
   if (!final) { if (!G.box) { if (G.own[M.city.berlin.h] === 1 && G.turn > (G.city.berlin.t || 0) + 1 && (G.side === 1)) return 4; if (G.own[M.city.moscow.h] === 0 && G.own[M.city.leningrad.h] === 0 && G.own[M.city.stalingrad.h] === 0) return 0; } if (G.box && c.goal && v.a >= v.t * .98) return 0; return -1; }
   if (G.full) { const d = dist(M.city.berlin.h, X.front[1].slice().sort((a, b) => dist(a, M.city.berlin.h) - dist(b, M.city.berlin.h))[0]); return v.a > 330 ? 0 : d > 22 ? 1 : d > 10 ? 2 : 3; }
   for (let i = 0; i < 4; i++) if (v.a >= c.lv[i]) return i; return 4;
 }
-function snapshot() { const v = vp(); const g = s => { const d = S.divs(s); return { n: d.length, men: d.reduce((a, u) => a + S.men(u), 0), tk: d.reduce((a, u) => a + S.tanks(u), 0), cv: Math.round(d.reduce((a, u) => a + S.cv(u), 0)), air: G.air.filter(a => a.s === s).reduce((a, x) => a + x.w.reduce((p, w) => p + w.n, 0), 0), loss: Math.round(G.loss[s].men), ltk: Math.round(G.loss[s].tk) }; }; G.hist.push({ t: G.turn, v: v.a, wx: G.wx.slice(), a: g(0), b: g(1) }); }
+function snapshot() { const v = vp(); const g = s => { const d = S.divs(s); return { n: d.length, men: d.reduce((a, u) => a + S.men(u), 0), tk: d.reduce((a, u) => a + S.tanks(u), 0), cv: Math.round(d.reduce((a, u) => a + S.cv(u), 0)), air: G.air.filter(a => a.s === s).reduce((a, x) => a + x.w.reduce((p, w) => p + w.n, 0), 0), loss: Math.round(G.loss[s].men), ltk: Math.round(G.loss[s].tk) }; }; G.hist.push({ t: G.turn, v: v.a, ...(conq() ? { w: G.ev.w.map(Math.round) } : {}), wx: G.wx.slice(), a: g(0), b: g(1) }); }
 
 // ---------- 回合 ----------
 export function beginSide() {
   const s = G.side, R = { t: G.turn, s };
   if (s === 0) { weather(); }
+  if (conq() && !G.ev.p0) initConquest();
   if (s === 0 || G.turn === 1) events();
+  for (const u of S.live(s)) S.setRt(u, 0);
   fdist(0); fdist(1);
   const m0 = G.loss[s].men;
   if (!(G.turn === 1)) {
-    production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
+    if (s === 0) partisans(); production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
   } else { network(s); if (s === 1) { R.sup = supplyPhase(s); R.rep = { men: 0, tk: 0 }; if (G.date0 === '1941-06-22') reinforce(s); } else { isoCheck(0); G.pool[0].railcap = 110; for (const [h, rd] of depots(0)) G.dep[0][h] = { st: 1500, p: 2, rd, in: 0, dem: 0 }; } }
   forts(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
   const w = G.wx;
@@ -131,6 +150,8 @@ export function beginSide() {
     if (u.st === 2) { if (S.leadRoll(u, 'mor') || rng.p(.35)) { setSt(u, 1); } }
     else if (u.st === 1 && !G.human[s] && S.pct(u) > .78) u.st = 0;
     if (s === 1 && u.w >= 9 && !u.g && ym() >= '4109' && ['sr41b', 'sr42', 'sr43'].includes(u.t) && rng.p(.25)) { u.g = 1; const n = 1 + G.u.filter(v => v.g && v.s === 1 && /近卫步兵师/.test(v.n)).length; const o = u.n; u.n = `近卫第${n}步兵师`; u.ab = String(n); u.mor += 8; log('event', 1, `${o}获授近卫称号，改编为${u.n}`, u.h); }
+    // 前线对峙消耗：炮击、狙击、巡逻与疾病
+    if (X.zoc[1 - s][u.h] && G.turn > 1) attrit(u, (s ? (ym() < '4301' ? .015 : .014) : .0045) * (z === 4 ? 1.3 : 1) * (1 - .1 * Math.min(4, G.fort[u.h])), 0, .5);
     u.mpm = u.mp = calcMP(u); u.moved = 0;
   }
   R.lossAtt = Math.round(G.loss[s].men - m0); G.rpt = G.rpt || [null, null]; G.rpt[s] = R;
@@ -141,7 +162,9 @@ export function endSide() {
   const s = G.side; sweepControl(s); for (const u of S.live(s)) if (u.t !== 'hq') { const e = G.own[u.h]; if (e !== s) capture(u.h, s); }
   isoCheck(1 - s);
   const mid = verdict(false);
-  if (s === 1) { snapshot(); if (mid >= 0) { G.over = { r: mid, t: G.turn }; return; } if (G.turn >= G.T) { fdist(1); G.over = { r: verdict(true), t: G.turn }; return; } G.turn++; G.side = 0; if (G.S1) G.S1.surprise = 0; } else { if (mid >= 0) { snapshot(); G.over = { r: mid, t: G.turn }; return; } G.side = 1; }
+  if (s === 1 && conq()) { const r = conquestTick(); snapshot(); if (r >= 0) { G.over = { r, t: G.turn, how: r === 2 ? 'both' : 'fall' }; return; } }
+  else if (s === 1) snapshot();
+  if (s === 1) { if (mid >= 0) { G.over = { r: mid, t: G.turn }; return; } if (G.turn >= G.T) { fdist(1); G.over = { r: verdict(true), t: G.turn }; return; } G.turn++; G.side = 0; if (G.S1) G.S1.surprise = 0; } else { if (mid >= 0) { snapshot(); G.over = { r: mid, t: G.turn }; return; } G.side = 1; }
 }
 // ---------- 行政操作 ----------
 export function buildUnit(s, toe, cost, at) { const P = G.pool[s]; if (P.ap < cost) return '行政点不足'; const T = TOE[toe]; let n = 400 + rng.i(500); while (G.u.some(u => u.n.includes('第' + n))) n++; if (T.sz !== 2 || T.lv === 'XXX' || T.lv === 'X' || T.lv === 'II') n = 100 + rng.i(180); P.ap -= cost; const name = `第${n}${T.n.replace(/^\d+(年\d+月)?型/, '').replace(/（.*?）/, '')}`; G.rein.push({ t: G.turn + 3, s, c: s ? 'S' : 'G', toe, n: name, ab: String(n), at, free: 1 }); return null; }

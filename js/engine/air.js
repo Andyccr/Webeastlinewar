@@ -56,7 +56,8 @@ export function mission(a, type, h) {
   else if (type === 'field') { let k = 0, dm = 0; for (const b of G.air) if (b.s !== s && b.h === h) { const t = total(b); for (const w of b.w) { const p = Math.min(sur ? .32 : .05, bomb / Math.max(60, t) * (sur ? .085 : .012)); const x = Math.min(w.n, rng.round(w.n * p * rng.r(.7, 1.3))); w.n -= x; k += x; const y = Math.min(w.n - w.dam, rng.round(x * .9)); if (y > 0) { w.dam += y; dm += y; } w.fat = Math.min(100, w.fat + 8); } } G.loss[1 - s].air += k; R.kill = k; R.tx = k || dm ? `地面击毁 ${k} 架，击伤 ${dm} 架` : '目标没有敌机场'; }
   else if (type === 'rail') { if (M.rail[h] && G.own[h] !== s) { const p = Math.min(.9, bomb / 260); let k = 0; for (const j of [h, ...within(h, 1)]) if (M.rail[j] && G.own[j] !== s && rng.p(j === h ? p : p * .35)) { G.rail[j] = Math.max(G.rail[j], .35 + rng.f() * .4); k++; } R.tx = k ? `炸断 ${k} 段铁路` : '铁路受轻伤，很快修复'; } else R.tx = '目标没有敌方铁路'; }
   else if (type === 'city') { const c = M.cityAt.get(h); if (c && c.ind) { const x = Math.min(12, bomb / 90 * rng.r(.6, 1.4)); G.city[c.id].d = Math.min(100, G.city[c.id].d + x); R.tx = `${c.n}工业受损 ${x.toFixed(1)}%`; } else R.tx = '目标没有工业'; }
-  else if (type === 'lift') { const T = S.combatAt(h, s); const each = T.length ? bomb / T.length * .30 : 0; for (const u of T) { u.sup = Math.min(100, u.sup + each); u.fuel = Math.min(100, u.fuel + each); u.amm = Math.min(100, u.amm + each); } R.tx = T.length ? `向 ${T.length} 个单位空投补给（各 +${Math.round(each)}%）` : '目标格没有友军'; }
+  else if (type === 'lift') { const T = S.combatAt(h, s); const each = T.length ? Math.min(14, bomb / T.length * .30) : 0; // 空投只够勉强维持
+    for (const u of T) { u.sup = Math.min(100, u.sup + each); u.fuel = Math.min(100, u.fuel + each); u.amm = Math.min(100, u.amm + each); } R.tx = T.length ? `向 ${T.length} 个单位空投补给（各 +${Math.round(each)}%）` : '目标格没有友军'; }
   if (a.s === s) log('air', s, `${a.n}${MS.n}${R.pl}：${R.tx}${I.la + I.ld ? `；空战损失 ${I.la}，击落 ${I.ld}` : ''}`, h);
   return R;
 }
@@ -73,9 +74,11 @@ export function autoAir(s, maxPer = 2) {
     const near = front.map(h => [h, dist(h, a.h)]).filter(x => x[1] <= 20); if (!near.length) continue;
     const c = near[rng.i(near.length)][0]; const rr = mission(a, 'recon', c); if (!rr.err) { out.push(rr); }
     const bom = a.w.filter(w => 'tb'.includes(AIR[w.m].role) && w.fat < 25).reduce((x, w) => x + w.n - w.dam, 0); if (bom < 40 || k >= maxPer) continue;
-    const t = []; for (const [h] of near) for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j >= 0 && G.own[j] !== s) { const v = S.defCV(j, 1 - s); if (v > 2) t.push([v + rng.f() * 3, j]); } } t.sort((x, y) => y[0] - x[0]);
+    const t = []; for (const [h] of near) for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j >= 0 && G.own[j] !== s) { const v = S.defCV(j, 1 - s); if (v > 2) { let at = 0; for (let q = 0; q < 6; q++) { const o = M.nb[j * 6 + q]; if (o >= 0) for (const u of S.combatAt(o, s)) at += S.cv(u, 'a') * (u.fat < 45 ? 1 : .4); } t.push([Math.min(v, 12) + Math.min(14, at * .8) + (M.cityAt.has(j) ? 2 : 0) + rng.f() * 3, j]); } } // 优先打击我军正要进攻的地段
+      } t.sort((x, y) => y[0] - x[0]);
     const T = G.air.find(b => b.s !== s && dist(a.h, b.h) <= 18 && total(b) > 80);
-    const r = T && rng.p(.35) ? mission(a, 'field', T.h) : t.length ? mission(a, 'unit', t[0][1]) : null; if (r && !r.err) out.push(r);
+    const rl = rng.p(.16) ? near.flatMap(([h]) => within(h, 5)).filter(j => M.rail[j] && G.own[j] !== s && G.rail[j] <= 0 && (X.fdist?.[1 - s]?.[j] ?? 0) >= 2 && dist(a.h, j) <= 22) : [];
+    const r = T && rng.p(.35) ? mission(a, 'field', T.h) : rl.length ? mission(a, 'rail', rng.pick(rl)) : t.length ? mission(a, 'unit', t[0][1]) : null; if (r && !r.err) out.push(r);
   }
   return out;
 }
@@ -95,7 +98,7 @@ export function airTurn(s, distF) {
     if (a.auto) relocate(a, distF);
   }
   // 富余飞机补建机群
-  if (S.ym() > '4108' && !G.box) for (const m in P.air) if (P.air[m] > 90 && AIR[m]) { const c = G.air.filter(a => a.s === s && a.w.length < 9 && total(a) < 1500 && !['RAF', 'VPV'].includes(a.k)).sort((a, b) => total(a) - total(b))[0]; if (c) { const w = c.w.find(z => z.m === m); if (w) { w.n += 40; w.full = Math.max(w.full || 0, w.n); } else c.w.push({ m, n: 40, dam: 0, exp: s ? 40 : 58, fat: 0, full: 60 }); P.air[m] -= 40; } }
+  if (S.ym() > '4108' && !G.box && G.air.reduce((n, a) => n + (a.s === s ? total(a) : 0), 0) < (s ? 13500 : 3800)) for (const m in P.air) if (P.air[m] > 90 && AIR[m]) { const c = G.air.filter(a => a.s === s && a.w.length < 9 && total(a) < 1500 && !['RAF', 'VPV'].includes(a.k)).sort((a, b) => total(a) - total(b))[0]; if (c) { const w = c.w.find(z => z.m === m); if (w) { w.n += 40; w.full = Math.max(w.full || 0, w.n); } else c.w.push({ m, n: 40, dam: 0, exp: s ? 40 : 58, fat: 0, full: 60 }); P.air[m] -= 40; } }
 }
 export function relocate(a, df) {
   const s = a.s, D = df || X.fdist?.[s]; if (!D) return; const d = D[a.h];

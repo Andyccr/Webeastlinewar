@@ -20,11 +20,11 @@ export const ym = (t = G.turn) => { const d = dateOf(t); return String(d.getUTCF
 export const iso = t => dateOf(t).toISOString().slice(0, 10);
 export const turnAt = s => Math.max(1, Math.ceil((Date.parse(s + 'T00:00:00Z') - Date.parse(G.date0 + 'T00:00:00Z')) / (7 * DAY)) + 1);
 const ymn = s => { const y = +s.slice(0, 2), m = +s.slice(2, 4); return y * 12 + m; };
-export const inYm = (a, b, c = ym()) => c >= a && c <= b;
+export const inYm = (a, b, c = ym()) => c >= a && (c <= b || b >= '4503'); // 1945 年 3 月以后的条目视为长期有效
 export function natMor(c, t = ym()) {
   const T = NMOR[c] || NMOR.G, k = ymn(t); let v = T[0][1];
   for (let i = 0; i < T.length; i++) { const [a, x] = T[i]; if (k >= ymn(a)) { v = x; const n = T[i + 1]; if (n && k < ymn(n[0])) v = x + (n[1] - x) * (k - ymn(a)) / (ymn(n[0]) - ymn(a)); } }
-  return v;
+  return v + (G?.ev?.wm?.[c === 'S' ? 1 : 0] || 0);
 }
 
 // ---------- 索引 ----------
@@ -37,11 +37,13 @@ export function reindex() {
 }
 export const active = h => !X.act || X.act[h] === 1;
 export const passable = h => h >= 0 && M.land[h] === 1 && active(h);
-export const zocs = u => u.t !== 'hq' && u.st !== 2;
+export const zocs = u => u.t !== 'hq' && u.st !== 2 && !u.rt;
 function put(u) { let a = X.at.get(u.h); if (!a) X.at.set(u.h, a = []); a.push(u); if (zocs(u)) for (let d = 0; d < 6; d++) { const j = M.nb[u.h * 6 + d]; if (j >= 0) X.zoc[u.s][j]++; } }
 function take(u) { const a = X.at.get(u.h); if (!a) return; const i = a.indexOf(u); if (i >= 0) a.splice(i, 1); if (!a.length) X.at.delete(u.h); if (u._z ?? zocs(u)) for (let d = 0; d < 6; d++) { const j = M.nb[u.h * 6 + d]; if (j >= 0) X.zoc[u.s][j]--; } }
 export function place(u, h) { if (u.h >= 0) take(u); u.h = h; if (h >= 0) put(u); }
 export function setSt(u, st) { const h = u.h; if (h >= 0) take(u); u.st = st; if (h >= 0) put(u); }
+/** 败退混乱：到本方下一回合开始前失去控制区 */
+export function setRt(u, v) { if (!!u.rt === !!v) return; const h = u.h; if (h >= 0) take(u); if (v) u.rt = 1; else delete u.rt; if (h >= 0) put(u); }
 export const at = h => X.at.get(h) || [];
 export const combatAt = (h, s) => at(h).filter(u => u.t !== 'hq' && (s == null || u.s === s));
 export const enemyAt = (h, s) => at(h).some(u => u.s !== s && u.t !== 'hq');
@@ -80,6 +82,8 @@ export const terMul = h => 1 + (TER[M.ter[h]].def - 1) * .75;
 export const defMul = h => terMul(h) * fortMul(G.fort[h]);
 export const defCV = (h, s) => combatAt(h, s).reduce((a, u) => a + cv(u, 'd'), 0) * defMul(h);
 
+/** 进攻协同：苏军早期各兵种协同薄弱 */
+export const coord = s => { const y = ym(); return s === 0 ? (y < '4401' ? 1 : .95) : y < '4111' ? .72 : y < '4211' ? .74 : y < '4307' ? .76 : y < '4406' ? .82 : y < '4501' ? .93 : 1; };
 export const leaderOf = u => X.lead.get(u.ld);
 export const hqOf = u => X.byId.get(u.hq);
 export function chain(u) { const o = []; let q = hqOf(u), n = 0; while (q && n++ < 6) { o.push(q); q = hqOf(q); } return o; }
@@ -161,9 +165,9 @@ const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i
 
 // ---------- 开局 ----------
 export function newGame(sid, opt = {}) {
-  const S = SCEN[sid], B = START[S.start];
+  const S = SCEN[sid], B = START[S.start], want = opt.mode || (opt.full ? 'camp' : 'scen'), mode = want === 'camp' && !S.full ? 'scen' : want;
   G = {
-    v: 2, sid, name: S.n, date0: B.date, turn: 1, T: opt.full && S.full ? S.full : S.T, full: !!(opt.full && S.full), side: 0, nid: 1, rs: opt.seed || (Date.now() & 0xffffffff) >>> 0, human: opt.human || [true, false], diff: opt.diff ?? 1, fow: opt.fow ?? true,
+    v: 2, sid, name: S.n, date0: B.date, turn: 1, T: mode === 'conq' ? 9999 : mode === 'camp' ? S.full : S.T, mode, full: mode === 'camp', side: 0, nid: 1, rs: opt.seed || (Date.now() & 0xffffffff) >>> 0, human: opt.human || [true, false], diff: opt.diff ?? 1, fow: opt.fow ?? true,
     own: new Uint8Array(M.N), own0: null, fort: new Float32Array(M.N), rail: new Float32Array(M.N), box: S.box || null,
     u: [], lead: [], air: [], pool: [{}, {}], city: {}, wx: [0, 0, 0, 0, 0], wa: 0, dep: [{}, {}], rr: [], rein: [], loss: [nl(), nl()], el: [{}, {}], hist: [], log: [], rec: [{}, {}], ev: {}, battles: [], stats: {}, over: null, S1: { surprise: B.surprise ? 1 : 0 },
   };
@@ -244,9 +248,7 @@ export function newGame(sid, opt = {}) {
   // 铁道部队
   for (const [s, n, p] of [[0, '第1野战铁道部', 4], [0, '第2野战铁道部', 4], [0, '第3野战铁道部', 4], [0, '第4野战铁道部', 4], [1, '第1铁道兵旅', 4], [1, '第6铁道兵旅', 4], [1, '第13铁道兵旅', 4], [1, '第23铁道兵旅', 4]]) G.rr.push({ s, n, p, to: null });
   // 增援
-  for (const [d, s, c, list, str] of REINF) if (d > B.date) { const t = turnAt(d); if (t <= G.T) for (const k of list.split(' ')) G.rein.push({ t, s, c, k, str }); }
-  if (G.box) G.rein = [];
-  const have = new Set(G.u.map(u => u.n)); G.rein = G.rein.filter(r => { const p = parseTok(r.k, r.s, new Set(), ym(r.t)); return !have.has(p.n); });
+  loadRein(0);
   G.wd = G.box ? [] : WITHDRAW.filter(w => w[0] > B.date).map(([d, l]) => ({ t: turnAt(d), l: l.split(' ') }));
   if (S.start === 'barb') { for (const u of G.u) if (u.c === 'F') u.st = 3; for (const u of G.u) if (u.s === 1 && u.t !== 'hq') { u.sup = 70; u.fuel = 55; u.amm = 60; } }
   if (sid === 'uran' || S.start === 'uran') for (const u of G.u) if (u.s === 0 && u.h >= 0 && M.cx[u.h] - 0 > 2050) { u.sup = 62; u.fuel = 45; u.amm = 65; }
@@ -255,6 +257,12 @@ export function newGame(sid, opt = {}) {
   return G;
 }
 const LEFT = new Set(['pz2', 'pz38', 'pz3', 'pz3l', 'pz4', 'pz4g', 'pz5', 'pz6', 'pz6b', 'stug', 'stugg', 'mard', 'hetz', 'r2']);
+/** 载入第 after 周之后、终局之前的历史增援 */
+export function loadRein(after) {
+  if (G.box) return; const have = new Set(G.u.filter(u => !u.dead).map(u => u.n)), L = [];
+  for (const [d, s, c, list, str] of REINF) if (d > G.date0) { const t = turnAt(d); if (t > after && t <= G.T) for (const k of list.split(' ')) L.push({ t, s, c, k, str }); }
+  G.rein.push(...L.filter(r => !have.has(parseTok(r.k, r.s, new Set(), ym(r.t)).n)));
+}
 export const nl = () => ({ men: 0, cap: 0, tk: 0, gun: 0, air: 0, div: 0 });
 const defSU = (s, y) => s ? (y < '4111' ? 'sap:1 gun:1' : y < '4301' ? 'sap:1 gun:1 kat:1 iptap:1' : 'sap:2 gun:2 kat:2 iptap:1') : 'pio:2 hart:1';
 export function mkHQ(s, n, c, lv, up, ld) {

@@ -8,20 +8,27 @@ import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
 import { depots, field, network } from './supply.js';
 import { autoAir, relocate } from './air.js';
+import { conq, WILL } from './conquest.js';
 import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from './turn.js';
 
 export function posture(s) {
   const y = ym(), w = G.wx[2]; let p;
-  if (s === 0) p = y <= '4111' ? { att: 1.55, ex: 1.4, wd: 9 } : y <= '4203' ? { att: 2.6, ex: .15, wd: 3 } : y <= '4204' ? { att: 2.4, ex: .3, wd: 4 } : y <= '4210' ? { att: 1.85, ex: 1, wd: 6 } : y <= '4306' ? { att: 2.2, ex: .3, wd: 3 } : y <= '4308' ? { att: 2, ex: .3, wd: 2.6 } : { att: 2.3, ex: .15, wd: 2.2 };
-  else p = y <= '4111' ? { att: 3.4, ex: .15, wd: 2.4 } : y <= '4203' ? { att: 2.7, ex: .15, wd: 5 } : y <= '4205' ? { att: 2.9, ex: .15, wd: 2.6 } : y <= '4210' ? { att: 2.9, ex: .15, wd: 2.2 } : y <= '4212' ? { att: 2.2, ex: .65, wd: 4 } : y <= '4308' ? { att: 2.9, ex: .3, wd: 5 } : y <= '4405' ? { att: 2.7, ex: .35, wd: 5 } : y <= '4412' ? { att: 2.5, ex: .5, wd: 5 } : { att: 2.2, ex: .6, wd: 5 };
+  if (s === 0) p = y <= '4111' ? { att: 1.8, ex: 1.4, wd: 9 } : y <= '4203' ? { att: 2.6, ex: .15, wd: 3 } : y <= '4204' ? { att: 2.4, ex: .3, wd: 4 } : y <= '4210' ? { att: 1.85, ex: 1, wd: 6 } : y <= '4306' ? { att: 2.2, ex: .3, wd: 3 } : y <= '4308' ? { att: 2, ex: .3, wd: 2.6 } : { att: 2.3, ex: .15, wd: 2.2 };
+  else p = y <= '4109' ? { att: 3.4, ex: .15, wd: 7 } : y <= '4111' ? { att: 3.2, ex: .15, wd: 3 } : y <= '4203' ? { att: 2.7, ex: .15, wd: 5 } : y <= '4205' ? { att: 2.9, ex: .15, wd: 2.6 } : y <= '4210' ? { att: 2.9, ex: .15, wd: 2.2 } : y <= '4212' ? { att: 2.4, ex: .4, wd: 4 } : y <= '4308' ? { att: 2.9, ex: .2, wd: 5 } : y <= '4405' ? { att: 2.7, ex: .22, wd: 5 } : y <= '4412' ? { att: 2.5, ex: .5, wd: 5 } : { att: 2.2, ex: .6, wd: 5 };
+  // 兵力对比明显不利时转入弹性防御，占优时更积极
+  const q = balance(s); if (s === 0 && y > '4111') { if (q < .5) p = { ...p, att: 3, ex: .15, wd: 1.6 }; else if (q < .75) p = { ...p, att: Math.max(p.att, 2.8), ex: Math.min(p.ex, .19), wd: Math.min(p.wd, 1.9) }; else if (q < 1) p = { ...p, att: Math.max(p.att, 2.4), ex: Math.min(p.ex, .6), wd: Math.min(p.wd, 3.5) }; else if (q > 1.35 && y > '4210') p = { ...p, att: Math.min(p.att, 2), ex: Math.max(p.ex, .8), wd: 5 }; }
+  if (s === 1 && y > '4405' && q > 2.4) p = { ...p, att: Math.min(p.att, 2.4), ex: Math.max(p.ex, .5) };
   if (w === 2) { p = { ...p, att: p.att + .7, ex: p.ex * .4 }; }
   return p;
 }
+/** 双方野战部队战斗值之比 */
+export function balance(s) { const k = G.turn * 2 + G.side; if (rb.k !== k || rb.g !== G) { const f = z => S.divs(z).reduce((a, u) => a + cv(u, 'd'), 0) * S.coord(z); rb.k = k; rb.g = G; rb.r = f(0) / Math.max(1, f(1)); } return s ? 1 / rb.r : rb.r; }
+const rb = { k: -1, g: null, r: 1 };
 function influence(s, k, r) { const a = new Float32Array(M.N); for (const u of S.divs(s)) { const v = cv(u, k), m = TOE[u.t].mob === 'mot' ? r + 1 : r; for (const h of within(u.h, m)) a[h] += v * (1 - dist(h, u.h) / (m + 1.5)); } return a; }
 const influence1 = s => { const a = new Float32Array(M.N); for (const u of S.divs(s)) if (isM(u) && u.mp > 14 && u.fuel > 25) for (const h of within(u.h, 4)) a[h] += .5; return a; };
 function objectives(s) {
-  const g = SCEN[G.sid].goal, y = ym(), o = [];
-  for (const c of M.cities) { if (!S.active(c.h) || G.own[c.h] === s) continue; let v = (g ? (g[c.id] || 0) * 1.1 : c.vp) + c.pop * .15; if (v < 2) continue; if (s === 0 && !g) { if (y >= '4205' && y <= '4212') v *= ['grozny', 'maikop', 'stalingrad', 'rostov', 'voronezh', 'krasnodar', 'astrakhan'].includes(c.id) ? 2.2 : .55; } if (M.cty[c.h] === 'F') v *= .2; o.push({ h: c.h, v, c }); }
+  const g = SCEN[G.sid].goal, y = ym(), o = [], KW = conq() && !G.box ? WILL[1 - s] : null;
+  for (const c of M.cities) { if (!S.active(c.h) || G.own[c.h] === s) continue; let v = (g ? (g[c.id] || 0) * 1.1 : c.vp) + c.pop * .15; if (KW) v = v * .6 + (KW[c.id] || 0) * 1.3; if (v < 2) continue; if (s === 0 && !g) { if (y >= '4205' && y <= '4212') v *= ['grozny', 'maikop', 'stalingrad', 'rostov', 'voronezh', 'krasnodar', 'astrakhan'].includes(c.id) ? 2.2 : .55; } if (M.cty[c.h] === 'F') v *= .2; o.push({ h: c.h, v, c }); }
   return o;
 }
 /** 目标引力场：越大越值得占 */
@@ -71,8 +78,8 @@ export function* aiTurn(s, opt = {}) {
   return n;
 }
 function targets(s, pf) {
-  const es = 1 - s, o = [], seen = new Set(), mo = influence1(s);
-  for (const u of S.divs(es)) { if (seen.has(u.h) || !S.active(u.h)) continue; seen.add(u.h); let own = 0; for (const j of nbs(u.h)) if (passable(j) && (G.own[j] === s || at(j).some(v => v.s === s) || X.zoc[s][j])) own++; if (!own) continue; const d = S.defCV(u.h, es); const c = M.cityAt.get(u.h); const iso = combatAt(u.h, es).every(v => v.iso); o.push({ h: u.h, sc: pf[u.h] * 6 + (c ? c.vp * .5 : 0) + (iso ? 3 : 0) + own * .6 + combatAt(u.h, es).length * .7 + Math.min(6, mo[u.h] * 1.6) - d * .12 + rng.f() }); }
+  const es = 1 - s, o = [], seen = new Set(), mo = influence1(s), rel = new Uint8Array(M.N); for (const u of S.divs(s)) if (u.iso) for (const h of within(u.h, 2)) rel[h] = Math.min(9, rel[h] + 2);
+  for (const u of S.divs(es)) { if (seen.has(u.h) || !S.active(u.h)) continue; seen.add(u.h); let own = 0; for (const j of nbs(u.h)) if (passable(j) && (G.own[j] === s || at(j).some(v => v.s === s) || X.zoc[s][j])) own++; if (!own) continue; const d = S.defCV(u.h, es); const c = M.cityAt.get(u.h); const iso = combatAt(u.h, es).every(v => v.iso); o.push({ h: u.h, sc: pf[u.h] * 6 + (c ? c.vp * .5 : 0) + (iso ? 3 : 0) + rel[u.h] + own * .6 + combatAt(u.h, es).length * .7 + Math.min(6, mo[u.h] * 1.6) - d * .12 + rng.f() }); }
   return o.sort((a, b) => b.sc - a.sc);
 }
 const rc = { v: -1, m: new Map() };
@@ -105,9 +112,9 @@ function* exploit(s, P, pf, D0) {
     if (combatAt(u.h, s).length === 1 && G.own[u.h] === s && X.zoc[es][u.h] && P.ex < .5) continue;
     const R = reach([u]); const C = []; const my = cv(u, 'd');
     for (const [h, r] of R) {
-      if (!canStack(h, [u])) continue; const dep = depth(h, D0, s); if (dep > Math.min(7, 1 + 11 * P.ex)) continue;
-      let sc = pf[h] * 5 + dep * .55 * P.ex; const c = M.cityAt.get(h); if (c && G.own[h] === es) sc += Math.min(8, c.vp) * .9 + 1; if (M.rail[h] && G.own[h] === es) sc += 1.2;
-      sc -= Math.max(0, eA[h] - my * 1.6) * .35; if (dep > 2) { let sup = 99; for (const x of spear) sup = Math.min(sup, dist(x, h)); sc -= Math.min(sup, dist(h, u.h)) > 4 ? 2.5 : 0; if (spear.some(x => dist(x, h) <= 3 && dist(x, h) >= 2)) sc += 1.4; }
+      if (!canStack(h, [u])) continue; const dep = depth(h, D0, s); if (dep > Math.min(P.ex > 1 ? 9 : 7, 1 + 11 * P.ex)) continue;
+      let sc = pf[h] * 5 + dep * (P.ex > 1 ? 1.5 : .55 * P.ex); const c = M.cityAt.get(h); if (c && G.own[h] === es) sc += Math.min(8, c.vp) * .9 + 1; if (M.rail[h] && G.own[h] === es) sc += 1.2;
+      sc -= Math.max(0, eA[h] - my * 1.6) * (P.ex > 1 ? .1 : .35); if (dep > 2) { let sup = 99; for (const x of spear) sup = Math.min(sup, dist(x, h)); sc -= Math.min(sup, dist(h, u.h)) > 4 ? 1.5 : 0; if (spear.some(x => dist(x, h) <= 3 && dist(x, h) >= 2)) sc += 1.4; }
       sc += (M.ter[h] === 7 ? .5 : 0) - (combatAt(h, s).length) * .9; C.push([sc, h]);
     }
     if (!C.length) continue; C.sort((a, b) => b[0] - a[0]);
@@ -161,7 +168,7 @@ function* line(s, P, pf) {
   const es = 1 - s, D = fdist(s), F = X.front[s]; if (!F.length) return; const eA = influence(es, 'a', 3), oD = influence(s, 'd', 2); const Y = ym();
   // 各地段后撤深度
   const back = new Map(); const g = SCEN[G.sid].goal;
-  for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]); let k = 0; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= 8); if (c && k) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
+  for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= 8); if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
   // 每格对应最近前线格的后撤深度，得到目标防线
   const near = new Int32Array(M.N).fill(-1); { let f = F.slice(); for (const h of f) near[h] = h; while (f.length) { const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && near[j] < 0 && passable(j) && G.own[j] === s) { near[j] = near[x]; n.push(j); } } f = n; } }
   const need = new Map(); const obj = SCEN[G.sid].goal;
@@ -171,8 +178,9 @@ function* line(s, P, pf) {
   const U = S.divs(s).filter(u => u.st !== 3); const fixed = U.filter(u => !good(u) || TOE[u.t].stat); for (const u of fixed) have.set(u.h, (have.get(u.h) || 0) + Math.max(.6, cv(u, 'd') * .5));
   const val = u => Math.max(.7, Math.min(4.5, cv(u, 'd') * (s ? .75 : .42)));
   const reserve = (u) => isM(u) && P.ex > .5 && TOE[u.t].sym !== 'mot';
-  const mv = U.filter(u => !fixed.includes(u)).sort((a, b) => (D[a.h] - D[b.h]) || (a.mp - b.mp)); const far = [];
+  const mv = U.filter(u => !fixed.includes(u)).sort((a, b) => (D[a.h] - D[b.h]) || (a.mp - b.mp)); const far = []; transfer(s, mv, need, eA, oD, D);
   for (const u of mv) {
+    if (u.tr) { far.push(u); continue; }
     if (u.st === 1 && S.pct(u) < .5 && D[u.h] <= 3 && F.length < mv.length * 1.2) { const h = rearHex(u.h, s, 3, 7); const R = reachC(u); if (h >= 0 && R.has(h) && canStack(h, [u])) { const f = u.h; if (combatAt(f, s).length > 1 || eA[f] < 3) { const r = moveStack([u], h, reach([u])); if (r) yield { k: 'move', u, f, path: r.path }; continue; } } }
     if (u.st === 1 && S.pct(u) < .5 && D[u.h] >= 3) continue;
     const R = reach([u]); let b = -1, bs = -1e9; const v = val(u), rs = reserve(u);
@@ -184,12 +192,23 @@ function* line(s, P, pf) {
   }
   // 远处部队：铁路机动或行军
   const gaps = [...need].map(([h, w]) => [w - cover(h) + (rng.f() * .4), h]).sort((a, b) => b[0] - a[0]);
-  let rr = 0; for (const u of far) {
-    if (!gaps.length) break; let bi = 0, bs = -1e9; for (let i = 0; i < Math.min(gaps.length, 60); i++) { const sc = gaps[i][0] * 6 - dist(gaps[i][1], u.h) * (isM(u) ? .25 : .5); if (sc > bs) { bs = sc; bi = i; } } const tg = gaps[bi][1]; gaps[bi][0] -= val(u); const d = dist(tg, u.h);
+  const net = network(s); let rr = 0; for (const u of far.sort((a, b) => (b.tr ? 1 : 0) - (a.tr ? 1 : 0))) {
+    if (!gaps.length) break; let bi = 0, bs = -1e9; for (let i = 0; i < Math.min(gaps.length, 60); i++) { const sc = gaps[i][0] * 6 - dist(gaps[i][1], u.h) * (isM(u) ? .25 : .5); if (sc > bs) { bs = sc; bi = i; } } if (u.tr) { let q = 1e9; for (let i = 0; i < gaps.length; i++) { const z = dist(gaps[i][1], u.tr.h) - gaps[i][0] * .8; if (z < q) { q = z; bi = i; } } } const tg = gaps[bi][1]; gaps[bi][0] -= val(u); const d = dist(tg, u.h);
     if (d > 9 && rr < 60 && G.pool[s].railcap > railCost(u) && u.mp >= u.mpm * .5) { const net = railReach(u.h, s); if (net.size > 5) { let b = -1, bd = d - 5; for (const h of net.keys()) { const q = dist(h, tg); if (q < bd && D[h] >= 2 && canStack(h, [u])) { bd = q; b = h; } } if (b >= 0) { const f = u.h; const r = railMove([u], b); if (r.ok) { rr++; yield { k: 'rail', u, f, to: b }; continue; } } } }
-    const R = reach([u]); let b = -1, bd = d; for (const [h, r] of R) { if (!canStack(h, [u])) continue; const q = dist(h, tg) + (X.zoc[es][h] ? 1 : 0) + r.c * .01 + (D[h] < 1 && !need.has(h) ? 2 : 0); if (q < bd) { bd = q; b = h; } } if (b >= 0 && b !== u.h) { const f = u.h, r = moveStack([u], b, R); if (r) yield { k: 'move', u, f, path: r.path }; }
+    const R = reach([u]); let b = -1, bd = d; for (const [h, r] of R) { if (!canStack(h, [u])) continue; const q = (d > 14 && net.has(h) ? Math.min(dist(h, tg), 5) : dist(h, tg)) + (X.zoc[es][h] ? 1 : 0) + r.c * .01 + (D[h] < 1 && !need.has(h) ? 2 : 0); if (q < bd) { bd = q; b = h; } } if (b >= 0 && b !== u.h) { const f = u.h, r = moveStack([u], b, R); if (r) yield { k: 'move', u, f, path: r.path }; }
   }
 }
+/** 战略调动：战线出现大缺口时，从压力小的地段抽调部队，途中数周保持目标 */
+function transfer(s, mv, need, eA, oD, D) {
+  for (const u of mv) if (u.tr && (G.turn > u.tr.t + 5 || dist(u.h, u.tr.h) <= 5 || u.iso)) delete u.tr;
+  const net = network(s), hole = []; for (const [h, w] of need) if (oD[h] < .9) { let k = 0; for (const x of hole) if (dist(x[1], h) < 3) k++; if (k < 1) hole.push([w + Math.min(4, eA[h] * .2) + (M.cityAt.get(h) ? 1 : 0), h]); }
+  if (hole.length < 3) return; for (const u of mv) if (u.tr) { let b = -1, bd = 7; hole.forEach((x, i) => { const d = dist(x[1], u.tr.h); if (d < bd) { bd = d; b = i; } }); if (b >= 0) hole.splice(b, 1); }
+  hole.sort((a, b) => b[0] - a[0]); const lim = Math.min(hole.length, Math.ceil(mv.length * .06)), used = new Set();
+  const C = mv.filter(u => !u.tr && u.c !== 'F' && !u.iso && u.st === 0 && u.mp > 3 && (combatAt(u.h, s).length > 1 || nbs(u.h).some(j => combatAt(j, s).length > 1) || D[u.h] > 1)).map(u => [oD[u.h] / (2 + eA[u.h]) + (D[u.h] > 1 ? 1 : 0) + (net.has(u.h) ? .15 : 0), u]).sort((a, b) => b[0] - a[0]);
+  let n = 0; for (const [q, u] of C) { if (n >= lim || q < .4) break; if (used.has(u.h)) continue; const t = hole.map(x => [x[0] - dist(x[1], u.h) * .06, x]).sort((a, b) => b[0] - a[0])[0]; if (!t) break; if (dist(t[1][1], u.h) < 5) continue; hole.splice(hole.indexOf(t[1]), 1); u.tr = { h: t[1][1], t: G.turn }; used.add(u.h); for (const j of nbs(u.h)) used.add(j); n++; }
+}
+/** 突出部程度：半径 6 格内敌控陆地的比例，平直战线约 .5 */
+function salient(h, s) { let e = 0, n = 0; for (const j of within(h, 6)) if (passable(j)) { n++; if (G.own[j] !== s) e++; } return n > 40 ? e / n : .5; }
 export function hqMoves(s) {
   const D = fdist(s); for (const q of G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.h >= 0).sort((a, b) => a.lv - b.lv)) {
     if (q.lv >= 4) { if (D[q.h] < 8) { const h = rearHex(q.h, s, 8, 20); if (h >= 0) place(q, h); } continue; }

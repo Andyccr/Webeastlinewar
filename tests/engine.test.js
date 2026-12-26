@@ -22,6 +22,21 @@ test('同一种子结果一致', () => { const run = () => { start('road'); for 
 test('存档往返后继续推进，结果一致', () => { start('road'); side(); side(); const t = Save.pack(); side(); side(); const a = S.divs().map(u => [u.id, u.h, S.men(u)]); Save.restore(t); assert.equal(Save.pack(), t); side(); side(); sane('读档'); assert.ok(a.length && S.divs().length); });
 test('移动：扣除机动力、占领土地、不超过堆叠', () => { start('road'); const u = S.divs(0).filter(u => S.toe(u).sym === 'arm').sort((a, b) => V.reach([b]).size - V.reach([a]).size)[0], R = V.reach([u]); const h = [...R.keys()].filter(h => S.G.own[h] === 1 && V.canStack(h, [u]))[0]; assert.ok(h); const mp = u.mp, c = R.get(h).c; const r = V.moveStack([u], h, R); assert.equal(r.path.at(-1), h); assert.equal(S.G.own[h], 0); assert.ok(Math.abs(u.mp - (mp - c)) < 1e-6); });
 test('战斗：双方都有损失，弹药与机动力下降', () => { start('barb'); let n = 0; for (const u of S.divs(0)) { const h = nbs(u.h).find(j => S.combatAt(j, 1).length); if (h == null || !C.canAttack(u, h, true)) continue; const m0 = S.men(u), a0 = u.amm; const r = C.attack([u], h); assert.ok(r.a0.men > 0 && r.d0.men > 0); assert.ok(S.men(u) <= m0 && u.amm < a0); assert.equal(r.win, r.r >= 2 || r.r === 2); if (++n > 25) break; } assert.ok(n > 5); sane('战斗后'); });
-test('被围部队得不到补给', () => { start('uran'); for (let i = 0; i < 12 && !S.divs(0).some(u => u.iso > 1); i++) side(); const u = S.divs().find(u => u.iso > 1); assert.ok(u); assert.ok(S.supF(u) < 1); });
+test('被围部队得不到补给', () => { start('uran'); for (let i = 0; i < 12 && !S.divs().some(u => u.iso > 2); i++) side(); const u = S.divs().find(u => u.iso > 2); assert.ok(u); assert.ok(S.supF(u) < 1); });
 test('组建与换将扣除行政点', () => { start('barb'); const P = S.G.pool[0]; P.ap = 30; assert.equal(T.buildUnit(0, 'gs', 10), null); assert.equal(P.ap, 20); const q = S.G.u.find(u => u.t === 'hq' && u.lv === 2 && u.s === 0), l = S.mkLeader(0, null, 3); assert.equal(T.changeLeader(q, l), null); assert.equal(q.ld, l.id); assert.ok(P.ap < 20); });
 test('短剧本能打到结局', () => { start('road'); for (let i = 0; i < 40 && !S.G.over; i++) side(); assert.ok(S.G.over && S.G.over.r >= 0 && S.G.over.r <= 4); });
+const Q = await import('../js/engine/conquest.js');
+test('征服模式：要地比重合计 100，且城市都存在', () => { for (const w of Q.WILL) { assert.equal(Object.values(w).reduce((a, b) => a + b, 0), 100); for (const k in w) assert.ok(M.city[k], k); } });
+test('征服模式：首都失守不结束战争，意志降到底并持续两周才投降', () => {
+  start('bagr', { mode: 'conq' }); const G = S.G; assert.equal(G.mode, 'conq'); assert.ok(Q.will(0).v > 50 && Q.will(1).v > 80);
+  G.own[M.city.berlin.h] = 1; assert.equal(Q.conquestTick(), -1); assert.ok(G.ev.cap0 && G.ev.wm[0] < 0);
+  for (const k in Q.WILL[0]) G.own[M.city[k].h] = 1; assert.ok(Q.will(0).v <= Q.FALL); assert.equal(Q.conquestTick(), -1); assert.equal(Q.conquestTick(), 4);
+  for (const k in Q.WILL[0]) G.own[M.city[k].h] = 0; assert.equal(Q.conquestTick(), -1); assert.equal(G.ev.low[0], 0);
+});
+test('普通剧本结束后可以继续征服，停战后也可以', () => {
+  start('vist'); const G = S.G; G.T = 1; side(); side(); assert.ok(G.over); const t = G.turn; assert.equal(T.continueConquest(), true); assert.equal(G.over, null); assert.equal(G.side, 0); assert.equal(G.turn, t + 1); T.beginSide(); sane('继续'); side(); side(); assert.ok(G.over || G.turn === t + 2);
+  G.over = null; T.makePeace(); assert.equal(G.over.how, 'peace'); assert.ok(T.continueConquest()); assert.equal(G.over, null);
+});
+test('征服模式越过 1945 年仍能生产与推进', () => { start('vist', { mode: 'conq' }); S.G.turn = 90; T.beginSide(); assert.ok(S.ym() > '4509'); sane('1946'); side(); assert.ok(S.G.pool[1].armW > 0 && S.G.pool[1].menW > 0); side(); sane('1946 后'); });
+test('征服模式存档往返一致', () => { start('road', { mode: 'conq' }); side(); side(); const t = Save.pack(); Save.restore(t); assert.equal(Save.pack(), t); assert.ok(Q.conq()); });
+test('局部剧本的征服模式能分出胜负', () => { start('road', { mode: 'conq' }); for (let i = 0; i < 120 && !S.G.over; i++) side(); assert.ok(S.G.over); });

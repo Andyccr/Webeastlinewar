@@ -10,6 +10,7 @@ import { estimate, canAttack, atkCost, riverMul } from '../engine/combat.js';
 import { depotCap, prodRates, popCap } from '../engine/supply.js';
 import { total, indCap } from '../engine/air.js';
 import { vp, LVN, leaderCost, changeLeader, reassign, buildUnit } from '../engine/turn.js';
+import { conq, will, keyCities, oil, captured, FALL } from '../engine/conquest.js';
 import { WXN } from '../engine/move.js';
 import { V, det, selUnits, blur, saveOpt } from './view.js';
 import { badge } from './counter.js';
@@ -26,11 +27,27 @@ on({ sort: ([id, k]) => { st[id + 'd'] = st[id + 's'] === k ? !st[id + 'd'] : fa
 const sorted = (id, L, get, def) => { const k = st[id + 's'] || (st[id + 's'] = def), d = st[id + 'd'] ? 1 : -1; return L.slice().sort((a, b) => { const x = get(a, k), y = get(b, k); return (typeof x === 'string' ? x.localeCompare(y, 'zh') : x - y) * d; }); };
 const me = () => V.me;
 
+// ---------- 参谋要点 ----------
+/** 本周最值得处理的事，每条可点击定位 */
+export function brief(s = me()) {
+  const o = [], es = 1 - s, F = X.fdist?.[s], own = S.divs(s), grp = L => { const g = []; for (const u of L) { const q = g.find(z => dist(z[0].h, u.h) <= 4); q ? q.push(u) : g.push([u]); } return g.sort((a, b) => b.length - a.length); };
+  for (const g of grp(own.filter(u => u.iso)).slice(0, 3)) o.push([3, `${placeName(g[0].h)}附近 ${g.length} 个单位被围${Math.max(...g.map(u => u.iso)) > 2 ? '，已接近断粮' : ''}`, g[0].h]);
+  for (const g of grp(S.divs(es).filter(u => u.iso && det(u.h) >= 2)).slice(0, 3)) if (g.length > 1) o.push([2, `${placeName(g[0].h)}附近的 ${g.length} 个敌军单位已被切断，可以围歼`, g[0].h]);
+  const K = conq() ? keyCities(s).sort((a, b) => b[1] - a[1]) : vp().L.filter(x => x[2] === s).map(x => [x[0], x[1]]).sort((a, b) => b[1] - a[1]);
+  let n = 0; for (const [c, w] of K.slice(0, 24)) if (n < 3 && G.own[c.h] === s && F && F[c.h] <= 3 && S.active(c.h)) { const d = S.combatAt(c.h, s).length; if (d < 2) { n++; o.push([d ? 1 : 3, `${c.n}距前线 ${Math.max(1, F[c.h]) * 25} 公里，${d ? '只有一个单位' : '没有部队'}驻守`, c.h]); } }
+  const hole = (X.front?.[s] || []).filter(h => !S.combatAt(h, s).length && !X.zoc[s][h] && nbs(h).some(j => S.combatAt(j, es).length && det(j) >= 1)); if (hole.length) o.push([2, `战线有 ${hole.length} 处无人防守的缺口与敌军相接`, hole[0]]);
+  const low = own.filter(u => !u.iso && u.sup < 25); if (low.length > 4) { const g = grp(low)[0]; o.push([1, `${low.length} 个单位严重缺补给，${placeName(g[0].h)}附近最集中`, g[0].h]); }
+  const weak = own.filter(u => S.pct(u) < .35 && u.st === 0 && F && F[u.h] <= 1); if (weak.length > 2) o.push([1, `${weak.length} 个一线单位满员不到三成五，宜后撤整补`, weak[0].h]);
+  if (G.pool[s].ap >= 60) o.push([0, `有 ${Math.floor(G.pool[s].ap)} 行政点未使用，可以换将或组建部队`, -1, 'win:rein']);
+  return o.sort((a, b) => b[0] - a[0]).slice(0, 8);
+}
 // ---------- 周报 ----------
 function rep() {
   const s = me(), R = G.rpt?.[s] || {}, h = G.hist, a = h.at(-1), b = h.at(-2), k = s ? 'b' : 'a', o = s ? 'a' : 'b'; const P = G.pool[s]; const L = G.log.filter(l => l.t >= G.turn - 1 && logVis(l)).slice(-80).reverse();
   const loss = (x, k) => x ? x[k].loss : 0; const w = [loss(a, k) - loss(b, k), loss(a, o) - loss(b, o)]; const cur = S.divs(s);
   return { t: `${D(S.dateOf(G.turn))}　周报`, w: 860, h: `${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周我方损失', a ? wan(w[0]) : '无', 'bad'], ['上周敌方损失（估计）', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
+  ${conq() && G.ev.w ? `<div class="two" style="margin-bottom:12px">${[0, 1].map(z => { const p = h.at(-2)?.w?.[z], d = p == null ? 0 : Math.round(G.ev.w[z]) - p; return `<div class="${z ? 'so' : 'ax'}"><b>${S.sname[z]}战争意志 ${N(Math.round(G.ev.w[z]))}</b>${d ? ` <span class="${d < 0 ? 'bad' : 'ok'}">${d > 0 ? '+' : ''}${d}</span>` : ''}<div class="wbar s${z}"><i style="width:${G.ev.w[z]}%"></i><em style="left:${FALL}%"></em></div></div>`; }).join('')}</div>` : ''}
+  ${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a]) => `<button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>`).join('')}</div>` : '')(brief())}
   <div class="two"><div><h3 class="sec" style="margin-top:0">后勤</h3><table><tbody>
   <tr><td>送达补给<td class="r n">${R.sup ? pc(R.sup.del / Math.max(1, R.sup.dem)) : '满额'}</tr><tr><td>补给不足的部队<td class="r n ${R.sup?.low ? 'bad' : ''}">${R.sup?.low || 0}</tr><tr><td>被围的部队<td class="r n ${R.sup?.iso ? 'bad' : ''}">${cur.filter(u => u.iso).length}</tr><tr><td>修复铁路<td class="r n">${(R.rail || 0) * 25} 公里</tr><tr><td>补充兵员<td class="r n">${wan(R.rep?.men || 0)}</tr><tr><td>人力储备<td class="r n">${wan(P.men)}</tr></tbody></table></div>
   <div><h3 class="sec" style="margin-top:0">天气</h3><table><tbody>${['中欧', '北方', '中央', '南方', '黑海与高加索'].map((z, i) => `<tr><td>${z}<td class="r">${WXN[G.wx[i]]}</tr>`).join('')}</tbody></table></div></div>
@@ -68,7 +85,7 @@ function air() {
 // ---------- 生产 ----------
 function prod() {
   const s = me(), P = G.pool[s], R = prodRates(s); const E = [...new Set([...Object.keys(R), ...Object.keys(P.eq).filter(e => P.eq[e] >= 1)])];
-  let h = kv([['人力储备', wan(P.men)], ['本周新增人力', wan(P.menW || 0)], ['军备储备', wan(P.arm)], ['本周新增军备', wan(P.armW || 0)], ['住院伤员', wan(P.hosp)], ['工业完好', pc(indCap(s))], ['人口控制', pc(popCap(s))]]);
+  let h = kv([['人力储备', wan(P.men)], ['本周新增人力', wan(P.menW || 0)], ['军备储备', wan(P.arm)], ['本周新增军备', wan(P.armW || 0)], ['住院伤员', wan(P.hosp)], ['工业完好', pc(indCap(s))], ['人口控制', pc(popCap(s))], ...(G.box ? [] : [['石油保障', pc(oil(s)), oil(s) < .85 ? 'bad' : ''], ['缴获工业', nf(captured(s))]])]);
   h += `<div class="two"><div><h3 class="sec">战车与专用装备</h3><table><thead><tr><th>型号<th class="r">每周<th class="r">库存</tr></thead>${E.sort((a, b) => (R[b] || 0) - (R[a] || 0)).map(e => `<tr><td>${EQ[e].n}<td class="r n">${(R[e] || 0) >= 1 ? nf(R[e]) : '停产'}<td class="r n">${nf(P.eq[e] || 0)}</tr>`).join('')}</table></div><div><h3 class="sec">工业城市</h3><table><thead><tr><th>城市<th class="r">工业<th class="r">损毁${s && !G.box ? '<th class="r">已疏散<th>' : ''}</tr></thead>${M.cities.filter(c => c.ind && (M.cty[c.h] === 'S') === !!s && S.active(c.h)).sort((a, b) => b.ind - a.ind).map(c => { const q = G.city[c.id], o = G.own[c.h] === s; return `<tr><td><button class="sm" data-a="goto:${c.h}">${c.n}</button>${o ? '' : ' <span class="bad">失守</span>'}<td class="r n">${c.ind}<td class="r n">${Math.round(q.d)}%${s && !G.box ? `<td class="r n">${Math.round(q.ev || 0)}%<td>${o && (q.ev || 0) < 100 && S.ym() < '4301' ? `<button class="sm" data-a="evac:${c.id}" ${q.evT === G.turn ? 'disabled' : ''}>疏散</button>` : ''}` : ''}</tr>`; }).join('')}</table></div></div>`;
   return { t: '生产与人力', w: 960, h };
 }
@@ -77,7 +94,7 @@ function rein() {
   const s = me(), P = G.pool[s], y = S.ym(); const L = G.rein.filter(r => r.s === s).sort((a, b) => a.t - b.t), by = new Map(); const nm = r => { if (r.n) return r.n; try { return S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n; } catch { return r.k; } };
   for (const r of L) (by.get(r.t) || by.set(r.t, []).get(r.t)).push(r.k?.includes('*') ? S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n.replace(/第\d+/, '新编') : nm(r));
   const B = BUILD[s].filter(b => S.inYm(b[2], b[3], y));
-  return { t: '增援与组建', w: 900, h: `${G.box ? '<p class="mu">局部剧本没有增援，也不能组建新部队。</p>' : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => `<tr><td>${TOE[b[0]].n}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n">${b[1]}<td class="r"><button class="sm" data-a="build:${b[0]}:${b[1]}" ${P.ap < b[1] ? 'disabled' : ''}>组建</button></tr>`).join('')}</table>
+  return { t: '增援与组建', w: 900, h: `${G.box ? `<p class="mu">${conq() ? '局部剧本的征服模式会持续获得少量补充部队，但不能自行组建。' : '局部剧本没有增援，也不能组建新部队。'}</p>` : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => `<tr><td>${TOE[b[0]].n}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n">${b[1]}<td class="r"><button class="sm" data-a="build:${b[0]}:${b[1]}" ${P.ap < b[1] ? 'disabled' : ''}>组建</button></tr>`).join('')}</table>
   <h3 class="sec">预定到达</h3><table>${[...by].slice(0, 40).map(([t, l]) => `<tr><td class="n" style="white-space:nowrap;vertical-align:top">${S.iso(t)}<td>${l.map(esc).join('、')}</tr>`).join('') || '<tr><td class="mu">没有预定的增援。</tr>'}</table>${s === 0 && G.wd?.some(w => w.t >= G.turn) ? `<h3 class="sec">预定调离东线</h3><table>${G.wd.filter(w => w.t >= G.turn).map(w => `<tr><td class="n">${S.iso(w.t)}<td>${w.l.map(k => { const a = G.air.find(x => x.k === k); return a ? a.n : S.parseTok(k, 0, new Set(), S.ym(w.t)).n; }).map(esc).join('、')}</tr>`).join('')}</table>` : ''}`}` };
 }
 // ---------- 损失 ----------
@@ -101,14 +118,24 @@ export function batrep(r) {
   <details><summary style="cursor:pointer;padding:6px 0" class="mu">逐类装备结算</summary><div class="two">${[r.aEl, r.dEl].map(o => `<table><thead><tr><th>装备<th class="r">投入<th class="r">压制<th class="r">损毁</tr></thead>${el(o)}</table>`).join('')}</div></details>${fog && ds !== me() ? '<p class="mu">敌方数字来自战后清点。</p>' : ''}`, f: `<button data-a="goto:${r.h}">在地图上查看</button><button class="pri" data-a="close">关闭</button>` };
 }
 // ---------- 胜负 ----------
+function vicConq() {
+  const W2 = [will(0), will(1)], H = G.hist.filter(x => x.w), o = G.over, side = s => { const { v, L } = W2[s], K = keyCities(s), held = K.filter(([c]) => G.own[c.h] === s).sort((a, b) => b[1] - a[1]); return `<div><h3 class="sec ${s ? 'so' : 'ax'}" style="margin-top:0">${S.sname[s]}</h3><div class="willbig"><b class="n">${Math.round(v)}</b><div class="wbar s${s}"><i style="width:${v}%"></i><em style="left:${FALL}%"></em></div></div>
+  ${L.length ? `<table>${L.slice(0, 12).map(([n, d, h]) => `<tr><td>${h != null ? `<button class="sm" data-a="goto:${h}">${n}</button>` : n}<td class="r n bad">−${d.toFixed(1)}</tr>`).join('')}</table>` : '<p class="mu">意志完好，尚无扣减。</p>'}<p class="mu" style="margin:10px 0 4px">仍在坚守的要地</p><p style="line-height:2">${held.map(([c, w]) => `<button class="sm" data-a="goto:${c.h}" style="margin:1px">${c.n} ${N(w.toFixed(w < 3 ? 1 : 0))}</button>`).join('') || '无'}</p></div>`; };
+  let h = ''; if (o) { const win = o.r < 2 ? 0 : o.r > 2 ? 1 : -1, tx = o.how === 'peace' ? ['轴心国主导的停战', '有利于轴心国的停战', '僵持停战', '有利于苏联的停战', '苏联主导的停战'][o.r] : o.how === 'both' ? '两败俱伤' : o.r === 4 ? '轴心国投降' : '苏联投降'; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${tx}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(o.t))}，历时 ${o.t} 周</p>`; }
+  h += `<p>没有周数限制。战争意志降到 ${FALL} 以下并持续两周，该方投降。下面的数字是每项失利造成的扣减，收复城市可以挽回。</p><div class="two">${side(0)}${side(1)}</div>`;
+  if (H.length > 1) h += '<h3 class="sec">意志变化</h3>' + chart([{ n: '轴心国', c: '#93a39f', v: H.map(x => x.w[0]) }, { n: '苏联', c: '#d9694d', v: H.map(x => x.w[1]) }], H.map(x => S.iso(x.t).slice(2, 7)), 170);
+  h += kv([['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['轴心国坦克损失', nf(G.loss[0].tk)], ['苏联坦克损失', nf(G.loss[1].tk)]]);
+  return { t: o ? '战争结局' : '战争意志', w: 900, h, f: o ? `<button data-a="tomenu">返回主菜单</button>${o.how === 'peace' ? '<button data-a="goconq">撕毁停战，继续征服</button>' : ''}<button class="pri" data-a="close">查看地图</button>` : '<button data-a="peace">提议停战</button>' };
+}
 function vic() {
+  if (conq()) return vicConq();
   const v = vp(), c = SCEN[G.sid], H = G.hist, own = G.over; const names = ['轴心大胜', '轴心小胜', '平局', '苏联小胜'];
   const L = v.L.sort((a, b) => b[1] - a[1]); let h = ''; if (own) { const R = LVN[own.r], win = own.r < 2 ? 0 : own.r > 2 ? 1 : -1; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${R}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(own.t))}</p>`; }
   h += kv([['轴心国胜利点', v.a, 'ax'], ['苏联胜利点', v.s, 'so'], ['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['剩余周数', Math.max(0, G.T - G.turn)]]);
   h += G.full ? '<p>完整战役打到 1945 年 6 月。苏军占领柏林并守住一周，即告大胜。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，也立即大胜。否则按终局时战线离柏林的距离判定。</p>' : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国控制的胜利点判定。${G.box ? '轴心国提前占领几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
   if (H.length) h += chart([{ n: '轴心国胜利点', c: '#e5ad43', v: H.map(x => x.v) }], H.map(x => S.iso(x.t).slice(2, 7)), 170);
   h += `<h3 class="sec">目标城市</h3><div class="two">${[0, 1].map(s => `<div><b class="${s ? 'so' : 'ax'}">${S.sname[s]}控制</b><p style="line-height:2">${L.filter(x => x[2] === s).map(x => `<button class="sm" data-a="goto:${x[0].h}" style="margin:1px">${x[0].n} ${N(x[1])}</button>`).join('')}</p></div>`).join('')}</div>`;
-  return { t: own ? '战役结局' : '胜负态势', w: 880, h, f: own ? '<button data-a="tomenu">返回主菜单</button><button class="pri" data-a="close">查看地图</button>' : '' };
+  return { t: own ? '战役结局' : '胜负态势', w: 880, h, f: own ? '<button data-a="tomenu">返回主菜单</button><button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>' : '' };
 }
 // ---------- 手册、系统 ----------
 function help() { const k = st.help || 'start'; return { t: '作战手册', w: 1000, h: tabs('help', TABS, k) + page(k) }; }

@@ -15,7 +15,7 @@ const wxAtk = () => 1;
 /** 预估：返回双方战斗值与比率（不含随机与支援） */
 export function estimate(us, h, delib) {
   const s = us[0].s, w = G.wx[M.zone[h]];
-  const a = us.reduce((x, u) => x + cv(u, 'a') * riverMul(u, h), 0) * (delib ? 1 : .72) * [1, .95, .72, .95, .85][w];
+  const a = us.reduce((x, u) => x + cv(u, 'a') * riverMul(u, h), 0) * S.coord(s) * (delib ? 1 : .72) * [1, .95, .72, .95, .85][w];
   const d = Math.max(.05, S.defCV(h, 1 - s));
   return { a, d, r: a / d };
 }
@@ -54,7 +54,9 @@ export function bookLoss(s, el, frac, cap) { // 记入损失账；frac 为伤员
 }
 /** 单位按比例损失（撤退、溃散、消耗） */
 export function attrit(u, f, cap = 0, heavy = 1) { const l = {}; for (const e in u.el) { const E = EQ[e], x = Math.min(u.el[e], rng.round(u.el[e] * f * (E.cat === 'tk' || E.cat === 'art' || E.cat === 'at' ? heavy : 1))); if (x > 0) { u.el[e] -= x; l[e] = x; } } return bookLoss(u.s, l, .4, cap); }
-export function surrender(u, why = '投降') { const m = bookLoss(u.s, u.el, 0, 1); G.loss[u.s].div++; log('sur', u.s, `${u.n}${why}，损失${Math.round(m / 100) / 10}千人`, u.h); removeUnit(u, 'sur'); return m; }
+/** 覆灭的师由残部与后送伤员在后方重建 */
+export function cadre(u) { const y = S.ym(); if (G.box || u.t === 'hq' || !['G', 'S'].includes(u.c) || G.ev.gone?.[u.s]) return; if (!rng.p(u.s ? .25 : y < '4406' ? .9 : .5)) return; G.rein.push({ t: G.turn + (u.s ? 10 : 7) + rng.i(8), s: u.s, c: u.c, toe: S.upTOE(u.t, y), n: u.n, ab: u.ab, g: u.g, free: 1, re: 1 }); }
+export function surrender(u, why = '投降') { cadre(u); const m = bookLoss(u.s, u.el, 0, 1); G.loss[u.s].div++; log('sur', u.s, `${u.n}${why}，损失${Math.round(m / 100) / 10}千人`, u.h); removeUnit(u, 'sur'); return m; }
 
 export function retreatHex(u, from, atkH, avoid = new Set()) {
   const s = u.s; let b = -1, bs = -1e9; const mt = TOE[u.t].mob === 'mot';
@@ -87,9 +89,10 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   const K = delib ? .05 : .036, xa = 1.12;
   const eng = (suA.pio || 0) + (suA.sap || 0); const cv2 = Math.max(1, cover * (1 - Math.min(.25, eng * .08)));
   for (const rd of delib ? [3, 2, 1, 0] : [2, 1, 0]) { fire(D, A, rd, xa, K * 16, 0); fire(A, D, rd, cv2, K, 1); }
+  if (s === 1) { const k = S.ym() < '4406' ? 1.9 : 1.4; for (const x of A) { const d = Math.min(x.n, x.dead * (k - 1)); x.dead += d; x.n -= d; } } // 苏军强攻代价
   // 结算战斗值
   const eff = (L, k) => { const by = new Map(); for (const x of L) { const E = x.E, m = k === 'a' ? (E.cat === 'tk' ? 1.2 : E.cat === 'at' ? .5 : E.cat === 'inf' ? .9 : 1) : (E.cat === 'tk' ? .8 : E.cat === 'at' ? 1.4 : 1.05); by.set(x.u, (by.get(x.u) || 0) + Math.max(0, x.n - x.dis) * E.cv * m); } let t = 0; for (const [u, v] of by) { const base = u ? quality(u) * (1 - .5 * u.fat / 100) * S.supF(u) : .7; let q = v / S.CVK * base; if (u && k === 'a') { q *= riverMul(u, h); if (TOE[u.t].mob === 'mot') q *= .6 + .4 * Math.min(1, u.fuel / 40); } if (u && u.st === 2) q *= .3; if (u && u.s === 0 && u.c !== 'F' && w === 4 && S.ym() <= '4203') q *= .72; if (u) { const sk = TOE[u.t].mob === 'mot' ? 'mech' : 'inf'; if (leadRoll(u, sk)) q *= 1.2; if (leadRoll(u, 'ini')) q *= 1.1; } t += q * rng.r(.85, 1.15); } return t; };
-  let ca = eff(A, 'a') * (delib ? 1 : .8) * [1, .95, .72, .95, .85][w], cd = eff(D, 'd') * S.terMul(h) * Math.max(1, S.fortMul(G.fort[h] - eng * .25));
+  let ca = eff(A, 'a') * S.coord(s) * (delib ? 1 : .8) * [1, .95, .72, .95, .85][w], cd = eff(D, 'd') * S.terMul(h) * Math.max(1, S.fortMul(G.fort[h] - eng * .25));
   // 协同惩罚：跨集团军
   const arm = new Set(us.map(u => { let q = hqOf(u); while (q && q.lv < 2) q = hqOf(q); return q?.id; })); if (arm.size > 1) { ca *= s ? .85 : .93; mods.push('多集团军协同 ×' + (s ? .85 : .93)); }
   if (us.some(u => riverMul(u, h) < 1)) mods.push('强渡江河'); if (G.fort[h] >= 1) mods.push(`${Math.floor(G.fort[h])}级工事`); if (M.ter[h] > 1) mods.push(TER[M.ter[h]].n + '防御'); if (w) mods.push(['', '潮湿', '泥泞', '积雪', '严寒'][w]); if (G.S1?.surprise && G.turn === 1 && s === 0) { cd *= .6; mods.push('战略突然性 守方×0.6'); }
@@ -113,10 +116,10 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
       if (sur > 0 && rng.p(Math.max(.05, sur)) || (!R && S.pct(u) < .22)) { add('投降', surrender(u, u.iso ? '在包围圈中投降' : '无路可退，投降')); continue; }
       if (!R) { add('死守', attrit(u, rng.r(.1, .2), 0, 1.4)); continue; }
       const c = Math.min(1, ratio / 10); const tk0 = S.tanks(u);
-      let f = rng.r(.03, .06) + .04 * c + (R.bad ? .08 : 0) + (u.mor < 48 ? .035 : 0); f *= Math.max(.45, 1.5 - (u.mor + u.exp) / 160); let m = attrit(u, f, 1, 2.2);
+      let f = rng.r(.03, .06) + .04 * c + (R.bad ? .08 : 0) + (u.mor < 48 ? .035 : 0); f *= Math.max(.4, 1.5 - (u.mor + u.exp) / 145); let m = attrit(u, f, 1, 2.2);
       const p = S.pct(u);
-      if (p < .16 || (p < .3 && rng.p(.35) && ratio > 4)) { add('溃灭', m + bookLoss(ds, u.el, .25, 1)); G.loss[ds].div++; log('sur', ds, `${u.n}被击溃瓦解`, h); removeUnit(u, 'shat'); continue; }
-      place(u, R.h); u.mp = 0; if (G.own[R.h] !== u.s) capture(R.h, u.s);
+      if (p < .16 || (p < .3 && rng.p(.35) && ratio > 4)) { add('溃灭', m + bookLoss(ds, u.el, .25, 1)); G.loss[ds].div++; cadre(u); log('sur', ds, `${u.n}被击溃瓦解`, h); removeUnit(u, 'shat'); continue; }
+      if (u.mor < 60 || ratio > 6) S.setRt(u, 1); place(u, R.h); u.mp = 0; if (G.own[R.h] !== u.s) capture(R.h, u.s);
       const rout = rng.p(Math.max(0, (ratio - 3) * .09 + (50 - u.mor) * .008));
       if (rout) { m += attrit(u, rng.r(.04, .1), 1, 1.5); setSt(u, 2); const t = routTo(u); if (t >= 0) place(u, t); add('溃退', m); u.mor = Math.max(15, u.mor - 4); }
       else { let j = R.h; if (rng.p(.35) && (R.bad || ratio > 5)) { const R2 = retreatHex(u, R.h, atkH, new Set([h])); if (R2) { place(u, R2.h); if (G.own[R2.h] !== u.s) capture(R2.h, u.s); } } add('撤退', m); u.mor = Math.max(15, u.mor - (rng.p(.6) ? 1 : 0)); }

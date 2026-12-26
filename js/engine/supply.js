@@ -7,6 +7,7 @@ import { G, X, rng, log, passable, ym } from './state.js';
 import { stepCost, tempo } from './move.js';
 import { indCap } from './air.js';
 import { attrit } from './combat.js';
+import { captured, oil } from './conquest.js';
 
 const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
 /** 与补给源连通的铁路格 -> 距离 */
@@ -20,7 +21,7 @@ export function network(s) {
   return o;
 }
 export const PRI = [0, .5, 1, 1.6, 2.4];
-export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 6500 + (c ? Math.min(12, c.pop) * 1000 : 0); if (rd === -1) b = c.id === 'leningrad' ? 11000 : 4200; else b *= Math.max(.35, 1 - rd / 210); return b; }
+export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 15000 + (c ? Math.min(12, c.pop) * 2000 : 0); if (rd === -1) b = c.id === 'leningrad' ? 13000 : 6500; else b *= Math.max(.35, 1 - rd / 210); return b; }
 /** 全部补给站：[h, 铁路距离|-1 海运] */
 export function depots(s, net = network(s)) {
   const o = new Map();
@@ -34,10 +35,10 @@ export const demand = u => u.t === 'hq' ? 40 : S.men(u) * .042 + S.tanks(u) * 3 
 export function field(s, src) {
   const D = new Float32Array(M.N).fill(1e9), O = new Int32Array(M.N).fill(-1), H = new Heap();
   for (const [h, c0] of src) { D[h] = c0; O[h] = h; H.push(c0, h); }
-  const Z = X.zoc[1 - s], tk = tempo(s);
+  const Z = X.zoc[1 - s], tk = tempo(s), leak = s === 0 && ym() < '4406' ? 1 : 0; // 1944 年夏季之前，苏军单支部队的渗透切不断补给线
   while (H.size) {
     const h = H.pop(), c = H.lastK; if (c > D[h] + 1e-6 || c > 500) continue;
-    if (Z[h] && !X.zoc[s][h] && !src.has(h)) continue;
+    if (Z[h] > leak && !X.zoc[s][h] && !src.has(h)) continue;
     for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j < 0 || !passable(j) || G.own[j] !== s) continue; if (S.enemyAt(j, s)) continue; const mr = M.rail[j] && G.rail[j] <= .6 ? .75 : 1; const n = c + Math.max(1, (stepCost('mot', s, h, d, j) - ((Z[j] ? 2 : 0) + (Z[j] && Z[h] ? 4 : 0)) * tk) * mr); if (n < D[j]) { D[j] = n; O[j] = O[h]; H.push(n, j); } }
   }
   return { D, O };
@@ -77,8 +78,9 @@ export function supplyPhase(s) {
       f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
     }
   }
+  const ol = P.oil = oil(s);
   for (const u of L) {
-    if (u.t === 'hq') continue; const f = u.f || 0; u.sup = cl(u.sup - 37 + 80 * f); u.amm = cl(u.amm - 4 + 58 * f); u.fuel = cl(u.fuel + 72 * f - 2);
+    if (u.t === 'hq') continue; const f = u.f || 0; u.sup = cl(u.sup - 37 + 80 * f); u.amm = cl(u.amm - 4 + 58 * f); u.fuel = cl(u.fuel + 72 * f * ol - 2);
     if (u.iso >= 1) { const c = M.cityAt.get(u.h); if (c?.pop >= 5) { u.sup = Math.max(u.sup, 32); u.amm = Math.max(u.amm, 25); } }
     if (u.sup < 15) { attrit(u, u.iso ? Math.min(.11, .02 + .02 * u.iso) : .007, 0, u.iso ? 1.6 : 1); u.mor = Math.max(15, u.mor - (u.iso ? 2 : 0)); }
   }
@@ -122,15 +124,15 @@ function load(s, x) { let n = 0; for (const h of within(x, 4)) n += S.combatAt(h
 
 // ---------- 生产与补员 ----------
 const ARMW = [{ 41: 4600, 42: 6000, 43: 9000, 44: 11000, 45: 7000 }, { 41: 11000, 42: 17000, 43: 22000, 44: 26000, 45: 27000 }];
-const MENW = [{ 41: 17000, 42: 23000, 43: 22000, 44: 21000, 45: 15000 }, { 41: 100000, 42: 78000, 43: 66000, 44: 52000, 45: 42000 }];
+const MENW = [{ 41: 19000, 42: 32000, 43: 40000, 44: 30000, 45: 15000 }, { 41: 100000, 42: 78000, 43: 66000, 44: 52000, 45: 42000 }];
 export function popCap(s) { if (!s) return 1; let a = 0, b = 0; for (const c of M.cities) if (M.cty[c.h] === 'S') { b += c.pop; if (G.own[c.h] === 1) a += c.pop; } return .55 + .45 * a / b; }
 export function prodRates(s, y = ym()) {
   const cap = indCap(s), o = {}; for (const [e, a, b, r, f] of PROD[s]) if (S.inYm(a, b, y)) { let k = 1; if (f) { const c = M.city[f], q = G.city[f]; k = G.own[c.h] === s ? 1 - q.d / 100 : .35 + .5 * (q.ev || 0) / 100; } else k = cap; o[e] = (o[e] || 0) + r * k * 7 / 30.4; } return o;
 }
 export function production(s) {
-  const P = G.pool[s], y = ym(), yr = +y.slice(0, 2), sc = G.box ? .25 : 1; const df = [1, 1][s] * (G.human[s] ? [1.2, 1, .9][G.diff] : [.85, 1, 1.15][G.diff]);
+  const P = G.pool[s], y = ym(), yr = Math.min(45, +y.slice(0, 2)), sc = G.box ? .25 : 1; const df = [1, 1][s] * (G.human[s] ? [1.2, 1, .9][G.diff] : [.85, 1, 1.15][G.diff]);
   const R = prodRates(s, y); for (const e in R) P.eq[e] = (P.eq[e] || 0) + R[e] * sc * df;
-  const arm = ARMW[s][yr] * indCap(s) * sc * df, mn = MENW[s][yr] * popCap(s) * sc * df; P.arm += arm; P.men += mn; const back = P.hosp * .07; P.hosp -= back; P.men += back * .75;
+  P.cap = captured(s); const arm = (ARMW[s][yr] * indCap(s) * sc + P.cap * 30) * df, mn = MENW[s][yr] * popCap(s) * sc * df; P.arm += arm; P.men += mn; const back = P.hosp * .07; P.hosp -= back; P.men += back * .75;
   P.armW = arm; P.menW = mn + back * .75; P.ap = Math.min(300, P.ap + (s ? 26 : 22) * (G.box ? .6 : 1));
   for (const c of M.cities) { const q = G.city[c.id]; if (q.d > 0) q.d = Math.max(0, q.d - 1.2); }
   if (y > '4112' && s === 1) for (const c of M.cities) if (c.ind && M.cty[c.h] === 'S' && G.own[c.h] === 0) { const q = G.city[c.id]; if (q.ev && q.ev < 100) q.ev = Math.min(100, q.ev + 1); }

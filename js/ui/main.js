@@ -9,7 +9,7 @@ import { reach, moveStack, pathTo, canStack, railReach, railMove } from '../engi
 import { attack, canAttack } from '../engine/combat.js';
 import { mission, autoAir } from '../engine/air.js';
 import { network, isoCheck } from '../engine/supply.js';
-import { beginSide, endSide, fdist, evacuate, mergeCorps } from '../engine/turn.js';
+import { beginSide, endSide, fdist, evacuate, mergeCorps, continueConquest, makePeace } from '../engine/turn.js';
 import { aiTurn } from '../engine/ai.js';
 import { V, det, selUnits, setReveal, clearReveal, saveOpt } from './view.js';
 import * as Map2 from './map.js';
@@ -31,23 +31,23 @@ async function boot() {
     loadMap(j); await Map2.initMap($('#map'), $('#mini')); drawRail(); drawLayers(); bindInput(); await menu(); $('#boot').remove();
   } catch (e) { console.error(e); $('#boot').innerHTML = '<b>无法载入地图</b><span>请检查网络后刷新页面。</span>'; }
 }
-const m = { sid: 'road', side: 0, diff: 1, fow: true, full: false, hot: false };
+const m = { sid: 'road', side: 0, diff: 1, fow: true, mode: 'scen', hot: false };
 async function menu() {
   const saves = await Save.list(); m.saves = saves; $('#menu').hidden = false; $('#game').hidden = true; drawMenu();
 }
 function drawMenu() {
-  const s = SCEN[m.sid], L = m.saves || [], seg = (k, o) => `<div class="seg">${o.map(([v, n]) => `<button class="${m[k] === v ? 'on' : ''}" data-a="mset:${k}:${JSON.stringify(v)}">${n}</button>`).join('')}</div>`; const T = m.full && s.full ? s.full : s.T;
+  const s = SCEN[m.sid], L = m.saves || [], seg = (k, o) => `<div class="seg">${o.map(([v, n]) => `<button class="${m[k] === v ? 'on' : ''}" data-a="mset:${k}:${JSON.stringify(v)}">${n}</button>`).join('')}</div>`; const md = m.mode === 'camp' && !s.full ? 'scen' : m.mode, T = md === 'camp' ? `${s.full} 周` : md === 'conq' ? '不限周数' : `${s.T} 周`;
   $('#menu').innerHTML = `<div class="bg"></div><div class="in"><div class="hd"><div><h1>东线风云</h1><div class="en">Storm on the Eastern Front, 1941 to 1945</div></div><div class="row">${L.length ? `<button class="pri" data-a="load:${L[0].k}">继续：${esc(L[0].name)}，${L[0].date}</button>` : ''}<button data-a="saves">存档</button><button data-a="win:help">作战手册</button></div></div>
   <div class="scl">${Object.entries(SCEN).map(([k, v]) => `<button class="${k === m.sid ? 'on' : ''}" data-a="mset:sid:${JSON.stringify(k).replace(/"/g, '&quot;')}"><span class="n">${v.yr}</span><span><b>${v.n}</b></span><span class="mu sz">${v.size}，${v.T} 周</span></button>`).join('')}</div>
-  <div class="brief"><h2>${s.n}</h2><span class="mu">${s.yr}开始，${T} 周</span><p>${s.d}</p>
+  <div class="brief"><h2>${s.n}</h2><span class="mu">${s.yr}开始，${T}</span><p>${s.d}</p>
   <fieldset><legend>指挥</legend>${seg('side', [[0, '轴心国'], [1, '苏联'], [2, '双人轮流']])}</fieldset>
   <fieldset><legend>难度</legend>${seg('diff', [[0, '从容'], [1, '标准'], [2, '严峻']])}</fieldset>
-  ${s.full ? `<fieldset><legend>时长</legend>${seg('full', [[false, `剧本 ${s.T} 周`], [true, `打到 1945 年，${s.full} 周`]])}</fieldset>` : ''}
+  <fieldset><legend>模式</legend><div class="seg">${[['scen', '剧本'], ...(s.full ? [['camp', '完整战役']] : []), ['conq', '征服']].map(([v, n]) => `<button class="${md === v ? 'on' : ''}" data-a="mset:mode:&quot;${v}&quot;">${n}</button>`).join('')}</div><p class="mu mdn">${{ scen: `打 ${s.T} 周，按控制的胜利点判定胜负。`, camp: '一直打到 1945 年 6 月，看谁更接近柏林或莫斯科。', conq: s.box ? '没有周数限制。摧毁对方的野战军、夺下全部要地，直到一方投降。' : '没有周数限制。首都失守也不会结束战争，要把对方的战争意志打垮才算征服。' }[md]}</p></fieldset>
   <label><input type="checkbox" data-c="mfow" ${m.fow ? 'checked' : ''}>战争迷雾（敌情需要侦察）</label><button class="go" data-a="start">开始战役</button></div></div>`;
 }
 on({
   mset: ([k, ...v]) => { m[k] = JSON.parse(v.join(':')); const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; }, mfow: (p, t) => { m.fow = t.checked; },
-  start: () => { const human = m.side === 2 ? [true, true] : [m.side === 0, m.side === 1]; S.newGame(m.sid, { human, diff: m.diff, fow: m.fow, full: m.full }); enter(true); },
+  start: () => { const human = m.side === 2 ? [true, true] : [m.side === 0, m.side === 1]; S.newGame(m.sid, { human, diff: m.diff, fow: m.fow, mode: m.mode }); enter(true); },
   saves: () => { open('saves', () => ({ t: '存档', w: 720, h: W.slotTable(m.saves || [], 1) + '<div class="row" style="margin-top:12px"><button data-a="import">导入存档文件</button></div>' })); },
   tomenu: () => { const go = () => { run++; V.busy = false; closeAll(); $('#coach').hidden = true; $('#banner').hidden = true; menu(); }; G.over ? go() : confirmBox('返回主菜单', '本周已做的部署只有手动保存后才会保留。', go, '返回主菜单'); },
 });
@@ -72,7 +72,7 @@ function staffAir() {
 }
 const curtain = () => new Promise(ok => { const c = document.createElement('div'); c.className = 'curtain'; c.innerHTML = `<h2 class="${G.side ? 'so' : 'ax'}">轮到${S.sname[G.side]}</h2><div class="mu">${D(S.dateOf(G.turn))}</div><button class="pri" style="font-size:17px">开始本周</button>`; document.body.append(c); const b = $('button', c); b.focus(); b.onclick = () => { c.remove(); ok(); }; });
 function focusFront() { const F = X.front[V.me]; if (!F.length) return; let x = 0, y = 0; for (const h of F) { x += M.cx[h]; y += M.cy[h]; } x /= F.length; y /= F.length; let b = F[0], d = 1e9; for (const h of F) { const q = Math.hypot(M.cx[h] - x, M.cy[h] - y); if (q < d) { d = q; b = h; } } Map2.center(b, 1.7); }
-const meta = () => ({ name: G.name + (G.full ? '（完整）' : ''), date: S.iso(G.turn), side: G.human[0] && G.human[1] ? '双人' : S.sname[G.human[0] ? 0 : 1] });
+const meta = () => ({ name: G.name + ({ camp: '（完整战役）', conq: '（征服）' }[G.mode] || (G.full ? '（完整战役）' : '')), date: S.iso(G.turn), side: G.human[0] && G.human[1] ? '双人' : S.sname[G.human[0] ? 0 : 1] });
 const autosave = () => Save.put('auto', meta()).catch(() => { if (!V.noSave) { V.noSave = 1; toast('浏览器不允许本地存储，进度无法自动保存', 1); } });
 
 // ---------- 刷新 ----------
@@ -121,6 +121,9 @@ on({
   airopt: ([id, k], t) => { const a = G.air.find(x => x.id === +id); a[k] = t.checked ? 1 : 0; }, airall: ([v]) => { for (const a of G.air) if (a.s === V.me) a.auto = +v; draw(); },
   mis: ([k]) => { V.mis = k; drawMode(); },
   rrset: ([i]) => { V.rr = +i; closeAll(); V.mode = 'repair'; V.sel = []; refresh(); }, rrauto: ([i]) => { G.rr[+i].to = null; draw(); },
+  deleg: () => deleg(),
+  goconq: () => { if (!continueConquest()) return; const id = ++run; closeAll(); reset(); toast('征服模式：战争继续，直到一方投降'); beginSide(); after(); G.human[G.side] ? humanStart(id) : aiPlay(id); },
+  peace: () => { if (!guard()) return; confirmBox('结束战争', '以目前的战局停战，按双方战争意志的差距判定胜负。停战后仍可选择继续征服。', () => { closeAll(); makePeace(); finish(); }, '停战'); },
   end: () => endTurn(), savenew: async () => { try { await Save.put('m' + Date.now(), meta()); toast('进度已保存'); slots(); } catch { toast('保存失败，请改用导出存档文件', 1); } },
   export: () => Save.download(`东线风云-${G.name}-${S.iso(G.turn)}.json`),
   import: () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { Save.restore(await f.files[0].text()); enter(false); } catch (e) { console.warn(e); toast('这个文件不是有效的存档', 1); } }; f.click(); },
@@ -170,7 +173,7 @@ function bindInput() {
     if (e.key === 'F1') { e.preventDefault(); return W.show('help'); } if (isOpen()) { if (e.key === 'Escape' && !W.topWin().modal) close(); return; } if ($('#game').hidden || e.target.matches?.('input,select,textarea') || $('.curtain')) return;
     const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') return endTurn(); if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return undo(); } if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === ' ' && e.target.matches?.('button,[role=button]')) return;
     const pn = { arrowleft: [90, 0], arrowright: [-90, 0], arrowup: [0, 90], arrowdown: [0, -90], w: [0, 90], s: [0, -90], d: [-90, 0] }[k]; if (pn) { e.preventDefault(); return Map2.pan(...pn); }
-    if (k === ' ') { e.preventDefault(); next(); } else if (k === 'm') setMode('move'); else if (k === 'r') setMode('rail'); else if (k === 'a') setMode('air'); else if (k === 'z') undo(); else if (k === 'f') Map2.fit(); else if (k === 'g') { V.opt.grid ^= 1; saveOpt(); Map2.invalidate(); } else if (k === 'n') { V.opt.names ^= 1; saveOpt(); Map2.invalidate(); } else if (k === '+' || k === '=') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, 1.25); else if (k === '-') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, .8); else if (k >= '1' && k <= '8') setLayer(LAY[+k - 1][0]);
+    if (k === ' ') { e.preventDefault(); next(); } else if (k === 'm') setMode('move'); else if (k === 'r') setMode('rail'); else if (k === 'a') setMode('air'); else if (k === 'z') undo(); else if (k === 't') deleg(); else if (k === 'f') Map2.fit(); else if (k === 'g') { V.opt.grid ^= 1; saveOpt(); Map2.invalidate(); } else if (k === 'n') { V.opt.names ^= 1; saveOpt(); Map2.invalidate(); } else if (k === '+' || k === '=') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, 1.25); else if (k === '-') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, .8); else if (k >= '1' && k <= '8') setLayer(LAY[+k - 1][0]);
     else if (k === 'escape') { if (V.mode !== 'move') { V.mode = 'move'; refresh(true); } else { V.sel = []; V.hex = -1; refresh(true); } }
   });
 }
@@ -185,16 +188,23 @@ async function finishSide(id) {
   if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
 }
 function finish() { V.busy = false; after(); refresh(); Save.put('auto', meta()).catch(() => 0); W.show('vic'); sfx('turn'); }
+/** 参谋代行：电脑替玩家安排本周剩余行动，之后仍可调整 */
+function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会按当前战局安排其余部队的进攻、机动和布防，已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。', async () => {
+  closeAll(); const id = run, s = V.me; V.undo = []; await playAI(id, s, { air: false }, '参谋部代行中'); if (id !== run) return; V.busy = false; $('#banner').hidden = true; after(); refresh(); toast('参谋部已安排完毕，请检查后结束本周');
+}, '交给参谋部'); }
 async function aiPlay(id) {
-  V.busy = true; V.sel = []; clearReveal(); refresh(); const s = G.side, b = $('#banner'); b.className = 's' + s; b.hidden = false; let nb = 0, nw = 0; const say = t => { b.innerHTML = `${S.sname[s]}行动中 <span>${t}</span>`; }; say('正在研究战场'); await wait(60); if (id !== run) return;
-  let t0 = performance.now(), key = 0; const it = aiTurn(s);
+  await playAI(id, G.side, {}, `${S.sname[G.side]}行动中`); if (id !== run) return;
+  $('#banner').hidden = true; endSide(); if (G.over) return finish(); beginSide(); after(); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
+}
+async function playAI(id, s, opt, who) {
+  V.busy = true; V.sel = []; clearReveal(); refresh(); const b = $('#banner'); b.className = 's' + s; b.hidden = false; let nb = 0, nw = 0; const say = t => { b.innerHTML = `${who} <span>${t}</span>`; }; say('正在研究战场'); await wait(60); if (id !== run) return;
+  let t0 = performance.now(), key = 0; const it = aiTurn(s, opt);
   for (;;) {
     let r; try { r = it.next(); } catch (e) { console.error('电脑回合出错', e); break; } if (r.done) break; const e = r.value, sp = V.opt.speed;
     if (e.k === 'battle') { nb++; if (e.rep.win) nw++; setReveal(e.rep.h); say(`进攻 ${nb} 次，突破 ${nw} 次`); if (sp > 0) { const big = sp === 2 || e.rep.win; if (big && !Map2.inView(e.rep.h) && sp === 2) { Map2.center(e.rep.h); await wait(260); } if (big && Map2.inView(e.rep.h)) { if (key++ % 3 === 0) sfx('battle'); Map2.invalidate(); await Map2.play({ k: 'boom', h: e.rep.h, from: e.rep.from, s, dur: sp === 2 ? 620 : 260, txt: `${W.ratio(e.rep.r)} ${e.rep.win ? '失守' : '守住'}` }); } } }
     else if (e.k === 'move' && sp === 2 && e.path.length > 1 && Map2.inView(e.path.at(-1)) && det(e.path.at(-1)) >= 2) { await Map2.play({ k: 'move', u: e.u, path: e.path, d: det(e.path.at(-1)), dur: 150 }); }
     if (id !== run) return; if (performance.now() - t0 > 40) { Map2.invalidate(); await wait(0); if (id !== run) return; t0 = performance.now(); }
   }
-  b.hidden = true; endSide(); if (G.over) return finish(); beginSide(); after(); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
 }
 
 // ---------- 引导 ----------
