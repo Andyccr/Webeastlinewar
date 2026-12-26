@@ -11,7 +11,8 @@ import { SCEN } from '../data/scen.js';
 export let G = null;
 export const X = { at: new Map(), zoc: [null, null], byId: new Map(), act: null }; // 派生索引，不入存档
 export const rng = new RNG(1);
-export const setG = g => { G = g; reindex(); };
+const resetX = () => { for (const k of ['fdist', 'front', 'supd', 'supo', 'net0', 'net1', 'rec']) delete X[k]; }; // 清掉上一局的派生数据
+export const setG = g => { G = g; resetX(); reindex(); };
 
 export const DAY = 864e5;
 export const dateOf = t => new Date(Date.parse(G.date0 + 'T00:00:00Z') + (t - 1) * 7 * DAY);
@@ -166,7 +167,7 @@ export function newGame(sid, opt = {}) {
     own: new Uint8Array(M.N), own0: null, fort: new Float32Array(M.N), rail: new Float32Array(M.N), box: S.box || null,
     u: [], lead: [], air: [], pool: [{}, {}], city: {}, wx: [0, 0, 0, 0, 0], wa: 0, dep: [{}, {}], rr: [], rein: [], loss: [nl(), nl()], el: [{}, {}], hist: [], log: [], rec: [{}, {}], ev: {}, battles: [], stats: {}, over: null, S1: { surprise: B.surprise ? 1 : 0 },
   };
-  rng.s = G.rs; X.at = new Map(); X.byId = new Map(); X.lead = new Map(); X.zoc = [new Uint8Array(M.N), new Uint8Array(M.N)]; reindex();
+  resetX(); rng.s = G.rs; X.at = new Map(); X.byId = new Map(); X.lead = new Map(); X.zoc = [new Uint8Array(M.N), new Uint8Array(M.N)]; reindex();
   // 控制区
   const poly = l => l.map(p => llKm(...p));
   if (!B.line) for (let i = 0; i < M.N; i++) G.own[i] = M.cty[i] === 'S' ? 1 : 0;
