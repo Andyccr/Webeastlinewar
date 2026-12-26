@@ -202,6 +202,8 @@ function* line(s, P, pf) {
 function transfer(s, mv, need, eA, oD, D) {
   for (const u of mv) if (u.tr && (G.turn > u.tr.t + 5 || dist(u.h, u.tr.h) <= 5 || u.iso)) delete u.tr;
   const net = network(s), hole = []; for (const [h, w] of need) if (oD[h] < .9) { let k = 0; for (const x of hole) if (dist(x[1], h) < 3) k++; if (k < 1) hole.push([w + Math.min(4, eA[h] * .2) + (M.cityAt.get(h) ? 1 : 0), h]); }
+  // 首都外围出现敌军而守备单薄时，优先回防
+  if (!G.box) { const c = M.city[s ? 'moscow' : 'berlin'].h; if (G.own[c] === s && D[c] <= 14 && oD[c] < 7) { need.set(c, 9); hole.push([20, c]); for (const j of within(c, 2)) if (j !== c && G.own[j] === s && passable(j) && hole.length < 40) { need.set(j, 4); hole.push([12, j]); if (hole.filter(x => x[0] === 12).length >= 3) break; } } }
   if (hole.length < 3) return; for (const u of mv) if (u.tr) { let b = -1, bd = 7; hole.forEach((x, i) => { const d = dist(x[1], u.tr.h); if (d < bd) { bd = d; b = i; } }); if (b >= 0) hole.splice(b, 1); }
   hole.sort((a, b) => b[0] - a[0]); const lim = Math.min(hole.length, Math.ceil(mv.length * .06)), used = new Set();
   const C = mv.filter(u => !u.tr && u.c !== 'F' && !u.iso && u.st === 0 && u.mp > 3 && (combatAt(u.h, s).length > 1 || nbs(u.h).some(j => combatAt(j, s).length > 1) || D[u.h] > 1)).map(u => [oD[u.h] / (2 + eA[u.h]) + (D[u.h] > 1 ? 1 : 0) + (net.has(u.h) ? .15 : 0), u]).sort((a, b) => b[0] - a[0]);

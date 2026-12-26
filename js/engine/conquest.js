@@ -2,7 +2,7 @@
 import { M } from './geo.js';
 import { SCEN } from '../data/scen.js';
 import * as S from './state.js';
-import { G, log, ym } from './state.js';
+import { G, X, log, ym } from './state.js';
 
 /** 各要地占本方战争意志的比重（总和各为 100） */
 export const WILL = [
@@ -19,10 +19,12 @@ export function keyCities(s) {
   const g = SCEN[G.sid].goal, t = Object.values(g).reduce((a, b) => a + b, 0); if (s) return Object.entries(g).map(([k, w]) => [M.city[k], w / t * 85]);
   const L = M.cities.filter(c => S.active(c.h) && G.own0[c.h] === 0 && c.vp >= 1), n = L.reduce((a, c) => a + c.vp, 0); return L.map(c => [c, c.vp / Math.max(1, n) * 40]);
 }
+/** 占领的稳固程度：四周内逐步算足，占领军补给被切断时只算四成，防止孤军偷袭定胜负 */
+export function hold(c, s) { const t = G.city[c.id].t; if (G.box || t == null) return 1; const d = X.supd?.[1 - s]?.[c.h]; return Math.min(1, (G.turn - t + 1) / 4) * (d != null && d > 1e8 ? .4 : 1); }
 /** 战争意志 0-100 及其扣减明细 */
 export function will(s) {
   const L = [], C = keyCities(s).filter(([c]) => G.own[c.h] !== s); let v = 100; const cut = (n, d, h) => { if (d < .05) return; v -= d; L.push([n, d, h]); };
-  for (const [c, w] of C) cut(`${c.n}失守`, w, c.h);
+  for (const [c, w] of C) { const k = hold(c, s); cut(`${c.n}失守${k < 1 ? '（尚未站稳）' : ''}`, w * k, c.h); }
   const p = power(s), q = power(1 - s);
   if (G.box) { const p0 = G.ev.p0?.[s] || p; cut('野战部队耗尽', Math.min(1, Math.max(0, 1 - p / Math.max(1, p0) - .15) / .55) * (s ? 45 : 80)); }
   else {

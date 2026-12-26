@@ -30,7 +30,7 @@ test('征服模式：要地比重合计 100，且城市都存在', () => { for (
 test('征服模式：首都失守不结束战争，意志降到底并持续两周才投降', () => {
   start('bagr', { mode: 'conq' }); const G = S.G; assert.equal(G.mode, 'conq'); assert.ok(Q.will(0).v > 50 && Q.will(1).v > 80);
   G.own[M.city.berlin.h] = 1; assert.equal(Q.conquestTick(), -1); assert.ok(G.ev.cap0 && G.ev.wm[0] < 0);
-  for (const k in Q.WILL[0]) G.own[M.city[k].h] = 1; assert.ok(Q.will(0).v <= Q.FALL); assert.equal(Q.conquestTick(), -1); assert.equal(Q.conquestTick(), 4);
+  for (const k in Q.WILL[0]) { G.own[M.city[k].h] = 1; G.city[k].t = G.turn; } const part = Q.will(0).v; for (const k in Q.WILL[0]) G.city[k].t = G.turn - 9; S.X.supd = null; assert.ok(Q.will(0).v < part); assert.ok(Q.will(0).v <= Q.FALL); assert.equal(Q.conquestTick(), -1); assert.equal(Q.conquestTick(), 4);
   for (const k in Q.WILL[0]) G.own[M.city[k].h] = 0; assert.equal(Q.conquestTick(), -1); assert.equal(G.ev.low[0], 0);
 });
 test('普通剧本结束后可以继续征服，停战后也可以', () => {
