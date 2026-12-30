@@ -8,6 +8,7 @@ import { G, X, rng, at, combatAt, place, stackPts, STACK, passable, log, leaderO
 import { groundSupport } from './air.js';
 import { capture } from './move.js';
 import { prepMul, spend } from './army.js';
+import { commit, LATE } from './reserve.js';
 
 export const COST = { hasty: { foot: 4, cav: 4, mot: 6 }, delib: { foot: 8, cav: 8, mot: 15 } };
 export const atkCost = (u, delib) => COST[delib ? 'delib' : 'hasty'][TOE[u.t].mob];
@@ -76,7 +77,7 @@ export function retreatHex(u, from, atkH, avoid = new Set()) {
 
 /** 把“战前估计”到“最终战力比”的变化拆成各因素的倍数（对进攻方而言），全部相乘等于总变化 */
 function reasons({ a, d }, x, all) {
-  const o = [], q = (p, r) => p > 0 && r > 0 ? p / r : 1, c = (i, j) => [q(a[i], a[j]), q(d[i], d[j])], add = (k, v) => { if (Math.abs(v - 1) > .004) o.push([k, +v.toFixed(3)]); }; let [u, v] = c(1, 0); add('ab', u); add('db', 1 / v); [u, v] = c(2, 1); add('al', u); add('dl', 1 / v); [u, v] = c(3, 2); add('as', u); add('ds', 1 / v); [u, v] = c(4, 3); add('ld', u / v); [u, v] = c(5, 4); add('lk', u / v); for (const k in x) add(k, x[k]);
+  const o = [], q = (p, r) => p > 0 && r > 0 ? p / r : 1, c = (i, j) => [q(a[i], a[j]), q(d[i], d[j])], add = (k, v) => { if (Math.abs(v - 1) > .004) o.push([k, +v.toFixed(3)]); }; let [u, v] = c(1, 0); add('ab', u); add('db', 1 / v); [u, v] = c(2, 1); add('al', u); add('dl', 1 / v); [u, v] = c(3, 2); add('as', u); v = d[6] ? q(d[2] + d[6], d[2]) : 1; add('rv', 1 / v); add('ds', 1 / q(d[3], d[2] * v)); [u, v] = c(4, 3); add('ld', u / v); [u, v] = c(5, 4); add('lk', u / v); for (const k in x) add(k, x[k]);
   add('oth', all / o.reduce((p, z) => p * z[1], 1)); return o;
 }
 
@@ -84,7 +85,7 @@ function reasons({ a, d }, x, all) {
 export function attack(us, h, { delib = true, airOn = true } = {}) {
   const s = us[0].s, ds = 1 - s, df = combatAt(h, ds); us = us.filter(u => canAttack(u, h, delib)); if (!us.length || !df.length) return null;
   const est = estimate(us, h, delib), w = G.wx[M.zone[h]];
-  const A = side(us, 1, h), D = side(df, 0, h);
+  const rv = commit(h, ds, est.r), A = side(us, 1, h), D = side([...df, ...rv], 0, h);
   const cover = TER[M.ter[h]].def * (1 + G.fort[h] * .4), mods = [];
   const suA = commitSU(us, 1), suD = commitSU(df, 0);
   const addSU = (L, su) => { for (const k in su) if (k !== '_') { const T = SU[k], el = T.up && S.ym() >= T.up[1] ? { [T.up[0]]: 21 } : T.el; for (const e in el) L.push({ u: null, e, E: EQ[e], n: el[e] * su[k] * .85, n0: el[e] * su[k] * .85, dis: 0, dead: 0, q: s === 0 ? .9 : .65 }); } };
@@ -100,7 +101,7 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   for (const rd of delib ? [3, 2, 1, 0] : [2, 1, 0]) { fire(D, A, rd, xa, K * 16, 0); fire(A, D, rd, cv2, K, 1); }
   if (s === 1) { const k = S.ym() < '4406' ? 1.9 : 1.4; for (const x of A) { const d = Math.min(x.n, x.dead * (k - 1)); x.dead += d; x.n -= d; } } // 苏军强攻代价
   // 结算战斗值
-  const why = { a: null, d: null }, eff = (L, k) => { const by = new Map(), b0 = new Map(), b1 = new Map(), c = [0, 0, 0, 0, 0, 0]; for (const x of L) { const E = x.E, m = k === 'a' ? (E.cat === 'tk' ? 1.2 : E.cat === 'at' ? .5 : E.cat === 'inf' ? .9 : 1) : (E.cat === 'tk' ? .8 : E.cat === 'at' ? 1.4 : 1.05); by.set(x.u, (by.get(x.u) || 0) + Math.max(0, x.n - x.dis) * E.cv * m); b0.set(x.u, (b0.get(x.u) || 0) + x.n0 * E.cv * m); b1.set(x.u, (b1.get(x.u) || 0) + Math.max(0, x.nb) * E.cv * m); } let t = 0; for (const [u, v] of by) { const base = u ? quality(u) * (1 - .5 * u.fat / 100) * S.supF(u) : .7; let q = v / S.CVK * base; if (u && k === 'a') { q *= riverMul(u, h); if (TOE[u.t].mob === 'mot') q *= .6 + .4 * Math.min(1, u.fuel / 40); } if (u && u.st === 2) q *= .3; if (u && u.s === 0 && u.c !== 'F' && w === 4 && S.ym() <= '4203') q *= .72; const f = v > 0 ? q / v : 0; if (u) { c[0] += b0.get(u) * f; c[1] += b1.get(u) * f; c[2] += q; } c[3] += q; if (u) { const sk = TOE[u.t].mob === 'mot' ? 'mech' : 'inf'; if (leadRoll(u, sk)) q *= 1.2; if (leadRoll(u, 'ini')) q *= 1.1; } const z = q * rng.r(.85, 1.15); c[4] += q; c[5] += z; t += z; } why[k] = c; return t; };
+  const why = { a: null, d: null }, eff = (L, k) => { const by = new Map(), b0 = new Map(), b1 = new Map(), c = [0, 0, 0, 0, 0, 0, 0]; for (const x of L) { const E = x.E, m = k === 'a' ? (E.cat === 'tk' ? 1.2 : E.cat === 'at' ? .5 : E.cat === 'inf' ? .9 : 1) : (E.cat === 'tk' ? .8 : E.cat === 'at' ? 1.4 : 1.05); by.set(x.u, (by.get(x.u) || 0) + Math.max(0, x.n - x.dis) * E.cv * m); b0.set(x.u, (b0.get(x.u) || 0) + x.n0 * E.cv * m); b1.set(x.u, (b1.get(x.u) || 0) + Math.max(0, x.nb) * E.cv * m); } let t = 0; for (const [u, v] of by) { const base = u ? quality(u) * (1 - .5 * u.fat / 100) * S.supF(u) : .7; let q = v / S.CVK * base; if (u && k === 'a') { q *= riverMul(u, h); if (TOE[u.t].mob === 'mot') q *= .6 + .4 * Math.min(1, u.fuel / 40); } if (u && u.st === 2) q *= .3; if (u && u.s === 0 && u.c !== 'F' && w === 4 && S.ym() <= '4203') q *= .72; const f = v > 0 ? q / v : 0; if (rv.includes(u)) { q *= LATE; c[6] += q; } else if (u) { c[0] += b0.get(u) * f; c[1] += b1.get(u) * f; c[2] += q; } c[3] += q; if (u) { const sk = TOE[u.t].mob === 'mot' ? 'mech' : 'inf'; if (leadRoll(u, sk)) q *= 1.2; if (leadRoll(u, 'ini')) q *= 1.1; } const z = q * rng.r(.85, 1.15); c[4] += q; c[5] += z; t += z; } why[k] = c; return t; };
   const pm = prepMul(us); spend(us, delib); let ca = eff(A, 'a') * S.coord(s) * pm * (delib ? 1 : .8) * [1, .95, .72, .95, .85][w], cd = eff(D, 'd') * S.terMul(h) * Math.max(1, S.fortMul(G.fort[h] - eng * .25));
   // 协同惩罚：跨集团军
   const arm = new Set(us.map(u => { let q = hqOf(u); while (q && q.lv < 2) q = hqOf(q); return q?.id; })); if (arm.size > 1) { ca *= s ? .85 : .93; mods.push('多集团军协同 ×' + (s ? .85 : .93)); }
@@ -114,9 +115,10 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   const apply = (L, s) => { const by = new Map(); for (const x of L) if (x.u) { const l = by.get(x.u) || by.set(x.u, {}).get(x.u); const d = Math.min(x.u.el[x.e], rng.round(x.dead)); x.u.el[x.e] -= d; if (d) l[x.e] = d; } for (const [u, l] of by) bookLoss(s, l, .5); };
   apply(A, s); apply(D, ds);
   for (const [su, L] of [[suA, A], [suD, D]]) for (const [q, k, c] of su._ || []) for (let i = 0; i < c; i++) if (rng.p(.05)) { q.su[k]--; if (!q.su[k]) delete q.su[k]; }
-  const rep = { id: G.nid++, t: G.turn, s, h, pl: placeName(h), delib, est: est.r, why: facts, ca: +ca.toFixed(1), cd: +cd.toFixed(1), r: +ratio.toFixed(2), win, mods, au: us.map(u => [u.id, u.n]), du: df.map(u => [u.id, u.n]), aEl: elBrief(A), dEl: elBrief(D), a0, d0, aL: tot(A), dL: tot(D), suA: Object.entries(suA).filter(x => x[0] !== '_'), suD: Object.entries(suD).filter(x => x[0] !== '_'), ga, gd, ret: [], from: [...new Set(us.map(u => u.h))] };
+  const rep = { id: G.nid++, t: G.turn, s, h, pl: placeName(h), delib, est: est.r, why: facts, ca: +ca.toFixed(1), cd: +cd.toFixed(1), r: +ratio.toFixed(2), win, mods, au: us.map(u => [u.id, u.n]), du: df.map(u => [u.id, u.n]), ...(rv.length ? { rv: rv.map(u => [u.id, u.n]) } : {}), aEl: elBrief(A), dEl: elBrief(D), a0, d0, aL: tot(A), dL: tot(D), suA: Object.entries(suA).filter(x => x[0] !== '_'), suD: Object.entries(suD).filter(x => x[0] !== '_'), ga, gd, ret: [], from: [...new Set(us.map(u => u.h))] };
   for (const u of us) { u.mp = Math.max(0, u.mp - atkCost(u, delib)); u.amm = Math.max(0, u.amm - (delib ? 16 : 9)); if (TOE[u.t].mob === 'mot') u.fuel = Math.max(0, u.fuel - 6); u.fat = Math.min(100, u.fat + (delib ? 10 : 7) * (s && S.ym() < '4406' ? 1.35 : 1)); u.moved = 1; }
-  for (const u of df) { u.amm = Math.max(0, u.amm - 9); u.fat = Math.min(100, u.fat + 6); u.fought = G.turn; }
+  for (const u of [...df, ...rv]) { u.amm = Math.max(0, u.amm - 9); u.fat = Math.min(100, u.fat + 6); u.fought = G.turn; }
+  for (const u of rv) { u.mp = Math.floor(u.mp * .4); u.fat = Math.min(100, u.fat + 4); if (win) u.l++; else u.w++; }
   G.fort[h] = Math.max(0, G.fort[h] - (delib ? .35 : .15));
   const atkH = rep.from;
   if (win) {
@@ -141,8 +143,8 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
     if (!combatAt(h, ds).length) for (const q of at(h).slice()) if (q.t === 'hq' && q.s === ds) { G.own[h] = ds; }
   } else { for (const u of us) { u.l++; if (rng.p(.3)) u.mor = Math.max(15, u.mor - 1); const l = leaderOf(hqOf(u) || {}); if (l) l.lose++; } for (const u of df) { u.w++; if (u.mor < S.natMor(u.c) + 10 && rng.p(.35)) u.mor++; } }
   const cap = s => s ? (S.ym() < '4301' ? 62 : 80) : 88;
-  for (const u of [...us, ...df]) if (!u.dead && u.exp < cap(u.s)) u.exp = Math.min(cap(u.s), u.exp + rng.r(.2, 1.1));
-  credit(us, rep.dL.men, rep.dL.tk, rep.ret.filter(x => x[2] === '投降' || x[2] === '溃灭').length); credit(df, rep.aL.men, rep.aL.tk); if (!win) heldCity(df, h);
+  for (const u of [...us, ...df, ...rv]) if (!u.dead && u.exp < cap(u.s)) u.exp = Math.min(cap(u.s), u.exp + rng.r(.2, 1.1));
+  credit(us, rep.dL.men, rep.dL.tk, rep.ret.filter(x => x[2] === '投降' || x[2] === '溃灭').length); credit([...df, ...rv], rep.aL.men, rep.aL.tk); if (!win) heldCity(df, h);
   G.battles.push(rep); if (G.battles.length > 400) G.battles.splice(0, 100);
   const hs = G.stats['b' + s] = G.stats['b' + s] || [0, 0]; hs[win ? 0 : 1]++;
   return rep;

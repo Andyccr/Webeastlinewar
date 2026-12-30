@@ -9,6 +9,7 @@ import { vp } from '../engine/turn.js';
 import { armies, armyOf, rosters, order, center as mid, prep, ORD } from '../engine/army.js';
 import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
+import { ready, resRange } from '../engine/reserve.js';
 import { targets, chances, grade, GCOL, rt, risks, peril, PNAME } from './odds.js';
 
 const FONT = '"Sef Serif","Songti SC","Noto Serif CJK SC","SimSun",serif', NUM = '"Barlow Condensed","Arial Narrow",sans-serif';
@@ -197,6 +198,7 @@ function drawTop() {
   // 胜算标签
   if (hw > 17 && !V.busy && V.mode === 'move') { const T = targets(); if (V.layer === 'odd') for (const [h, r] of oddC = oddC || chances()) if (!T.has(h)) oddTag(c, h, hw, [[rt(r), GCOL[grade(r)]]]);
     for (const [h, o] of T) { const L = [], a = o.sel, b = o.all; if (a) L.push([rt(a.p), GCOL[grade(a.p)]]); else L.push(['机动不足', '#c9c4b0']); if (b && hw > 30 && (!a || b.n > a.n && b.p > a.p + .07)) L.push(['合力 ' + rt(b.p), GCOL[grade(b.p)]]); oddTag(c, h, hw, L); } }
+  if (V.layer === 'dan' && !V.busy) { c.beginPath(); const H = new Set(); for (const u of S.divs(me)) if (!H.has(u.h) && ready(u) && X.fdist?.[me]?.[u.h] <= resRange(u)) { H.add(u.h); hexPath(c, u.h, .9); } c.strokeStyle = '#7fe39a'; c.lineWidth = Math.max(1.6, hw * .06); c.stroke(); }
   if (V.layer === 'dan' && hw > 24 && !V.busy) for (const [h, r] of risks()) if (peril(r) > 1) oddTag(c, h, hw, [[PNAME[peril(r)], peril(r) > 2 ? '#ff8a6b' : '#ffb45e']]);
   if (V.marks) for (const [h, t] of V.marks) chip(c, sx(M.cx[h]), sy(M.cy[h]) - hw * .5, t);
 }

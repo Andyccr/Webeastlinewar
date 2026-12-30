@@ -4,12 +4,17 @@ import * as S from '../engine/state.js';
 import { G } from '../engine/state.js';
 import { estimate, canAttack } from '../engine/combat.js';
 import { dangers } from '../engine/threat.js';
+import { reserves, helpCV } from '../engine/reserve.js';
 import { V, det, selUnits, blur } from './view.js';
 
+/** 侦察到的、可能赶来增援 h 的敌方预备队 */
+export const foeRes = h => reserves(h, 1 - V.me).filter(x => det(x[0].h) >= 2);
+/** 这些预备队平均能增加多少防御战力 */
+export const foeHelp = (h, L = foeRes(h)) => helpCV(h, 1 - V.me, L.map(x => [x[0], x[1], blur(x[2], x[0], det(x[0].h))]));
 /** 某些部队进攻 h 的战力比（按己方掌握的敌情）。能准备进攻就按准备进攻算；谁都打不了返回 null */
 export function odds(us, h) {
   const delib = us.some(u => canAttack(u, h, true)), J = us.filter(u => canAttack(u, h, delib)), F = S.combatAt(h, 1 - V.me); if (!J.length || !F.length) return null;
-  const e = estimate(J, h, delib), k = blur(1, F[0], det(h)); const r = e.a / (e.d * k); return { r, p: chance(J, h, delib, r, e.a), delib, n: J.length };
+  const e = estimate(J, h, delib), k = blur(1, F[0], det(h)); const r = e.a / (e.d * k); return { r, p: chance(J, h, delib, e.a / (e.d * k + foeHelp(h)), e.a), delib, n: J.length };
 }
 /** 攻克的把握（0 到 1）。系数由上万次模拟进攻拟合，再用没参与拟合的对局核对；只用玩家看得到的情况，守军后方的支援部队按当时的平均水平计 */
 export function chance(us, h, delib, r, a) {
@@ -31,7 +36,7 @@ export function chances() {
 }
 /** 我方防线各格的险情：h → 敌我战力比，按侦察到的敌情推算 */
 export const risks = () => V.risk ||= G.over ? new Map() : dangers(V.me, h => det(h), blur);
-/** 分档经电脑对局核对：下周被攻破的大约各占 2%、19%、40%、70% */
+/** 分档经电脑对局核对：下周被攻破的大约各占 2%、19%、45%、70% */
 export const peril = r => r < 1.5 ? 0 : r < 2.6 ? 1 : r < 5 ? 2 : 3;
 export const PNAME = ['稳固', '需留意', '危险', '很危险'];
 /** 与进攻窗口的文字分档一致 */

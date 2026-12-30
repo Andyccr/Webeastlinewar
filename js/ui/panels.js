@@ -14,6 +14,7 @@ import { V, det, selUnits, blur } from './view.js';
 import { badge } from './counter.js';
 import { armyOf, isArmy, orderText, prep } from '../engine/army.js';
 import * as Net from '../net/room.js';
+import { ready, resRange, reserves } from '../engine/reserve.js';
 import { targets, ratio, pct, risks, peril } from './odds.js';
 import { $, esc, wan, nf, pc, N, bar, col } from './ui.js';
 
@@ -78,7 +79,7 @@ export function drawSide() {
     const us = selUnits().filter(u => u.h === h), dv = us.filter(u => u.t !== 'hq'); let b = `<button data-a="selall">全选</button>`;
     if (us.length) b += us.some(u => u.mt != null) ? '<button class="on" data-a="unmarch">取消行军</button>' : `<button data-a="march" title="选一个远处的目的地，每周自动赶路">行军</button>`;
     if (dv.length) { b += `<button data-a="hold" class="${dv.every(u => u.hd) ? 'on' : ''}" title="不再出现在“下一个单位”里，参谋部也不调动">待命</button>`; b += `<button data-a="refit" class="${dv.every(u => u.st === 1) ? 'on' : ''}" title="优先补员，进攻力不变但不宜出击">整补</button>`; if (dv.some(u => u.iso)) b += '<button class="pri" data-a="breakout" title="附近被围的部队集中到离友军最近的一侧，合力打开缺口">合力突围</button>'; let x = ''; if (M.rail[h]) x += `<button data-a="mode:rail">铁路运输</button>`; if (dv.length >= 2) x += '<button data-a="mkarmy" title="用选中的部队新建集团军，12 行政点">组建集团军</button>'; x += '<button data-a="joinpick" title="把选中的部队调入另一个集团军">调入集团军</button>'; if (dv.length === 3 && dv.every(u => ['sr42', 'sr43', 'sg43'].includes(u.t)) && S.ym() >= '4211') x += '<button data-a="merge">合编步兵军</button>'; b += `<button data-a="actmore" class="${V.more ? 'on' : ''}" aria-expanded="${!!V.more}">${V.more ? '收起' : '更多'}</button>`; if (V.more) b += x; }
-    if (c && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) b += `<button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button>`; s += `<div class="acts">${b}</div>`; const rk = risks().get(h); if (rk != null) s += `<div class="fcst">防线${['<span class="ok">稳固', '<span class="am">需留意', '<span class="bad">危险', '<span class="bad">很危险'][peril(rk)]}</span>，敌我战力约 ${ratio(rk)}</div>`; if (dv.length) s += `<div class="fcst">${landTxt(dv, [h])}</div>`;
+    if (c && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) b += `<button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button>`; s += `<div class="acts">${b}</div>`; const rk = risks().get(h); if (rk != null) s += `<div class="fcst">防线${['<span class="ok">稳固', '<span class="am">需留意', '<span class="bad">危险', '<span class="bad">很危险'][peril(rk)]}</span>，敌我战力约 ${ratio(rk)}${(n => n ? `，身后有 ${N(n)} 支预备队可来增援` : '')(reserves(h, V.me).length)}</div>`; else if (dv.length) s += resTxt(dv); if (dv.length) s += `<div class="fcst">${landTxt(dv, [h])}</div>`;
   } else if (c && own === V.me && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) s += `<div class="acts"><button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button></div>`;
   const ord = L => L.slice().sort((a, b) => (a.t === 'hq') - (b.t === 'hq') || S.cv(b, 'd') - S.cv(a, 'd')); s += ord(mine).map(u => unitCard(u)).join('');
   if (foe.length) s += d < 1 ? '' : ord(d < 2 ? foe.slice(0, 1) : foe).map(u => unitCard(u, d)).join('');
@@ -88,6 +89,12 @@ export function drawSide() {
 }
 export const logVis = l => l.s === V.me || ['city', 'event', 'sur'].includes(l.k) || (l.k !== 'air' && l.h >= 0 && det(l.h) >= 2);
 export function recentLog(n) { const L = G.log.filter(l => l.t >= G.turn - 1 && logVis(l)).slice(-n).reverse(); return `<div class="logbox"><h3>近况</h3>${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">暂无消息。</p>'}</div>`; }
+/** 后方部队能否充当预备队 */
+function resTxt(us) {
+  const D = X.fdist?.[V.me], n = us.filter(ready); us = us.filter(u => !TOE[u.t].stat && u.st < 2); if (!us.length || !D || D[us[0].h] > Math.max(...us.map(resRange))) return '';
+  if (n.length) return `<div class="fcst"><span class="ok">预备队</span>：对方进攻 ${Math.max(...n.map(resRange)) * 25} 公里内的友军时，会赶去增援</div>`;
+  const u = us[0], y = u.st === 1 ? '正在整补' : u.iso ? '已被围' : u.mp < u.mpm * .5 ? '剩余机动力不足一半' : u.fat >= 50 ? '过于疲惫' : u.sup < 30 ? '补给不足' : X.zoc[1 - V.me][u.h] ? '正与敌军对峙' : '本周已经出动过'; return `<div class="fcst">不能充当预备队：${y}</div>`;
+}
 /** 停在某格后的补给与后路预计 */
 function landTxt(us, path) {
   us = us.filter(u => u.t !== 'hq'); if (!us.length || G.over) return ''; const { f, neck } = landing(us, path), n = '约 ' + N(Math.round(f * 20) * 5 + '%');
