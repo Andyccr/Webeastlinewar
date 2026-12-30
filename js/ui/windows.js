@@ -18,6 +18,7 @@ import { WXN } from '../engine/move.js';
 import { cands } from '../engine/cmd.js';
 import { armyOf, prepMul, orderText } from '../engine/army.js';
 import { armyWin } from './armies.js';
+import { FOC, mobOn, mobMul, needs } from '../engine/mob.js';
 import { strays } from '../engine/army.js';
 import { may } from '../engine/cmd.js';
 import { V, det, selUnits, blur, saveOpt } from './view.js';
@@ -107,7 +108,7 @@ function oob() {
   return { t: '战斗序列', w: 860, h: `<div class="tree">${top.map(u => node(u, 0)).join('')}${orphan.length ? `<details><summary><b>无隶属部队</b><span class="r n">${orphan.length}</span></summary>${orphan.map(u => node(u, 9)).join('')}</details>` : ''}</div>` };
 }
 // ---------- 后勤 ----------
-const SWHY = { r: ['铁路货运已经用满，补给站分不到足够的物资', '把次要方向的补给站调成“低”，让主攻方向优先'], q: ['部队过于集中，附近补给站的吞吐量不够', '把部队分散到几个补给站附近，或者把最挤的补给站调成“急”'], d: ['不少部队离补给站太远', '让铁道部队朝主攻方向抢修铁路，或者停下来等补给跟上'], t: ['卡车不够', '部队离补给站越近，占用的卡车越少'], w: ['天气拖慢了运输', '天气好转后会恢复，坏天气里少安排进攻'] };
+const SWHY = { r: ['铁路货运已经用满，补给站分不到足够的物资', '把次要方向的补给站调成“低”，让主攻方向优先'], q: ['部队过于集中，附近补给站的吞吐量不够', '把部队分散到几个补给站附近，或者把最挤的补给站调成“急”'], d: ['不少部队离补给站太远', '让铁道部队朝主攻方向抢修铁路，或者停下来等补给跟上'], t: ['卡车不够', '部队离补给站越近，占用的卡车越少。也可以在“生产”窗口把动员重点放在卡车上'], w: ['天气拖慢了运输', '天气好转后会恢复，坏天气里少安排进攻'] };
 /** 上周送不够的主要原因和办法 */
 function supWhy(R) {
   if (!R?.why) return ''; const L = Object.entries(R.why), t = L.reduce((a, x) => a + x[1], 0); if (t < R.dem * .15) return '<p>上周补给基本送到了位。</p>';
@@ -127,9 +128,19 @@ function air() {
   <h3 class="sec">备用飞机</h3><p class="mu">${Object.entries(P.air).filter(x => x[1] >= 1).map(([m, n]) => `${AIR[m].n} ${nf(n)}`).join('，') || '没有备用飞机'}</p>` };
 }
 // ---------- 生产 ----------
+const NEED = { truck: P => `卡车只能满足 ${pc(P.truckF ?? 1)} 的需要`, rail: P => `铁路运力不足，少送了 ${pc(P.railGap || 0)} 的补给`, men: P => P.men < (P.menW || 0) * 1.5 ? '人力储备快用完了' : '军备储备快用完了', tk: () => '战车库存补不上前线的缺口', air: () => '备用飞机补不上航空队的缺口' };
+/** 动员重点：现状、选择和代价 */
+function focus(s, P) {
+  const W = P.mob || {}, k = P.foc || '', o = needs(s), top = Object.keys(o).filter(x => o[x] >= .06).sort((a, b) => o[b] - o[a]).slice(0, 2), sg = m => (m = Math.round(m * 100 - 100), m > 0 ? `<span class="ok">+${m}%</span>` : m < 0 ? `<span class="bad">−${-m}%</span>` : '不变');
+  const B = (v, n) => `<button class="${k === v ? 'on' : ''}" data-a="focus:${v}">${n}</button>`, F = FOC[P.mobK], full = P.mobK && (W[P.mobK] || 0) >= 1;
+  return `<h3 class="sec">动员重点</h3><div class="row focus" style="gap:5px">${B('', '参谋部决定')}${Object.entries(FOC).map(([x, f]) => B(x, f.n)).join('')}${B('bal', '均衡')}</div>
+  <p style="margin:8px 0 4px">${k ? '' : F ? `参谋部现在的重点是${F.n}。` : '参谋部现在保持均衡。'}${top.length ? `眼下${top.map(x => NEED[x](P)).join('，')}。` : '眼下没有明显的短缺。'}${F && !full ? W[P.mobK] ? `工厂和劳力正在转移，已完成 ${pc(W[P.mobK])}。` : '下周开始转移。' : ''}</p>
+  ${Object.keys(W).length ? `<p class="mu" style="margin:0">本周与均衡时相比：${Object.keys(FOC).map(x => `<span style="white-space:nowrap">${FOC[x].n} ${sg(mobMul(s, x))}</span>`).join('　')}</p>` : ''}<p class="mu" style="margin:2px 0 0">${F ? `全力生产${F.n}时，${F.d}增加 ${pc(F.up)}，其他方向减少 3% 到 25%。` : ''}转移大约要八周。</p>`;
+}
 function prod() {
   const s = me(), P = G.pool[s], R = prodRates(s); const E = [...new Set([...Object.keys(R), ...Object.keys(P.eq).filter(e => P.eq[e] >= 1)])];
   let h = kv([['人力储备', wan(P.men)], ['本周新增人力', wan(P.menW || 0)], ['军备储备', wan(P.arm)], ['本周新增军备', wan(P.armW || 0)], ['住院伤员', wan(P.hosp)], ['工业完好', pc(indCap(s))], ['人口控制', pc(popCap(s))], ...(G.box ? [] : [['石油保障', pc(oil(s)), oil(s) < .85 ? 'bad' : ''], ['缴获工业', nf(captured(s))]])]);
+  if (mobOn()) h += focus(s, P);
   h += `<div class="two"><div><h3 class="sec">战车与专用装备</h3><table><thead><tr><th>型号<th class="r">每周<th class="r">库存</tr></thead>${E.sort((a, b) => (R[b] || 0) - (R[a] || 0)).map(e => `<tr><td>${EQ[e].n}<td class="r n">${(R[e] || 0) >= 1 ? nf(R[e]) : '停产'}<td class="r n">${nf(P.eq[e] || 0)}</tr>`).join('')}</table></div><div><h3 class="sec">工业城市</h3><table><thead><tr><th>城市<th class="r">工业<th class="r">损毁${s && !G.box ? '<th class="r">已疏散<th>' : ''}</tr></thead>${M.cities.filter(c => c.ind && (M.cty[c.h] === 'S') === !!s && S.active(c.h)).sort((a, b) => b.ind - a.ind).map(c => { const q = G.city[c.id], o = G.own[c.h] === s; return `<tr><td><button class="sm" data-a="goto:${c.h}">${c.n}</button>${o ? '' : ' <span class="bad">失守</span>'}<td class="r n">${c.ind}<td class="r n">${Math.round(q.d)}%${s && !G.box ? `<td class="r n">${Math.round(q.ev || 0)}%<td>${o && (q.ev || 0) < 100 && S.ym() < '4301' ? `<button class="sm" data-a="evac:${c.id}" ${q.evT === G.turn ? 'disabled' : ''}>疏散</button>` : ''}` : ''}</tr>`; }).join('')}</table></div></div>`;
   return { t: '生产与人力', w: 960, h };
 }

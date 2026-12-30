@@ -9,6 +9,7 @@ import { indCap } from './air.js';
 import { attrit } from './combat.js';
 import { armyOf, order } from './army.js';
 import { captured, oil } from './conquest.js';
+import { mobMul, mobStep } from './mob.js';
 
 const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
 /** 城市是否成了孤城：连着的己方土地不到 12 格 */
@@ -76,7 +77,7 @@ export function supplyPhase(s) {
   sieges(s);
   const net = network(s), dp = depots(s, net), P = G.pool[s], y = ym(), rep = { dep: 0, del: 0, dem: 0, iso: 0, low: 0, trucks: 0, why: { r: 0, q: 0, d: 0, t: 0, w: 0 } }; // why：各原因造成的缺口（吨）
   // 总运量
-  const base = (s ? (y < '4201' ? 150e3 : y < '4301' ? 175e3 : y < '4401' ? 218e3 : 280e3) : (y < '4201' ? 185e3 : y < '4301' ? 200e3 : y < '4401' ? 200e3 : 180e3)) * (G.box ? .5 : 1) * (.55 + .45 * indCap(s));
+  const base = (s ? (y < '4201' ? 150e3 : y < '4301' ? 175e3 : y < '4401' ? 218e3 : 280e3) : (y < '4201' ? 185e3 : y < '4301' ? 200e3 : y < '4401' ? 200e3 : 180e3)) * (G.box ? .5 : 1) * (.55 + .45 * indCap(s)) * mobMul(s, 'rail');
   // 需求：每个单位由最近（卡车路程）的补给站负责
   for (const [h, rd] of dp) { const q = G.dep[s][h] || (G.dep[s][h] = { st: rd < 0 ? 2000 : 1500, p: 2 }); q.rd = rd; q.dem = 0; }
   for (const h in G.dep[s]) if (!dp.has(+h)) { const q = G.dep[s][h]; q.rd = -2; q.dem = 0; q.in = 0; q.st *= .5; if (q.st < 80) delete G.dep[s][h]; }
@@ -104,6 +105,7 @@ export function supplyPhase(s) {
       f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
     }
   }
+  P.railGap = rep.why.r / Math.max(1, rep.dem);
   const ol = P.oil = oil(s);
   for (const u of L) {
     if (u.t === 'hq') continue; const f = u.f || 0; u.sup = cl(u.sup - 37 + 80 * f); u.amm = cl(u.amm - 4 + 58 * f); u.fuel = cl(u.fuel + 72 * f * ol - 2);
@@ -111,7 +113,7 @@ export function supplyPhase(s) {
     if (u.sup < 15) { attrit(u, u.iso ? Math.min(.11, .02 + .02 * u.iso) : .007, 0, u.iso ? 1.6 : 1); u.mor = Math.max(15, u.mor - (u.iso ? 2 : 0)); }
   }
   // 卡车损耗与补充
-  P.trucks = Math.max(20000, P.trucks * .985 + (s ? (y < '4201' ? 1400 : y < '4301' ? 2600 : 4200) : y < '4401' ? 2600 : 2000) * (G.box ? .4 : 1));
+  P.trucks = Math.max(20000, P.trucks * .985 + (s ? (y < '4201' ? 1400 : y < '4301' ? 2600 : 4200) : y < '4401' ? 2600 : 2000) * (G.box ? .4 : 1) * mobMul(s, 'truck'));
   P.railcap = (s ? (y < '4201' ? 150 : y < '4301' ? 170 : 210) : y < '4201' ? 110 : 140) * (G.box ? .6 : 1);
   return rep;
 }
@@ -153,12 +155,13 @@ const ARMW = [{ 41: 4600, 42: 6000, 43: 9000, 44: 11000, 45: 7000 }, { 41: 11000
 const MENW = [{ 41: 19000, 42: 32000, 43: 40000, 44: 30000, 45: 15000 }, { 41: 100000, 42: 78000, 43: 66000, 44: 52000, 45: 42000 }];
 export function popCap(s) { if (!s) return 1; let a = 0, b = 0; for (const c of M.cities) if (M.cty[c.h] === 'S') { b += c.pop; if (G.own[c.h] === 1) a += c.pop; } return .55 + .45 * a / b; }
 export function prodRates(s, y = ym()) {
-  const cap = indCap(s), o = {}; for (const [e, a, b, r, f] of PROD[s]) if (S.inYm(a, b, y)) { let k = 1; if (f) { const c = M.city[f], q = G.city[f]; k = G.own[c.h] === s ? 1 - q.d / 100 : .35 + .5 * (q.ev || 0) / 100; } else k = cap; o[e] = (o[e] || 0) + r * k * 7 / 30.4; } return o;
+  const cap = indCap(s), o = {}, tk = mobMul(s, 'tk'); for (const [e, a, b, r, f] of PROD[s]) if (S.inYm(a, b, y)) { let k = 1; if (f) { const c = M.city[f], q = G.city[f]; k = G.own[c.h] === s ? 1 - q.d / 100 : .35 + .5 * (q.ev || 0) / 100; } else k = cap; o[e] = (o[e] || 0) + r * k * 7 / 30.4 * (EQ[e].cat === 'tk' ? tk : 1); } return o;
 }
 export function production(s) {
+  mobStep(s); const mm = mobMul(s, 'men');
   const P = G.pool[s], y = ym(), yr = Math.min(45, +y.slice(0, 2)), sc = G.box ? .25 : 1; const df = [1, 1][s] * (G.human[s] ? [1.2, 1, .9][G.diff] : [.85, 1, 1.15][G.diff]);
   const R = prodRates(s, y); for (const e in R) P.eq[e] = (P.eq[e] || 0) + R[e] * sc * df;
-  P.cap = captured(s); const arm = (ARMW[s][yr] * indCap(s) * sc + P.cap * 30) * df, mn = MENW[s][yr] * popCap(s) * sc * df; P.arm += arm; P.men += mn; const back = P.hosp * .07; P.hosp -= back; P.men += back * .75;
+  P.cap = captured(s); const arm = (ARMW[s][yr] * indCap(s) * sc + P.cap * 30) * df * mm, mn = MENW[s][yr] * popCap(s) * sc * df * mm; P.arm += arm; P.men += mn; const back = P.hosp * .07; P.hosp -= back; P.men += back * .75;
   P.armW = arm; P.menW = mn + back * .75; P.ap = Math.min(300, P.ap + (s ? 26 : 22) * (G.box ? .6 : 1));
   for (const c of M.cities) { const q = G.city[c.id]; if (q.d > 0) q.d = Math.max(0, q.d - 1.2); }
   if (y > '4112' && s === 1) for (const c of M.cities) if (c.ind && M.cty[c.h] === 'S' && G.own[c.h] === 0) { const q = G.city[c.id]; if (q.ev && q.ev < 100) q.ev = Math.min(100, q.ev + 1); }

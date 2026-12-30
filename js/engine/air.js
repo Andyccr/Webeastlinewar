@@ -3,6 +3,7 @@ import { M, dist, placeName, within } from './geo.js';
 import { AIR, AIRPROD, ROLEN } from '../data/equip.js';
 import * as S from './state.js';
 import { G, X, rng, log } from './state.js';
+import { mobMul } from './mob.js';
 
 export const airWx = z => [1, .85, .6, .7, .35][G.wx[z]];
 const str = w => Math.max(0, w.n - w.dam) * (.4 + .6 * w.exp / 70) * Math.max(.1, 1 - w.fat / 100);
@@ -85,7 +86,7 @@ export function autoAir(s, maxPer = 2) {
 /** 基地转场与每回合恢复、补充 */
 export function airTurn(s, distF) {
   const y = S.ym(), P = G.pool[s], cap = indCap(s);
-  for (const [m, a, b, r, ] of AIRPROD[s]) if (S.inYm(a, b, y)) P.air[m] = (P.air[m] || 0) + r * 7 / 30.4 * cap * (G.box ? .3 : 1);
+  for (const [m, a, b, r, ] of AIRPROD[s]) if (S.inYm(a, b, y)) P.air[m] = (P.air[m] || 0) + r * 7 / 30.4 * cap * mobMul(s, 'air') * (G.box ? .3 : 1);
   const best = {}; for (const [m, a, b, r] of AIRPROD[s]) if (S.inYm(a, b, y) && (P.air[m] || 0) > 25) { const q = AIR[m].role; if (!best[q] || AIR[m].a + AIR[m].b > AIR[best[q]].a + AIR[best[q]].b) best[q] = m; }
   for (const a of G.air) {
     if (a.s !== s) continue; a.mv = 0;
