@@ -197,6 +197,7 @@ function* jab(u, P, es, pf) {
 }
 /** 玩家点名让一个包围圈里的部队突围 */
 export function* breakoutBy(s, ids, ok = () => true) {
+  ZN = new Float32Array(M.N); // 不带主攻方向；本页电脑还没行动过时它是空的
   fdist(s); fdist(1 - s); rc.v = -1; rc.m.clear(); (X.supd = X.supd || [null, null])[s] = supplyMap(s).D; // 读档后可能还没有算过补给
   try { ONLY = new Set(S.divs(s).filter(u => u.iso && ids.includes(u.id) && ok(u)).map(u => u.id)); if (ONLY.size) yield* breakout(s, 1); } finally { ONLY = null; }
   isoCheck(s, 1); // 由执行方更新被围状态，联机时随差量发给队友

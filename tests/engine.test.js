@@ -62,3 +62,8 @@ test('合力突围：只动点名的被围部队，读档后也有效；后路�
 });
 test('被围周数：玩家回合中途刷新不会多算', () => { start('barb'); for (let i = 0; i < 3; i++) side(); while (S.G.side !== 1) side(); const L = S.divs(1).filter(u => u.iso); assert.ok(L.length); const a = L.map(u => u.iso); Sup.isoCheck(1, 1); Sup.isoCheck(1, 1); assert.deepEqual(L.map(u => u.iso), a); });
 test('剧本开局：芬兰参战期间，芬兰本土和赫尔辛基归轴心国', () => { for (const sid of ['barb', 'typh', 'blau', 'uran', 'zita', 'bagr']) { start(sid); assert.equal(S.G.own[M.city.helsinki.h], 0, sid); } });
+test('合力突围：读档后电脑还没行动过也能执行', async () => {
+  start('barb'); let g = []; for (let i = 0; i < 12 && g.length < 6; i++) { side(); if (S.G.side === 1) g = S.divs(1).filter(u => u.iso && u.mp > 4); }
+  const t = Save.pack(), ids = g.map(u => u.id), { execFileSync } = await import('node:child_process'), f = new URL('./.tmp-save.json', import.meta.url); fs.writeFileSync(f, t);
+  try { const code = `import fs from 'node:fs'; const g = await import('./js/engine/geo.js'); g.loadMap(JSON.parse(fs.readFileSync('assets/map.json'))); const Save = await import('./js/ui/save.js'), A = await import('./js/engine/ai.js'); Save.restore(fs.readFileSync('tests/.tmp-save.json', 'utf8')); let n = 0; for (const _ of A.breakoutBy(1, ${JSON.stringify(ids)})) n++; console.log(n);`; assert.ok(+execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url) }) > 0); } finally { fs.unlinkSync(f); }
+});
