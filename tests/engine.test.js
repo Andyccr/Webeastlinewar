@@ -86,7 +86,7 @@ test('远程行军每周自动前进并到达，待命遇袭恢复', async () =>
 });
 const An = await import('../js/engine/annals.js'), Hd = await import('../js/data/history.js');
 test('史实日期：城市存在、先后有序，并与各剧本开局一致', () => {
-  for (const T of [Hd.SU, Hd.AX]) for (const id in T) { assert.ok(M.city[id], id); const L = An.flips(id); for (let i = 0; i < L.length; i++) assert.ok(Number.isFinite(L[i].d) && (!i || L[i].d > L[i - 1].d), id); }
+  for (const T of [Hd.SU, Hd.AX]) for (const id in T) { assert.ok(M.city[id], id); assert.match(T[id], /^\d{6}~?( \d{6}~?)*$/, id); const L = An.flips(id); for (let i = 0; i < L.length; i++) assert.ok(Number.isFinite(L[i].d) && (!i || L[i].d > L[i - 1].d), id); }
   const bad = []; for (const sid in SCEN) { S.newGame(sid, { seed: 1 }); for (const c of M.cities) if (c.vp >= 3 && S.active(c.h)) { const s = An.holder(c.id, 1); if (s >= 0 ? s !== S.G.own[c.h] : S.G.own[c.h] !== (M.cty[c.h] === 'S' ? 1 : 0)) bad.push(`${sid}:${c.id}`); } }
   // 开局战线是几天内的近似，或城市当时一分为二
   assert.deepEqual(bad.sort(), ['typh:melitopol', 'typh:zaporozhye', 'uran:voronezh', 'vist:helsinki', 'vist:memel']);

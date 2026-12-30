@@ -4,9 +4,9 @@ import * as S from './state.js';
 import { G } from './state.js';
 import { SU, AX } from '../data/history.js';
 
-const DAY = 864e5, at = s => Date.UTC(1900 + +s.slice(0, 2), s.slice(2, 4) - 1, +s.slice(4)), F = {};
-for (const [T, f] of [[SU, 0], [AX, 1]]) for (const id in T) F[id] = T[id].split(' ').map((d, i) => ({ d: at(d), s: (f + i) % 2 }));
-/** 某城的易手记录 [{d 时刻, s 占领方}]，没有易手的城市为空 */
+const DAY = 864e5, at = s => Date.UTC(1900 + +s.slice(0, 2), s.slice(2, 4) - 1, +s.slice(4, 6)), F = {};
+for (const [T, f] of [[SU, 0], [AX, 1]]) for (const id in T) F[id] = T[id].split(' ').map((d, i) => ({ d: at(d), s: (f + i) % 2, ap: d.length > 6 }));
+/** 某城的易手记录 [{d 时刻, s 占领方, ap 日期只是大约}]，没有易手的城市为空 */
 export const flips = id => F[id] || [];
 /** 某时刻落在本局第几周，开局之前为 0 或负数 */
 export const weekOf = d => Math.floor((d - S.dateOf(1)) / DAY / 7) + 1;
@@ -31,11 +31,11 @@ export function compare() {
   const now = G.turn, E = gameFlips(), rows = [], near = (L, w) => L.reduce((a, b) => !a || Math.abs(b[0] - w) < Math.abs(a[0] - w) ? b : a, null);
   const C = M.cities.filter(c => (F[c.id] || c.vp >= 3) && c.id !== 'helsinki' && S.active(c.h)); for (const c of C) {
     const H = flips(c.id).map(x => ({ ...x, w: weekOf(x.d) })).filter(x => x.w > 0), G0 = (E[c.id] || []).map(([t, s], i, L) => ({ t, s, re: i && t - L[i - 1][0] < 8 })), used = new Set();
-    for (const x of H) { const e = near(G0.filter(e => e.s === x.s && !used.has(e)).map(e => [e.t, e]), x.w)?.[1]; if (x.w >= now && !(e && !e.re && G.own[c.h] === x.s)) continue; if (e) used.add(e); rows.push({ c, s: x.s, d: x.d, w: x.w, t: e?.t ?? null, held: G.own[c.h] === x.s }); }
-    const last = G0.at(-1), old = last && flips(c.id).findLast(x => x.s === last.s); if (last && !used.has(last) && !H.some(x => x.s === last.s) && last.s !== G.own0[c.h]) rows.push({ c, s: last.s, d: old?.d ?? null, w: old ? weekOf(old.d) : null, t: last.t, held: true });
+    for (const x of H) { const e = near(G0.filter(e => e.s === x.s && !used.has(e)).map(e => [e.t, e]), x.w)?.[1]; if (x.w >= now && !(e && !e.re && G.own[c.h] === x.s)) continue; if (e) used.add(e); rows.push({ c, s: x.s, ap: x.ap, d: x.d, w: x.w, t: e?.t ?? null, held: G.own[c.h] === x.s }); }
+    const last = G0.at(-1), old = last && flips(c.id).findLast(x => x.s === last.s); if (last && !used.has(last) && !H.some(x => x.s === last.s) && last.s !== G.own0[c.h]) rows.push({ c, s: last.s, ap: old?.ap, d: old?.d ?? null, w: old ? weekOf(old.d) : null, t: last.t, held: true });
   }
   const cities = C.filter(c => c.vp >= 3), base = c => { const s = holder(c.id, now); return s < 0 ? G.own0[c.h] : s; };
   return { rows: rows.sort((a, b) => Math.max(b.t || 0, b.w < now ? b.w : 0) - Math.max(a.t || 0, a.w < now ? a.w : 0) || b.c.vp - a.c.vp), more: [0, 1].map(s => cities.filter(c => G.own[c.h] === s && base(c) !== s).sort((a, b) => b.vp - a.vp)), hist: [0, 1].map(s => cities.filter(c => base(c) === s).length), game: [0, 1].map(s => cities.filter(c => G.own[c.h] === s).length) };
 }
 /** 史实中第 a 到 b 周易手的城市 */
-export const events = (a, b) => M.cities.filter(c => c.vp >= 3 && S.active(c.h)).flatMap(c => flips(c.id).map(x => ({ c, s: x.s, d: x.d, w: weekOf(x.d) }))).filter(x => x.w >= a && x.w <= b && x.w > 0).sort((x, y) => x.d - y.d);
+export const events = (a, b) => M.cities.filter(c => c.vp >= 3 && S.active(c.h)).flatMap(c => flips(c.id).map(x => ({ c, s: x.s, ap: x.ap, d: x.d, w: weekOf(x.d) }))).filter(x => x.w >= a && x.w <= b && x.w > 0).sort((x, y) => x.d - y.d);
