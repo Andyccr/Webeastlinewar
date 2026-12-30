@@ -24,6 +24,15 @@ export const order = q => q?.ao?.o || 'free';
 export const prep = q => q?.prep || 0;
 
 /** 战役准备带来的进攻倍率：最多加两成二，非进攻任务只发挥一半 */
+/** 超出上级指挥范围的部队，以及附近合适的新上级：[[部队, 司令部]]。ok 限定可以调动的单位 */
+export function strays(s, ok = () => true) {
+  const Q = G.u.filter(q => q.t === 'hq' && q.s === s && !q.dead && q.h >= 0 && ok(q)), n = new Map(), o = []; for (const u of S.divs(s)) n.set(u.hq, (n.get(u.hq) || 0) + 1);
+  for (const u of S.divs(s)) {
+    const q = S.hqOf(u); if (q && !q.dead && q.h >= 0 && dist(q.h, u.h) <= S.cmdRange(q) || !ok(u)) continue; const lv = q?.lv || (s ? 2 : 1); let b = null, bs = 1e9;
+    for (const x of Q) { if (x === q || x.lv !== lv || !(x.c === u.c || u.c !== 'F' && x.c === 'G')) continue; const d = dist(x.h, u.h); if (d > S.cmdRange(x)) continue; const v = d + (n.get(x.id) || 0) * .5; if (v < bs) { bs = v; b = x; } }
+    if (b) { o.push([u, b]); n.set(b.id, (n.get(b.id) || 0) + 1); n.set(u.hq, (n.get(u.hq) || 1) - 1); }
+  } return o;
+}
 export function prepMul(us) { let t = 0; for (const u of us) { const q = armyOf(u); if (q) t += prep(q) * (order(q) === 'att' ? 1 : .5); } return 1 + .22 * t / Math.max(1, us.length) / 100; }
 export function spend(us, delib) { for (const q of new Set(us.map(armyOf))) if (q) q.prep = Math.max(0, prep(q) - (delib ? 5 : 3)); }
 const GAIN = { free: 7, att: 8, def: 7, hold: 6, mov: 3, res: 15 };

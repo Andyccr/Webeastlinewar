@@ -11,7 +11,7 @@ import { network, isoCheck } from '../engine/supply.js';
 import { beginSide, endSide, fdist, continueConquest, makePeace } from '../engine/turn.js';
 import { aiTurn, runArmies, breakoutBy } from '../engine/ai.js';
 import { may } from '../engine/cmd.js';
-import { armies, order, rosters } from '../engine/army.js';
+import { armies, order, rosters, strays } from '../engine/army.js';
 import * as Net from '../net/room.js';
 import { send as send0 } from '../net/room.js';
 import * as Lobby from './lobby.js';
@@ -231,7 +231,7 @@ function endTurn() {
   if (!guard()) return; const w = who(), D = S.divs(V.me).filter(u => may(u, w)), n = D.filter(u => u.mp >= 8 && !u.moved && !u.hd && u.mt == null && u.st === 0 && !TOE[u.t].stat && X.fdist[V.me][u.h] <= 1).length, R = rosters(V.me), q = armies(V.me).filter(q => may(q, w) && order(q) !== 'free' && (R.get(q.id) || []).some(u => !u.moved && u.mp >= 8 && u.st < 2)).length; const go = () => { closeAll(); if (Net.R) { V.sel = []; Net.done(true); netPhase(); } else finishSide(run); }, team = Net.R && Net.mates(V.me).filter(x => x.on).length > 1;
   confirmBox('结束本周', (q ? `有 ${q} 个集团军的任务还没有执行完。` : n ? `前线还有 ${n} 个单位没有行动。` : '') + (team ? '等己方所有玩家都完成后，主动权才会交给对方。' : '没有移动的部队会构筑工事、恢复疲劳。确定把主动权交给对方吗？'), go, '结束本周', 'pri', q ? ['先执行任务', async () => { if (await staff({ ids: null }, '参谋部执行任务中')) go(); }] : n >= 10 ? ['先交给参谋部', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }] : null);
 }
-const who = () => ({ s: V.me, p: Net.R ? Net.R.me : null });
+const who = V.who = () => ({ s: V.me, p: Net.R ? Net.R.me : null });
 async function finishSide(id) { $('#toasts').replaceChildren();
   V.sel = []; V.mode = 'move'; V.undo = []; V.busy = true; endSide(); if (G.over) return finish(); beginSide(); after();
   if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
@@ -256,6 +256,11 @@ function breakOut(L) {
 const STYLES = [['谨慎', '只打很有把握的仗，损失最少。'], ['标准', '有一定把握就进攻。'], ['大胆', '把握不大也会进攻，打得更多，损失也更大。']];
 const stylePick = () => `进攻风格 ${STYLES.map((x, i) => `<button class="sm ${V.opt.style === i ? 'on' : ''}" data-a="style:${i}">${x[0]}</button>`).join(' ')}<br><span class="mu">${STYLES[V.opt.style]?.[1] || ''}</span>`;
 on({ style: ([i]) => { V.opt.style = +i; saveOpt(); const e = document.querySelector('#stylepick'); if (e) e.innerHTML = stylePick(); } });
+/** 把超出指挥范围的部队改隶到附近的司令部 */
+act.tidy = () => {
+  if (!guard()) return; const L = strays(V.me, u => may(u, who())), ap = Math.floor(G.pool[V.me].ap), n = Math.min(L.length, ap); if (!L.length) return toast('没有需要改隶的部队'); if (!n) return toast('行政点不足', 1);
+  confirmBox('就近改隶', `${L.length} 个单位离上级司令部太远，用不上司令部的支援部队，指挥官的帮助也减半。把${n < L.length ? `其中 ${n} 个` : '它们'}改隶到附近同级的司令部，共用 ${n} 行政点（现有 ${ap}）。集团军的编组会随之变化。`, async () => { closeAll(); const r = await V.do('tidy', []); if (!r.err) toast(`${r.n} 个单位已改隶`); }, '改隶');
+};
 function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。<br><span id="stylepick" style="display:block;margin-top:10px">' + stylePick() + '</span>', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
 async function aiPlay(id) {
   await playAI(id, G.side, aiTurn(G.side), `${S.sname[G.side]}行动中`); if (id !== run) return;

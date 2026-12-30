@@ -18,6 +18,8 @@ import { WXN } from '../engine/move.js';
 import { cands } from '../engine/cmd.js';
 import { armyOf, prepMul, orderText } from '../engine/army.js';
 import { armyWin } from './armies.js';
+import { strays } from '../engine/army.js';
+import { may } from '../engine/cmd.js';
 import { V, det, selUnits, blur, saveOpt } from './view.js';
 import { badge } from './counter.js';
 import { act, on, open, draw, esc, nf, wan, pc, N, D, bar, col, chart, toast, topWin, close } from './ui.js';
@@ -29,7 +31,7 @@ import { logVis, STN, I, priBtns } from './panels.js';
 const st = {}; // 各窗口的临时选项
 const tabs = (id, L, cur) => `<div class="tabs">${L.map(([k, n]) => `<button class="${cur === k ? 'on' : ''}" data-a="tab:${id}:${k}">${n}</button>`).join('')}</div>`;
 on({ tab: ([id, k]) => { st[id] = k; draw(); const b = document.querySelector('#wins .bd'); if (b) b.scrollTop = 0; } });
-const kv = L => `<div class="kv">${L.map(([n, v, c]) => `<div>${N(v, c)}${n}</div>`).join('')}</div>`;
+const kv = L => `<div class="kv${L.length === 6 ? ' k6' : ''}">${L.map(([n, v, c]) => `<div>${N(v, c)}${n}</div>`).join('')}</div>`;
 const th = (id, L) => `<thead><tr>${L.map(([k, n, r]) => k ? `<th class="${r ? 'r' : ''}" data-a="sort:${id}:${k}">${n}${st[id + 's'] === k ? (st[id + 'd'] ? ' ↑' : ' ↓') : ''}</th>` : `<th class="${r ? 'r' : ''}">${n}</th>`).join('')}</tr></thead>`;
 on({ sort: ([id, k]) => { st[id + 'd'] = st[id + 's'] === k ? !st[id + 'd'] : false; st[id + 's'] = k; draw(); } });
 const sorted = (id, L, get, def) => { const k = st[id + 's'] || (st[id + 's'] = def), d = st[id + 'd'] ? 1 : -1; return L.slice().sort((a, b) => { const x = get(a, k), y = get(b, k); return (typeof x === 'string' ? x.localeCompare(y, 'zh') : x - y) * d; }); };
@@ -70,6 +72,7 @@ export function brief(s = me()) {
   if (s === me() && G.turn > 1) { const R = [...risks()].filter(x => peril(x[1]) > 2).sort((a, b) => b[1] - a[1]); if (R.length) o.push([2, `防线有 ${R.length} 处很危险，${placeName(R[0][0])}附近最严重`, R[0][0], `risk:${R[0][0]}`]); }
   const low = own.filter(u => !u.iso && u.sup < 25); if (low.length > 4) { const g = grp(low)[0]; o.push([1, `${low.length} 个单位严重缺补给，${placeName(g[0].h)}附近最集中`, g[0].h]); }
   const weak = own.filter(u => S.pct(u) < .35 && u.st === 0 && F && F[u.h] <= 1); if (weak.length > 2) o.push([1, `${weak.length} 个一线单位满员不到三成五，宜后撤整补`, weak[0].h]);
+  if (s === me() && !G.over) { const L = strays(s, u => may(u, V.who())); if (L.length >= 5) o.push([1, `${L.length} 个单位离上级司令部太远，指挥官帮不上忙`, L[0][0].h, '', null, L.length]); }
   if (G.pool[s].ap >= 60) o.push([0, `有 ${Math.floor(G.pool[s].ap)} 行政点未使用，可以换将或组建部队`, -1, 'win:rein']);
   return o.sort((a, b) => b[0] - a[0]).slice(0, 8);
 }
@@ -81,7 +84,7 @@ function rep() {
   const loss = (x, k) => x ? x[k].loss : 0; const w = [loss(a, k) - loss(b, k), loss(a, o) - loss(b, o)]; const cur = S.divs(s);
   if (tb === 'key') return { t: title, w: 860, h: `${bar3}${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周我方损失', a ? wan(w[0]) : '无', 'bad'], ['上周敌方损失（估计）', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
   ${conq() && G.ev.w ? `<div class="two" style="margin-bottom:12px">${[0, 1].map(z => { const p = h.at(-2)?.w?.[z], d = p == null ? 0 : Math.round(G.ev.w[z]) - p; return `<div class="${z ? 'so' : 'ax'}"><b>${S.sname[z]}战争意志 ${N(Math.round(G.ev.w[z]))}</b>${d ? ` <span class="${d < 0 ? 'bad' : 'ok'}">${d > 0 ? '+' : ''}${d}</span>` : ''}<div class="wbar s${z}"><i style="width:${G.ev.w[z]}%"></i><em style="left:${FALL}%"></em></div></div>`; }).join('')}</div>` : ''}
-  ${goalBox()}${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a, out]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>${out ? `<button class="pri" data-a="breakout:${out.join(':')}">合力突围</button>` : ''}</span>`).join('')}</div>` : '')(brief())}`, f: foot };
+  ${goalBox()}${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a, out, far]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>${out ? `<button class="pri" data-a="breakout:${out.join(':')}">合力突围</button>` : ''}${far ? '<button data-a="tidy">就近改隶</button>' : ''}</span>`).join('')}</div>` : '')(brief())}`, f: foot };
   return { t: title, w: 860, h: `${bar3}
   <div class="two"><div><h3 class="sec" style="margin-top:0">后勤</h3><table><tbody>
   <tr><td>送达补给<td class="r n">${R.sup ? pc(R.sup.del / Math.max(1, R.sup.dem)) : '满额'}</tr><tr><td>补给不足的部队<td class="r n ${R.sup?.low ? 'bad' : ''}">${R.sup?.low || 0}</tr><tr><td>被围的部队<td class="r n ${R.sup?.iso ? 'bad' : ''}">${cur.filter(u => u.iso).length}</tr><tr><td>修复铁路<td class="r n">${(R.rail || 0) * 25} 公里</tr><tr><td>补充兵员<td class="r n">${wan(R.rep?.men || 0)}</tr><tr><td>人力储备<td class="r n">${wan(P.men)}</tr></tbody></table></div>
@@ -156,7 +159,7 @@ function epilogue() {
 }
 function bat() {
   const tb = tabs('bat', [['log', '战斗记录'], ['hero', '功勋部队']], st.bat || 'log'); if (st.bat === 'hero') { const H = heroes(me()); return { t: '战斗', w: 940, h: tb + (H.length ? `<p class="mu">按歼敌、占领和守住要地的功绩排列。一场战斗的战果由参战部队平分。</p>${heroTab(H)}` : '<p class="mu">还没有部队立下功绩。</p>') }; }
-  const L = G.battles.slice(-150).reverse(); return { t: '战斗', w: 940, h: tb + (L.length ? `<table class="wide"><thead><tr><th>日期<th>地点<th>进攻方<th>方式<th class="r">战力比<th>结果<th class="r">攻方损失<th class="r">守方损失</tr></thead>${L.map(r => `<tr data-a="batrep:${r.id}"><td class="n">${S.iso(r.t).slice(2)}<td>${esc(r.pl)}<td class="${r.s ? 'so' : 'ax'}">${S.sname[r.s]}<td>${r.delib ? '准备进攻' : '仓促进攻'}<td class="r n">${ratio(r.r)}<td>${r.win ? '攻克' : '守住'}<td class="r n">${nf(r.aL.men)}<td class="r n">${nf(r.dL.men)}</tr>`).join('')}</table>` : '<p class="mu">还没有发生战斗。</p>') };
+  const L = G.battles.slice(-150).reverse(); return { t: '战斗', w: 940, h: tb + (L.length ? `<table class="wide batl"><thead><tr><th>日期<th>地点<th><span class="wo">进</span>攻方<th class="wo">方式<th>结果<th class="r">战力比<th class="r">攻方损失<th class="r">守方损失</tr></thead>${L.map(r => `<tr data-a="batrep:${r.id}"><td class="n"><span class="wo">${S.iso(r.t).slice(2, 5)}</span>${S.iso(r.t).slice(5)}<td>${esc(r.pl)}<td class="${r.s ? 'so' : 'ax'}">${S.sname[r.s].slice(0, 2)}<span class="wo">${S.sname[r.s].slice(2)}</span><td class="wo">${r.delib ? '准备进攻' : '仓促进攻'}<td>${r.win ? '攻克' : '守住'}<td class="r n">${ratio(r.r)}<td class="r n">${nf(r.aL.men)}<td class="r n">${nf(r.dL.men)}</tr>`).join('')}</table>` : '<p class="mu">还没有发生战斗。</p>') };
 }
 const WHY = { ab: '进攻方遭到轰炸', db: '守军遭到轰炸', al: '进攻方伤亡和被压制', dl: '守军伤亡和被压制', as: '进攻方的配属支援部队', ds: '守军的配属支援部队', ld: '双方指挥官的发挥', lk: '战场偶然因素', arm: '几个集团军协同作战', eng: '工兵削弱工事', hasty: '仓促进攻，战前按保守估计' };
 /** 战前估计为什么变成最后的战力比：列出影响最大的因素；己方进攻受阻时给一条建议 */
@@ -233,7 +236,7 @@ export function dossier(id) {
   let h = `<div class="row" style="align-items:flex-start;gap:16px;flex-wrap:nowrap;margin-bottom:12px">${badge(u, 74, d)}<div style="flex:1">${kv([['进攻战力', b(S.cv(u, 'a')).toFixed(1)], ['防御战力', b(S.cv(u, 'd')).toFixed(1)], ['人员', nf(b(S.men(u)))], ['坦克', nf(b(S.tanks(u)))], ['火炮', nf(b(S.guns(u)))], ...(own ? [['士气', Math.round(u.mor)], ['经验', Math.round(u.exp)], ['机动力', `${Math.floor(u.mp)}/${u.mpm}`]] : [])])}</div></div>`;
   if (own) { h += `<div class="two"><table>${[['满员率', S.pct(u) * 100], ['补给', u.sup], ['油料', u.fuel], ['弹药', u.amm]].map(([n, v]) => `<tr><td>${n}<td>${bar(v, col(v))}${N(Math.round(v))}</tr>`).join('')}</table><table><tr><td>疲劳<td>${bar(u.fat, col(100 - u.fat * 1.3))}${N(Math.round(u.fat))}</tr><tr><td>战绩<td class="n">${u.w} 胜 ${u.l} 负</tr><tr><td>状态<td>${STN[u.st] || '正常'}${u.iso ? `，<span class="bad">已被围 ${u.iso} 周</span>` : ''}</tr><tr><td>上级<td>${q ? `<button class="sm" data-a="dossier:${q.id}">${esc(q.n)}</button>` : '无'} ${st.re === u.id ? '' : `<button class="sm" data-a="rehq:${u.id}">改隶</button>`}</tr></table></div>`;
     if (st.re === u.id) { const L = G.u.filter(x => x.t === 'hq' && x.s === u.s && !x.dead && x.h >= 0 && x.lv <= 2 && x.id !== u.hq).map(x => [dist(x.h, u.h), x]).sort((a, b) => a[0] - b[0]).slice(0, 8); h += `<h3 class="sec">改隶（1 行政点）</h3><table>${L.map(([k, x]) => `<tr><td>${esc(x.n)}<td class="mu">${esc(S.leaderOf(x)?.n || '')}<td class="r n ${k > S.cmdRange(x) ? 'bad' : ''}">${k * 25} 公里<td class="r"><button class="sm" data-a="doRe:${u.id}:${x.id}">改隶</button></tr>`).join('')}</table>`; } }
-  if (d >= 3) h += `<h3 class="sec">${T.n}编制</h3><table><thead><tr><th>装备<th>类别<th class="r">现有<th class="r">编制<th></tr></thead>${E.sort((a, b) => EQ[a].cat < EQ[b].cat ? -1 : 1).map(e => { const n = b(u.el[e] || 0), t = T.el[e] || 0; return `<tr><td>${EQ[e].n}<td class="mu">${CATN[EQ[e].cat]}<td class="r n">${nf(n)}<td class="r n">${t || '代用'}<td>${bar(t ? n / t * 100 : 100, t ? col(n / t * 100) : '#4f86c6')}</tr>`; }).join('')}</table>`;
+  if (d >= 3) h += `<h3 class="sec">${T.n}编制</h3><table class="toe"><thead><tr><th>装备<th>类别<th class="r">现有<th class="r">编制<th></tr></thead>${E.sort((a, b) => EQ[a].cat < EQ[b].cat ? -1 : 1).map(e => { const n = b(u.el[e] || 0), t = T.el[e] || 0; return `<tr><td>${EQ[e].n}<td class="mu">${CATN[EQ[e].cat]}<td class="r n">${nf(n)}<td class="r n">${t || '代用'}<td>${bar(t ? n / t * 100 : 100, t ? col(n / t * 100) : '#4f86c6')}</tr>`; }).join('')}</table>`;
   if (own) {
     const k = u.ks || [0, 0, 0], B = G.battles.filter(b => b.au.some(x => x[0] === u.id) || b.du.some(x => x[0] === u.id)).slice(-6).reverse();
     h += `<h3 class="sec">战史</h3>${u.w + u.l ? `<p>参战 ${N(u.w + u.l)} 次，毙伤俘 ${N(wan(k[0]))} 人，击毁坦克 ${N(nf(k[1]))} 辆，参与歼灭 ${N(k[2])} 个单位。</p>` : '<p class="mu">还没有参加过战斗。</p>'}${u.hon?.length ? `<div class="mods" style="justify-content:flex-start">${u.hon.slice().reverse().map(x => `<span>${S.iso(x[0]).slice(2)}　${esc(honorText(x))}</span>`).join('')}</div>` : ''}${B.length ? `<table>${B.map(b => { const at = b.au.some(x => x[0] === u.id), ok = at === b.win; return `<tr data-a="batrep:${b.id}"><td class="n">${S.iso(b.t).slice(2)}<td>${at ? '进攻' : '防守'}${esc(b.pl)}<td class="r ${ok ? 'ok' : 'bad'}">${at ? b.win ? '攻克' : '受阻' : b.win ? '失守' : '守住'}<td class="r n">${ratio(b.r)}</tr>`; }).join('')}</table>` : ''}`;
