@@ -14,7 +14,7 @@ import { V, det, selUnits, blur } from './view.js';
 import { badge } from './counter.js';
 import { armyOf, isArmy, orderText, prep } from '../engine/army.js';
 import * as Net from '../net/room.js';
-import { targets, ratio, risks, peril } from './odds.js';
+import { targets, ratio, pct, risks, peril } from './odds.js';
 import { $, esc, wan, nf, pc, N, bar, col } from './ui.js';
 
 const I = {
@@ -96,7 +96,7 @@ function landTxt(us, path) {
 export function tipHtml(h) {
   const d = det(h), A = S.at(h), own = G.own[h] === V.me, T = TER[M.ter[h]]; if (!M.land[h]) return ''; let s = `<h4>${esc(placeName(h))}</h4><span class="mu">${T.n}，${WXN[G.wx[M.zone[h]]]}${G.fort[h] >= 1 && (own || d >= 2) ? `，工事 ${Math.floor(G.fort[h])} 级` : ''}</span>`;
   const L = A.filter(u => u.s === V.me || d >= 1); if (L.length) { const e = L[0].s !== V.me; if (e && d < 2) s += '<br>发现敌军活动'; else s += '<br>' + L.filter(u => u.t !== 'hq').slice(0, 5).map(u => `<span class="${u.s ? 'so' : 'ax'}">${esc(e && d < 3 ? TOE[u.t].n : u.n)}</span>${!e || d >= 3 ? ` ${N(blur(S.cv(u, 'd'), u, e ? d : 4).toFixed(1))}` : ''}`).join('<br>') + (L.some(u => u.t === 'hq') ? '<br>' + L.filter(u => u.t === 'hq').map(u => esc(u.n)).join('、') : ''); }
-  const o = targets().get(h); if (o) s += `<br><span class="am">${o.sel ? `选中部队 ${ratio(o.sel.r)}` : '选中部队机动不足'}${o.all && o.all.n > (o.sel?.n || 0) ? `，周围 ${o.all.n} 个单位合力 ${ratio(o.all.r)}` : ''}</span>`;
+  const o = targets().get(h); if (o) s += `<br><span class="am">${o.sel ? `选中部队 ${ratio(o.sel.r)}，攻克把握${pct(o.sel.p)}` : '选中部队机动不足'}${o.all && o.all.n > (o.sel?.n || 0) ? `，周围 ${o.all.n} 个单位合力 ${ratio(o.all.r)}，把握${pct(o.all.p)}` : ''}</span>`;
   if (V.mode === 'move' && V.path?.length > 1 && V.path.at(-1) === h) s += `<br>${landTxt(selUnits(), V.path)}`;
   return s;
 }

@@ -196,7 +196,7 @@ function drawTop() {
   if (!V.busy && hw > 6) { const D = new Set(); for (const u of S.live(me)) if (u.mt != null) { const on = V.sel.includes(u.id), k = u.h + '|' + u.mt; if (!on && (!V.opt.plan || D.has(k))) continue; D.add(k); c.globalAlpha = on ? 1 : .45; c.setLineDash([7, 5]); c.lineWidth = on ? 3 : 2; c.strokeStyle = '#ffe08a'; const x = sx(M.cx[u.mt]), y = sy(M.cy[u.mt]); c.beginPath(); c.moveTo(sx(M.cx[u.h]), sy(M.cy[u.h])); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = '#ffe08a'; c.strokeStyle = '#1b1e17'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, Math.max(3.5, hw * .12), 0, 7); c.fill(); c.stroke(); c.globalAlpha = 1; } }
   // 胜算标签
   if (hw > 17 && !V.busy && V.mode === 'move') { const T = targets(); if (V.layer === 'odd') for (const [h, r] of oddC = oddC || chances()) if (!T.has(h)) oddTag(c, h, hw, [[rt(r), GCOL[grade(r)]]]);
-    for (const [h, o] of T) { const L = [], a = o.sel, b = o.all; if (a) L.push([rt(a.r), GCOL[grade(a.r)]]); else L.push(['机动不足', '#c9c4b0']); if (b && hw > 30 && (!a || b.n > a.n && b.r > a.r * 1.12)) L.push(['合力 ' + rt(b.r), GCOL[grade(b.r)]]); oddTag(c, h, hw, L); } }
+    for (const [h, o] of T) { const L = [], a = o.sel, b = o.all; if (a) L.push([rt(a.p), GCOL[grade(a.p)]]); else L.push(['机动不足', '#c9c4b0']); if (b && hw > 30 && (!a || b.n > a.n && b.p > a.p + .07)) L.push(['合力 ' + rt(b.p), GCOL[grade(b.p)]]); oddTag(c, h, hw, L); } }
   if (V.layer === 'dan' && hw > 24 && !V.busy) for (const [h, r] of risks()) if (peril(r) > 1) oddTag(c, h, hw, [[PNAME[peril(r)], peril(r) > 2 ? '#ff8a6b' : '#ffb45e']]);
   if (V.marks) for (const [h, t] of V.marks) chip(c, sx(M.cx[h]), sy(M.cy[h]) - hw * .5, t);
 }
