@@ -3,6 +3,7 @@ import { nbs } from '../engine/geo.js';
 import * as S from '../engine/state.js';
 import { G } from '../engine/state.js';
 import { estimate, canAttack } from '../engine/combat.js';
+import { dangers } from '../engine/threat.js';
 import { V, det, selUnits, blur } from './view.js';
 
 /** 某些部队进攻 h 的战力比（按己方掌握的敌情）。能准备进攻就按准备进攻算；谁都打不了返回 null */
@@ -21,6 +22,11 @@ export function chances() {
   const o = new Map(); if (G.over || G.side !== V.me) return o; const seen = new Set();
   for (const u of S.divs(V.me)) for (const h of nbs(u.h)) { if (seen.has(h)) continue; seen.add(h); if (S.combatAt(h, 1 - V.me).length && S.active(h)) { const r = odds(around(h), h); if (r) o.set(h, r.r); } } return o;
 }
+/** 我方防线各格的险情：h → 敌我战力比，按侦察到的敌情推算 */
+export const risks = () => V.risk ||= G.over ? new Map() : dangers(V.me, h => det(h), blur);
+/** 分档经电脑对局核对：下周被攻破的大约各占 2%、18%、42%、68% */
+export const peril = r => r < 1.5 ? 0 : r < 2.6 ? 1 : r < 5 ? 2 : 3;
+export const PNAME = ['稳固', '需留意', '危险', '很危险'];
 /** 与进攻窗口的文字分档一致 */
 export const grade = r => r < 1.9 ? 0 : r < 2.6 ? 1 : r < 4 ? 2 : 3;
 export const GCOL = ['#ff8a6b', '#ffd05e', '#b6e07c', '#7fe39a'];

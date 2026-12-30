@@ -1,5 +1,5 @@
 // 各指挥窗口
-import { ratio } from './odds.js';
+import { ratio, risks, peril } from './odds.js';
 import { heroes, honorText } from '../engine/deeds.js';
 import { M, TER, dist, nbs, placeName, dirTo } from '../engine/geo.js';
 import { TOE, BUILD } from '../data/toe.js';
@@ -65,6 +65,7 @@ export function brief(s = me()) {
   const K = conq() ? keyCities(s).sort((a, b) => b[1] - a[1]) : vp().L.filter(x => x[2] === s).map(x => [x[0], x[1]]).sort((a, b) => b[1] - a[1]);
   let n = 0; for (const [c, w] of K.slice(0, 24)) if (n < 3 && G.own[c.h] === s && F && F[c.h] <= 3 && S.active(c.h)) { const d = S.combatAt(c.h, s).length; if (d < 2) { n++; o.push([d ? 1 : 3, `${c.n}距前线 ${Math.max(1, F[c.h]) * 25} 公里，${d ? '只有一个单位' : '没有部队'}驻守`, c.h]); } }
   const hole = (X.front?.[s] || []).filter(h => !S.combatAt(h, s).length && !X.zoc[s][h] && nbs(h).some(j => S.combatAt(j, es).length && det(j) >= 1)); if (hole.length) o.push([2, `战线有 ${hole.length} 处无人防守的缺口与敌军相接`, hole[0]]);
+  if (s === me() && G.turn > 1) { const R = [...risks()].filter(x => peril(x[1]) > 2).sort((a, b) => b[1] - a[1]); if (R.length) o.push([2, `防线有 ${R.length} 处很危险，${placeName(R[0][0])}附近最严重`, R[0][0], `risk:${R[0][0]}`]); }
   const low = own.filter(u => !u.iso && u.sup < 25); if (low.length > 4) { const g = grp(low)[0]; o.push([1, `${low.length} 个单位严重缺补给，${placeName(g[0].h)}附近最集中`, g[0].h]); }
   const weak = own.filter(u => S.pct(u) < .35 && u.st === 0 && F && F[u.h] <= 1); if (weak.length > 2) o.push([1, `${weak.length} 个一线单位满员不到三成五，宜后撤整补`, weak[0].h]);
   if (G.pool[s].ap >= 60) o.push([0, `有 ${Math.floor(G.pool[s].ap)} 行政点未使用，可以换将或组建部队`, -1, 'win:rein']);
@@ -168,7 +169,7 @@ function annals() {
   <h3 class="sec">易手对照</h3>${rows.length ? `<table class="wide"><thead><tr><th>城市<th>占领方<th>史实<th>本局<th class="r">相差</tr></thead>${rows.slice(0, k).map(x => `<tr data-a="goto:${x.c.h}"><td>${x.c.n}<td class="${x.s ? 'so' : 'ax'}">${S.sname[x.s]}<td class="n">${sd(x)}<td class="n">${x.t == null ? '' : S.iso(x.t)}<td class="r">${diff(x)}</tr>`).join('')}</table>${rows.length > k ? `<p><button data-a="annall">显示全部 ${rows.length} 条</button></p>` : ''}` : '<p class="mu">还没有主要城市易手。</p>'}
   <p class="mu">本局日期是占领那一周的第一天，相差按周计算。${rows.some(x => NOTE[x.c.id]) ? Object.entries(NOTE).map(([k, v]) => `${M.city[k].n}：${v}。`).join('') : ''}日期以主要城区易手为准，不同资料可能相差几天，标“约”的没有找到可靠来源核对。</p>`;
 }
-on({ annall: () => { st.annAll = 1; draw(); } });
+on({ risk: ([h]) => { act.flay(['dan']); act.goto([h]); }, annall: () => { st.annAll = 1; draw(); } });
 function vicConq() {
   const W2 = [will(0), will(1)], H = G.hist.filter(x => x.w), o = G.over, side = s => { const { v, L } = W2[s], K = keyCities(s), held = K.filter(([c]) => G.own[c.h] === s).sort((a, b) => b[1] - a[1]); return `<div><h3 class="sec ${s ? 'so' : 'ax'}" style="margin-top:0">${S.sname[s]}</h3><div class="willbig"><b class="n">${Math.round(v)}</b><div class="wbar s${s}"><i style="width:${v}%"></i><em style="left:${FALL}%"></em></div></div>
   ${L.length ? `<table>${L.slice(0, 12).map(([n, d, h]) => `<tr><td>${h != null ? `<button class="sm" data-a="goto:${h}">${n}</button>` : n}<td class="r n bad">−${d.toFixed(1)}</tr>`).join('')}</table>` : '<p class="mu">意志完好，尚无扣减。</p>'}<p class="mu" style="margin:10px 0 4px">仍在坚守的要地</p><p style="line-height:2">${held.map(([c, w]) => `<button class="sm" data-a="goto:${c.h}" style="margin:1px">${c.n} ${N(w.toFixed(w < 3 ? 1 : 0))}</button>`).join('') || '无'}</p></div>`; };

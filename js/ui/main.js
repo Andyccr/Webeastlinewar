@@ -86,7 +86,7 @@ function after() { fdist(0); fdist(1); network(V.me); }
 function refresh(light) {
   V.sel = V.sel.filter(i => { const u = S.U(i); return u && !u.dead && u.h >= 0 && u.s === V.me; }); const us = selUnits(); V.reach = V.rail = null; V.path = null;
   if (us.length && us.every(u => u.h === us[0].h) && !V.busy && G.side === V.me && !G.over) { if (V.mode === 'rail') V.rail = railReach(us[0].h, V.me); else if (V.mode === 'move' && !us.some(u => u.st === 3 || TOE[u.t]?.stat)) V.reach = reach(us); }
-  V.odds = null; light ? Map2.dirty(true) : Map2.invalidate(); drawTop(); drawMode(); drawSide(); coachTick();
+  V.odds = V.risk = null; light ? Map2.dirty(true) : Map2.invalidate(); drawTop(); drawMode(); drawSide(); coachTick();
 }
 act.redraw = () => refresh();
 /** 选中格子；own 时默认选全部作战单位 */
@@ -205,7 +205,7 @@ function bindInput() {
     if (PB.on && V.opt.speed && !PB.skip && !e.ctrlKey && !e.metaKey && (e.key === ' ' || e.key === 'Escape')) { e.preventDefault(); return act[e.key === ' ' ? 'pbpause' : 'pbskip'](); }
     const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') return endTurn(); if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return undo(); } if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); return finder(); } if (e.ctrlKey || e.metaKey || e.altKey) return; if (k === '/' || k === '、') { e.preventDefault(); return finder(); } if (e.key === ' ' && e.target.matches?.('button,[role=button]')) return;
     const pn = { arrowleft: [90, 0], arrowright: [-90, 0], arrowup: [0, 90], arrowdown: [0, -90], w: [0, 90], s: [0, -90], d: [-90, 0] }[k]; if (pn) { e.preventDefault(); return Map2.pan(...pn); }
-    if (k === 'j') act.win(['army']); else if (k === 'o') setLayer('odd'); else if (k === ' ') { e.preventDefault(); next(); } else if (k === 'm') setMode('move'); else if (k === 'r') setMode('rail'); else if (k === 'a') setMode('air'); else if (k === 'z') undo(); else if (k === 't') deleg(); else if (k === 'f') Map2.fit(); else if (k === 'g') { V.opt.grid ^= 1; saveOpt(); Map2.invalidate(); } else if (k === 'n') { V.opt.names ^= 1; saveOpt(); Map2.invalidate(); } else if (k === '+' || k === '=') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, 1.25); else if (k === '-') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, .8); else if (k >= '0' && k <= '9') setLayer(LAY[(+k + 9) % 10][0]);
+    if (k === 'j') act.win(['army']); else if (k === 'o') setLayer('odd'); else if (k === 'x') setLayer('dan'); else if (k === ' ') { e.preventDefault(); next(); } else if (k === 'm') setMode('move'); else if (k === 'r') setMode('rail'); else if (k === 'a') setMode('air'); else if (k === 'z') undo(); else if (k === 't') deleg(); else if (k === 'f') Map2.fit(); else if (k === 'g') { V.opt.grid ^= 1; saveOpt(); Map2.invalidate(); } else if (k === 'n') { V.opt.names ^= 1; saveOpt(); Map2.invalidate(); } else if (k === '+' || k === '=') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, 1.25); else if (k === '-') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, .8); else if (k >= '0' && k <= '9') setLayer(LAY[(+k + 9) % 10][0]);
     else if (k === 'escape') { if (V.mode !== 'move') { V.mode = 'move'; refresh(true); } else { V.sel = []; V.hex = -1; refresh(true); } }
   });
 }

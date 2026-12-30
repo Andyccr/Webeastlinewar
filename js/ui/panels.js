@@ -14,7 +14,7 @@ import { V, det, selUnits, blur } from './view.js';
 import { badge } from './counter.js';
 import { armyOf, isArmy, orderText, prep } from '../engine/army.js';
 import * as Net from '../net/room.js';
-import { targets, ratio } from './odds.js';
+import { targets, ratio, risks, peril } from './odds.js';
 import { $, esc, wan, nf, pc, N, bar, col } from './ui.js';
 
 const I = {
@@ -22,11 +22,11 @@ const I = {
   rep: 'M5 3h9l4 4v14H5zM14 3v4h4M8 12h7M8 16h7', unit: 'M3 6h18v12H3zM3 6l18 12M21 6L3 18', oob: 'M9 3h6v4H9zM3 17h6v4H3zM15 17h6v4h-6zM12 7v5M6 17v-5h12v5', sup: 'M2 7h11v9H2zM13 10h5l3 3v3h-8M6 19a2 2 0 100-4 2 2 0 000 4M17 19a2 2 0 100-4 2 2 0 000 4', air: 'M12 2l1.500 7L22 13v2l-8.500-2-.5 5 3 2v1.500L12 21l-4 .5V20l3-2-.5-5L2 15v-2l8.500-4z', prod: 'M3 21V10l6 4v-4l6 4V4h5v17zM7 18h2M12 18h2', rein: 'M4 12h12M11 6l6 6-6 6M20 4v16', loss: 'M12 3a7 7 0 00-4 12.500V19h8v-3.500A7 7 0 0012 3M9.500 10.500h.01M14.500 10.500h.01M10.500 19v2M13.500 19v2', bat: 'M4 4l12 12M20 4L8 16M4 20l4-4M20 20l-4-4M3 15l6 6M21 15l-6 6', vic: 'M6 3h12v6a6 6 0 01-12 0zM6 5H3v2a3 3 0 003 3M18 5h3v2a3 3 0 01-3 3M12 15v4M8 21h8', help: 'M4 4h7a2 2 0 012 2v15a2 2 0 00-2-2H4zM20 4h-5a2 2 0 00-2 2v15a2 2 0 012-2h5z', sys: 'M4 7h10M18 7h2M4 12h3M11 12h9M4 17h10M18 17h2M14 5v4M7 10v4M14 15v4',
 };
 export const WINS = [['rep', '周报'], ['army', '集团军'], ['unit', '部队'], ['oob', '序列'], ['sup', '后勤'], ['air', '空军'], ['prod', '生产'], ['rein', '增援'], ['loss', '损失'], ['bat', '战斗'], ['vic', '胜负'], ['help', '手册'], ['sys', '系统']];
-export const LAY = [['', '地形图'], ['sup', '补给'], ['fort', '工事'], ['wx', '天气'], ['ter', '地形'], ['cv', '战力'], ['det', '敌情'], ['vp', '胜利点'], ['army', '集团军'], ['chg', '战线变化'], ['odd', '胜算']];
-const LMAIN = ['', 'sup', 'odd', 'chg', 'det', 'vp']; // 常用图层，其余收在“更多”里
+export const LAY = [['', '地形图'], ['sup', '补给'], ['fort', '工事'], ['wx', '天气'], ['ter', '地形'], ['cv', '战力'], ['det', '敌情'], ['vp', '胜利点'], ['army', '集团军'], ['chg', '战线变化'], ['odd', '胜算'], ['dan', '险情']];
+const LMAIN = ['', 'sup', 'odd', 'dan', 'chg', 'det', 'vp']; // 常用图层，其余收在“更多”里
 const FI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15.5 15.5 21 21"/></svg>';
 export function drawRail() { $('#rail').innerHTML = WINS.map(([k, n]) => `<button data-a="win:${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>${n}</button>`).join('') + `<button class="mf" data-a="find">${FI}查找</button>`; }
-export function drawLayers() { $('#layers').classList.toggle('all', !!V.opt.lay); $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}${LMAIN.includes(k) ? '' : ' ex'}" ${i < 10 ? `title="快捷键 ${(i + 1) % 10}"` : k === 'odd' ? 'title="快捷键 O"' : ''}>${n}</button>`).join('') + '<button data-a="laymore" class="mo"></button>'; }
+export function drawLayers() { $('#layers').classList.toggle('all', !!V.opt.lay); $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}${LMAIN.includes(k) ? '' : ' ex'}" ${i < 10 ? `title="快捷键 ${(i + 1) % 10}"` : k === 'odd' ? 'title="快捷键 O"' : k === 'dan' ? 'title="快捷键 X"' : ''}>${n}</button>`).join('') + '<button data-a="laymore" class="mo"></button>'; }
 
 export function drawTop() {
   const d = S.dateOf(G.turn), e = new Date(+d + 6 * S.DAY), v = vp(), P = G.pool[V.me], ztxt = ['中欧', '北方', '中央', '南方', '黑海'];
@@ -78,7 +78,7 @@ export function drawSide() {
     const us = selUnits().filter(u => u.h === h), dv = us.filter(u => u.t !== 'hq'); let b = `<button data-a="selall">全选</button>`;
     if (us.length) b += us.some(u => u.mt != null) ? '<button class="on" data-a="unmarch">取消行军</button>' : `<button data-a="march" title="选一个远处的目的地，每周自动赶路">行军</button>`;
     if (dv.length) { b += `<button data-a="hold" class="${dv.every(u => u.hd) ? 'on' : ''}" title="不再出现在“下一个单位”里，参谋部也不调动">待命</button>`; b += `<button data-a="refit" class="${dv.every(u => u.st === 1) ? 'on' : ''}" title="优先补员，进攻力不变但不宜出击">整补</button>`; if (dv.some(u => u.iso)) b += '<button class="pri" data-a="breakout" title="附近被围的部队集中到离友军最近的一侧，合力打开缺口">合力突围</button>'; let x = ''; if (M.rail[h]) x += `<button data-a="mode:rail">铁路运输</button>`; if (dv.length >= 2) x += '<button data-a="mkarmy" title="用选中的部队新建集团军，12 行政点">组建集团军</button>'; x += '<button data-a="joinpick" title="把选中的部队调入另一个集团军">调入集团军</button>'; if (dv.length === 3 && dv.every(u => ['sr42', 'sr43', 'sg43'].includes(u.t)) && S.ym() >= '4211') x += '<button data-a="merge">合编步兵军</button>'; b += `<button data-a="actmore" class="${V.more ? 'on' : ''}" aria-expanded="${!!V.more}">${V.more ? '收起' : '更多'}</button>`; if (V.more) b += x; }
-    if (c && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) b += `<button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button>`; s += `<div class="acts">${b}</div>`; if (dv.length) s += `<div class="fcst">${landTxt(dv, [h])}</div>`;
+    if (c && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) b += `<button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button>`; s += `<div class="acts">${b}</div>`; const rk = risks().get(h); if (rk != null) s += `<div class="fcst">防线${['<span class="ok">稳固', '<span class="am">需留意', '<span class="bad">危险', '<span class="bad">很危险'][peril(rk)]}</span>，敌我战力约 ${ratio(rk)}</div>`; if (dv.length) s += `<div class="fcst">${landTxt(dv, [h])}</div>`;
   } else if (c && own === V.me && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) s += `<div class="acts"><button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button></div>`;
   const ord = L => L.slice().sort((a, b) => (a.t === 'hq') - (b.t === 'hq') || S.cv(b, 'd') - S.cv(a, 'd')); s += ord(mine).map(u => unitCard(u)).join('');
   if (foe.length) s += d < 1 ? '' : ord(d < 2 ? foe.slice(0, 1) : foe).map(u => unitCard(u, d)).join('');

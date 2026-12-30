@@ -9,7 +9,7 @@ import { vp } from '../engine/turn.js';
 import { armies, armyOf, rosters, order, center as mid, prep, ORD } from '../engine/army.js';
 import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
-import { targets, chances, grade, GCOL, rt } from './odds.js';
+import { targets, chances, grade, GCOL, rt, risks, peril, PNAME } from './odds.js';
 
 const FONT = '"Sef Serif","Songti SC","Noto Serif CJK SC","SimSun",serif', NUM = '"Barlow Condensed","Arial Narrow",sans-serif';
 let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low = {}, fx = [], raf = 0, dB = true, dA = true, zonePix, snowC, mudC, wxKey = '', supC = null, chgC = null, oddC = null;
@@ -49,7 +49,7 @@ export function center(h, z) { const x0 = view.x, y0 = view.y, z0 = view.z, x1 =
 export const inView = h => { const x = sx(M.cx[h]), y = sy(M.cy[h]); return x > 60 && x < W - 60 && y > 80 && y < H - 60; };
 /** 重绘：a 仅兵牌与覆盖层 */
 export function dirty(light) { if (!light) dB = true; dA = true; if (!raf) raf = requestAnimationFrame(frame); }
-export function invalidate() { V.odds = null; oddC = null; supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
+export function invalidate() { V.odds = V.risk = null; oddC = null; supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
 
 function frame() {
   raf = 0; if (!G || !W) return; if (dB) { drawBase(); dB = false; }
@@ -127,6 +127,7 @@ function drawLayer(c, L, me) {
   else if (k === 'sup') { supC = supC || supplyMap(me).D; fill(i => !M.land[i] || G.own[i] !== me ? null : supC[i] > 1e8 ? 'rgba(20,16,30,.62)' : heat(Math.round(Math.min(1, supC[i] / 46) * 10) / 10)); }
   else if (k === 'chg') { chgC = chgC || [weekAgo()]; const o = chgC[0]; if (o) fill(i => !M.land[i] || o[i] === G.own[i] ? null : G.own[i] === me ? 'rgba(255,205,70,.62)' : 'rgba(214,40,24,.66)'); }
   else if (k === 'odd') { oddC = oddC || chances(); fill(i => { const r = oddC.get(i); return r == null ? null : ['rgba(206,44,24,.5)', 'rgba(240,180,40,.62)', 'rgba(120,190,60,.68)', 'rgba(40,190,90,.78)'][grade(r)]; }); }
+  else if (k === 'dan') { const R = risks(); fill(i => { const r = R.get(i); return r == null ? null : ['rgba(60,170,90,.5)', 'rgba(240,190,50,.62)', 'rgba(232,110,30,.7)', 'rgba(205,25,20,.8)'][peril(r)]; }); }
   else if (k === 'wx') fill(i => M.land[i] ? ['rgba(214,180,80,.28)', 'rgba(110,140,90,.36)', 'rgba(96,62,30,.55)', 'rgba(200,220,235,.42)', 'rgba(120,160,215,.58)'][G.wx[M.zone[i]]] : null);
   else if (k === 'fort') fill(i => G.fort[i] >= 1 && (G.own[i] === me || det(i) >= 2) ? `rgba(196,120,30,${(.18 + Math.floor(G.fort[i]) * .15).toFixed(2)})` : null);
   else if (k === 'ter') fill(i => [null, 'rgba(226,206,140,.6)', 'rgba(150,176,96,.65)', 'rgba(52,96,52,.72)', 'rgba(164,130,86,.66)', 'rgba(108,84,70,.8)', 'rgba(84,140,136,.68)', 'rgba(180,90,70,.7)', 'rgba(150,50,40,.8)', null][M.ter[i]]);
@@ -196,6 +197,7 @@ function drawTop() {
   // 胜算标签
   if (hw > 17 && !V.busy && V.mode === 'move') { const T = targets(); if (V.layer === 'odd') for (const [h, r] of oddC = oddC || chances()) if (!T.has(h)) oddTag(c, h, hw, [[rt(r), GCOL[grade(r)]]]);
     for (const [h, o] of T) { const L = [], a = o.sel, b = o.all; if (a) L.push([rt(a.r), GCOL[grade(a.r)]]); else L.push(['机动不足', '#c9c4b0']); if (b && hw > 30 && (!a || b.n > a.n && b.r > a.r * 1.12)) L.push(['合力 ' + rt(b.r), GCOL[grade(b.r)]]); oddTag(c, h, hw, L); } }
+  if (V.layer === 'dan' && hw > 24 && !V.busy) for (const [h, r] of risks()) if (peril(r) > 1) oddTag(c, h, hw, [[PNAME[peril(r)], peril(r) > 2 ? '#ff8a6b' : '#ffb45e']]);
   if (V.marks) for (const [h, t] of V.marks) chip(c, sx(M.cx[h]), sy(M.cy[h]) - hw * .5, t);
 }
 /** 集团军：任务箭头、所选部队的集团军范围、分界图层的名牌 */
