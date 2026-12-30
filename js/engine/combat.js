@@ -74,6 +74,12 @@ export function retreatHex(u, from, atkH, avoid = new Set()) {
   return b < 0 ? null : { h: b, bad: X.zoc[1 - s][b] && !combatAt(b, s).length };
 }
 
+/** 把“战前估计”到“最终战力比”的变化拆成各因素的倍数（对进攻方而言），全部相乘等于总变化 */
+function reasons({ a, d }, x, all) {
+  const o = [], q = (p, r) => p > 0 && r > 0 ? p / r : 1, c = (i, j) => [q(a[i], a[j]), q(d[i], d[j])], add = (k, v) => { if (Math.abs(v - 1) > .004) o.push([k, +v.toFixed(3)]); }; let [u, v] = c(1, 0); add('ab', u); add('db', 1 / v); [u, v] = c(2, 1); add('al', u); add('dl', 1 / v); [u, v] = c(3, 2); add('as', u); add('ds', 1 / v); [u, v] = c(4, 3); add('ld', u / v); [u, v] = c(5, 4); add('lk', u / v); for (const k in x) add(k, x[k]);
+  add('oth', all / o.reduce((p, z) => p * z[1], 1)); return o;
+}
+
 /** 执行进攻，返回战报 */
 export function attack(us, h, { delib = true, airOn = true } = {}) {
   const s = us[0].s, ds = 1 - s, df = combatAt(h, ds); us = us.filter(u => canAttack(u, h, delib)); if (!us.length || !df.length) return null;
@@ -88,24 +94,27 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   const a0 = tot0(A), d0 = tot0(D);
   if (ga?.bomb) fire([], D, 9, Math.sqrt(cover), .05, 1, { sf: ga.bomb * 1.9, hf: ga.bomb * .22 });
   if (gd?.bomb) fire([], A, 9, 1, .05, 0, { sf: gd.bomb * 1.7, hf: gd.bomb * .2 });
+  for (const L of [A, D]) for (const x of L) x.nb = x.n - x.dis; // 轰炸后、交火前
   const K = delib ? .05 : .036, xa = 1.12;
   const eng = (suA.pio || 0) + (suA.sap || 0); const cv2 = Math.max(1, cover * (1 - Math.min(.25, eng * .08)));
   for (const rd of delib ? [3, 2, 1, 0] : [2, 1, 0]) { fire(D, A, rd, xa, K * 16, 0); fire(A, D, rd, cv2, K, 1); }
   if (s === 1) { const k = S.ym() < '4406' ? 1.9 : 1.4; for (const x of A) { const d = Math.min(x.n, x.dead * (k - 1)); x.dead += d; x.n -= d; } } // 苏军强攻代价
   // 结算战斗值
-  const eff = (L, k) => { const by = new Map(); for (const x of L) { const E = x.E, m = k === 'a' ? (E.cat === 'tk' ? 1.2 : E.cat === 'at' ? .5 : E.cat === 'inf' ? .9 : 1) : (E.cat === 'tk' ? .8 : E.cat === 'at' ? 1.4 : 1.05); by.set(x.u, (by.get(x.u) || 0) + Math.max(0, x.n - x.dis) * E.cv * m); } let t = 0; for (const [u, v] of by) { const base = u ? quality(u) * (1 - .5 * u.fat / 100) * S.supF(u) : .7; let q = v / S.CVK * base; if (u && k === 'a') { q *= riverMul(u, h); if (TOE[u.t].mob === 'mot') q *= .6 + .4 * Math.min(1, u.fuel / 40); } if (u && u.st === 2) q *= .3; if (u && u.s === 0 && u.c !== 'F' && w === 4 && S.ym() <= '4203') q *= .72; if (u) { const sk = TOE[u.t].mob === 'mot' ? 'mech' : 'inf'; if (leadRoll(u, sk)) q *= 1.2; if (leadRoll(u, 'ini')) q *= 1.1; } t += q * rng.r(.85, 1.15); } return t; };
+  const why = { a: null, d: null }, eff = (L, k) => { const by = new Map(), b0 = new Map(), b1 = new Map(), c = [0, 0, 0, 0, 0, 0]; for (const x of L) { const E = x.E, m = k === 'a' ? (E.cat === 'tk' ? 1.2 : E.cat === 'at' ? .5 : E.cat === 'inf' ? .9 : 1) : (E.cat === 'tk' ? .8 : E.cat === 'at' ? 1.4 : 1.05); by.set(x.u, (by.get(x.u) || 0) + Math.max(0, x.n - x.dis) * E.cv * m); b0.set(x.u, (b0.get(x.u) || 0) + x.n0 * E.cv * m); b1.set(x.u, (b1.get(x.u) || 0) + Math.max(0, x.nb) * E.cv * m); } let t = 0; for (const [u, v] of by) { const base = u ? quality(u) * (1 - .5 * u.fat / 100) * S.supF(u) : .7; let q = v / S.CVK * base; if (u && k === 'a') { q *= riverMul(u, h); if (TOE[u.t].mob === 'mot') q *= .6 + .4 * Math.min(1, u.fuel / 40); } if (u && u.st === 2) q *= .3; if (u && u.s === 0 && u.c !== 'F' && w === 4 && S.ym() <= '4203') q *= .72; const f = v > 0 ? q / v : 0; if (u) { c[0] += b0.get(u) * f; c[1] += b1.get(u) * f; c[2] += q; } c[3] += q; if (u) { const sk = TOE[u.t].mob === 'mot' ? 'mech' : 'inf'; if (leadRoll(u, sk)) q *= 1.2; if (leadRoll(u, 'ini')) q *= 1.1; } const z = q * rng.r(.85, 1.15); c[4] += q; c[5] += z; t += z; } why[k] = c; return t; };
   const pm = prepMul(us); spend(us, delib); let ca = eff(A, 'a') * S.coord(s) * pm * (delib ? 1 : .8) * [1, .95, .72, .95, .85][w], cd = eff(D, 'd') * S.terMul(h) * Math.max(1, S.fortMul(G.fort[h] - eng * .25));
   // 协同惩罚：跨集团军
   const arm = new Set(us.map(u => { let q = hqOf(u); while (q && q.lv < 2) q = hqOf(q); return q?.id; })); if (arm.size > 1) { ca *= s ? .85 : .93; mods.push('多集团军协同 ×' + (s ? .85 : .93)); }
   if (pm > 1.02) mods.push('战役准备 ×' + pm.toFixed(2));
   if (us.some(u => riverMul(u, h) < 1)) mods.push('强渡江河'); if (G.fort[h] >= 1) mods.push(`${Math.floor(G.fort[h])}级工事`); if (M.ter[h] > 1) mods.push(TER[M.ter[h]].n + '防御'); if (w) mods.push(['', '潮湿', '泥泞', '积雪', '严寒'][w]); if (G.S1?.surprise && G.turn === 1 && s === 0) { cd *= .6; mods.push('战略突然性 守方×0.6'); }
   if (df.every(u => u.iso)) { cd *= .75; mods.push('守军被围'); }
+  const ex = arm.size > 1 ? s ? .85 : .93 : 1, ed = (G.S1?.surprise && G.turn === 1 && s === 0 ? .6 : 1) * (df.every(u => u.iso) ? .75 : 1);
   const ratio = ca / Math.max(.02, cd), win = ratio >= 2;
+  const facts = reasons(why, { arm: ex, spec: 1 / ed, eng: S.fortMul(G.fort[h]) / Math.max(1, S.fortMul(G.fort[h] - eng * .25)), hasty: delib ? 1 : .8 / .72 }, ratio / Math.max(.01, est.r));
   // 写回损失
   const apply = (L, s) => { const by = new Map(); for (const x of L) if (x.u) { const l = by.get(x.u) || by.set(x.u, {}).get(x.u); const d = Math.min(x.u.el[x.e], rng.round(x.dead)); x.u.el[x.e] -= d; if (d) l[x.e] = d; } for (const [u, l] of by) bookLoss(s, l, .5); };
   apply(A, s); apply(D, ds);
   for (const [su, L] of [[suA, A], [suD, D]]) for (const [q, k, c] of su._ || []) for (let i = 0; i < c; i++) if (rng.p(.05)) { q.su[k]--; if (!q.su[k]) delete q.su[k]; }
-  const rep = { id: G.nid++, t: G.turn, s, h, pl: placeName(h), delib, est: est.r, ca: +ca.toFixed(1), cd: +cd.toFixed(1), r: +ratio.toFixed(2), win, mods, au: us.map(u => [u.id, u.n]), du: df.map(u => [u.id, u.n]), aEl: elBrief(A), dEl: elBrief(D), a0, d0, aL: tot(A), dL: tot(D), suA: Object.entries(suA).filter(x => x[0] !== '_'), suD: Object.entries(suD).filter(x => x[0] !== '_'), ga, gd, ret: [], from: [...new Set(us.map(u => u.h))] };
+  const rep = { id: G.nid++, t: G.turn, s, h, pl: placeName(h), delib, est: est.r, why: facts, ca: +ca.toFixed(1), cd: +cd.toFixed(1), r: +ratio.toFixed(2), win, mods, au: us.map(u => [u.id, u.n]), du: df.map(u => [u.id, u.n]), aEl: elBrief(A), dEl: elBrief(D), a0, d0, aL: tot(A), dL: tot(D), suA: Object.entries(suA).filter(x => x[0] !== '_'), suD: Object.entries(suD).filter(x => x[0] !== '_'), ga, gd, ret: [], from: [...new Set(us.map(u => u.h))] };
   for (const u of us) { u.mp = Math.max(0, u.mp - atkCost(u, delib)); u.amm = Math.max(0, u.amm - (delib ? 16 : 9)); if (TOE[u.t].mob === 'mot') u.fuel = Math.max(0, u.fuel - 6); u.fat = Math.min(100, u.fat + (delib ? 10 : 7) * (s && S.ym() < '4406' ? 1.35 : 1)); u.moved = 1; }
   for (const u of df) { u.amm = Math.max(0, u.amm - 9); u.fat = Math.min(100, u.fat + 6); u.fought = G.turn; }
   G.fort[h] = Math.max(0, G.fort[h] - (delib ? .35 : .15));
