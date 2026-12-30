@@ -7,7 +7,7 @@ import { M } from '../engine/geo.js';
 import * as Sync from './sync.js';
 import { Link, listen, dial, rid, code, decode } from './link.js';
 
-export const VER = 3, MAX = 8;
+export const VER = globalThis.SEF_BUILD?.net || 'dev', MAX = 8;
 /** 当前房间；null 为单机。players: {p 编号, n 名字, s 阵营, on 在线, done 本周完成} */
 export let R = null;
 export const H = {}; // 界面回调：lobby, state, patch, phase, ev, chat, drop, closed

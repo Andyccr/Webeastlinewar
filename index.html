@@ -7,10 +7,73 @@
 <meta name="description" content="东线风云：浏览器里的二战东线战役级兵棋。师级单位、周回合、真实地形，从巴巴罗萨打到柏林。">
 <meta name="theme-color" content="#1a1c16">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="preload" href="assets/fonts/sef-serif.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/map.json" as="fetch" crossorigin>
 <link rel="preload" href="assets/map/s_low.webp" as="image">
-<link rel="stylesheet" href="css/app.css">
+<script>
+// 载入失败时自动修复一次：重新下载全部程序文件再刷新；仍不行才提示
+(function () {
+  var K = 'sef-fix', done = 0, box = function () { return document.getElementById('boot'); };
+  var get = function (k) { try { return sessionStorage.getItem(k); } catch (e) { return '1'; } }, set = function (k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) { /* 隐私模式 */ } };
+  var say = function (b, t, btn) { var e = box(); if (e) e.innerHTML = '<b>' + b + '</b><span>' + t + '</span>' + (btn ? '<button onclick="SEF_BOOT.fix()">重新载入</button>' : ''); };
+  window.SEF_BOOT = {
+    ok: function () { done = 1; set(K); },
+    fix: function () { say('东线风云', '正在更新到最新版本'); var L = [location.pathname]; document.querySelectorAll('link[rel=modulepreload],link[rel=stylesheet],link[rel=preload],script[src]').forEach(function (e) { var u = e.href || e.src; L.push(u, u.split('?')[0]); }); var go = function () { location.reload(); }, t = setTimeout(go, 15000); Promise.all(L.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); })).then(function () { clearTimeout(t); go(); }); },
+    fail: function (why) { if (done) return; done = 1; if (!get(K)) { set(K, '1'); return this.fix(); } set(K); say('无法载入游戏', why || '请检查网络，或换用较新的浏览器。', 1); }
+  };
+  window.addEventListener('error', function (e) { if (!done && box() && (e.target && e.target.tagName === 'SCRIPT' || e.message && !window.SEF)) window.SEF_BOOT.fail(); }, true);
+  setTimeout(function () { if (!done && box()) say('东线风云', '网络较慢，仍在载入。如果长时间没有变化，可以重新载入。', 1); }, 25000);
+})();
+</script>
+<!--stamp-->
+<meta name="sef-build" content="9c5d3027">
+<script>window.SEF_BUILD={all:"9c5d3027",net:"01d99881",map:"7a358683"}</script>
+<script type="importmap">{"imports":{"./js/data/equip.js":"./js/data/equip.js?v=1a97b259","./js/data/history.js":"./js/data/history.js?v=64403db7","./js/data/leaders.js":"./js/data/leaders.js?v=87e73a13","./js/data/oob.js":"./js/data/oob.js?v=d8b7de13","./js/data/oob2.js":"./js/data/oob2.js?v=91ca587d","./js/data/scen.js":"./js/data/scen.js?v=2e8fca0d","./js/data/toe.js":"./js/data/toe.js?v=f0122969","./js/engine/ai.js":"./js/engine/ai.js?v=bb66052f","./js/engine/air.js":"./js/engine/air.js?v=5d20e3f7","./js/engine/annals.js":"./js/engine/annals.js?v=04000d53","./js/engine/army.js":"./js/engine/army.js?v=35c14b13","./js/engine/chron.js":"./js/engine/chron.js?v=05cdc179","./js/engine/cmd.js":"./js/engine/cmd.js?v=95647bdd","./js/engine/combat.js":"./js/engine/combat.js?v=4f4038fb","./js/engine/conquest.js":"./js/engine/conquest.js?v=fa450e53","./js/engine/deeds.js":"./js/engine/deeds.js?v=accb1806","./js/engine/forecast.js":"./js/engine/forecast.js?v=e4b5773b","./js/engine/geo.js":"./js/engine/geo.js?v=13efbdf7","./js/engine/march.js":"./js/engine/march.js?v=ce7d571a","./js/engine/move.js":"./js/engine/move.js?v=8bb2552a","./js/engine/rng.js":"./js/engine/rng.js?v=ab4abd83","./js/engine/state.js":"./js/engine/state.js?v=25b49d93","./js/engine/supply.js":"./js/engine/supply.js?v=fde01112","./js/engine/threat.js":"./js/engine/threat.js?v=1e5a59ed","./js/engine/turn.js":"./js/engine/turn.js?v=eac38e70","./js/net/link.js":"./js/net/link.js?v=9fa8881a","./js/net/room.js":"./js/net/room.js?v=0c5cf098","./js/net/sync.js":"./js/net/sync.js?v=258d000e","./js/ui/armies.js":"./js/ui/armies.js?v=708286a3","./js/ui/counter.js":"./js/ui/counter.js?v=baa27027","./js/ui/finder.js":"./js/ui/finder.js?v=23c9f302","./js/ui/help.js":"./js/ui/help.js?v=d2abcc47","./js/ui/lobby.js":"./js/ui/lobby.js?v=e0b1bdb8","./js/ui/main.js":"./js/ui/main.js?v=feff6ba8","./js/ui/map.js":"./js/ui/map.js?v=e478eee7","./js/ui/odds.js":"./js/ui/odds.js?v=8057d6ed","./js/ui/panels.js":"./js/ui/panels.js?v=a7737681","./js/ui/replay.js":"./js/ui/replay.js?v=ded7d3c1","./js/ui/save.js":"./js/ui/save.js?v=cb07f30a","./js/ui/sound.js":"./js/ui/sound.js?v=147f8f88","./js/ui/ui.js":"./js/ui/ui.js?v=7e1461e5","./js/ui/view.js":"./js/ui/view.js?v=e9050ddc","./js/ui/windows.js":"./js/ui/windows.js?v=c8b213fc"}}</script>
+<link rel="preload" href="assets/fonts/sef-serif.woff2?v=739ee044" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/map.json?v=7a358683" as="fetch" crossorigin>
+<link rel="stylesheet" href="css/app.css?v=60592800">
+<link rel="modulepreload" href="js/data/equip.js?v=1a97b259">
+<link rel="modulepreload" href="js/data/history.js?v=64403db7">
+<link rel="modulepreload" href="js/data/leaders.js?v=87e73a13">
+<link rel="modulepreload" href="js/data/oob.js?v=d8b7de13">
+<link rel="modulepreload" href="js/data/oob2.js?v=91ca587d">
+<link rel="modulepreload" href="js/data/scen.js?v=2e8fca0d">
+<link rel="modulepreload" href="js/data/toe.js?v=f0122969">
+<link rel="modulepreload" href="js/engine/ai.js?v=bb66052f">
+<link rel="modulepreload" href="js/engine/air.js?v=5d20e3f7">
+<link rel="modulepreload" href="js/engine/annals.js?v=04000d53">
+<link rel="modulepreload" href="js/engine/army.js?v=35c14b13">
+<link rel="modulepreload" href="js/engine/chron.js?v=05cdc179">
+<link rel="modulepreload" href="js/engine/cmd.js?v=95647bdd">
+<link rel="modulepreload" href="js/engine/combat.js?v=4f4038fb">
+<link rel="modulepreload" href="js/engine/conquest.js?v=fa450e53">
+<link rel="modulepreload" href="js/engine/deeds.js?v=accb1806">
+<link rel="modulepreload" href="js/engine/forecast.js?v=e4b5773b">
+<link rel="modulepreload" href="js/engine/geo.js?v=13efbdf7">
+<link rel="modulepreload" href="js/engine/march.js?v=ce7d571a">
+<link rel="modulepreload" href="js/engine/move.js?v=8bb2552a">
+<link rel="modulepreload" href="js/engine/rng.js?v=ab4abd83">
+<link rel="modulepreload" href="js/engine/state.js?v=25b49d93">
+<link rel="modulepreload" href="js/engine/supply.js?v=fde01112">
+<link rel="modulepreload" href="js/engine/threat.js?v=1e5a59ed">
+<link rel="modulepreload" href="js/engine/turn.js?v=eac38e70">
+<link rel="modulepreload" href="js/net/link.js?v=9fa8881a">
+<link rel="modulepreload" href="js/net/room.js?v=0c5cf098">
+<link rel="modulepreload" href="js/net/sync.js?v=258d000e">
+<link rel="modulepreload" href="js/ui/armies.js?v=708286a3">
+<link rel="modulepreload" href="js/ui/counter.js?v=baa27027">
+<link rel="modulepreload" href="js/ui/finder.js?v=23c9f302">
+<link rel="modulepreload" href="js/ui/help.js?v=d2abcc47">
+<link rel="modulepreload" href="js/ui/lobby.js?v=e0b1bdb8">
+<link rel="modulepreload" href="js/ui/main.js?v=feff6ba8">
+<link rel="modulepreload" href="js/ui/map.js?v=e478eee7">
+<link rel="modulepreload" href="js/ui/odds.js?v=8057d6ed">
+<link rel="modulepreload" href="js/ui/panels.js?v=a7737681">
+<link rel="modulepreload" href="js/ui/replay.js?v=ded7d3c1">
+<link rel="modulepreload" href="js/ui/save.js?v=cb07f30a">
+<link rel="modulepreload" href="js/ui/sound.js?v=147f8f88">
+<link rel="modulepreload" href="js/ui/ui.js?v=7e1461e5">
+<link rel="modulepreload" href="js/ui/view.js?v=e9050ddc">
+<link rel="modulepreload" href="js/ui/windows.js?v=c8b213fc">
+<!--/stamp-->
 </head>
 <body>
 <div id="menu"></div>
@@ -32,6 +95,6 @@
 <div id="wins"></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="boot"><b>东线风云</b><span>正在展开地图</span></div>
-<script type="module" src="js/ui/main.js"></script>
+<script type="module" src="js/ui/main.js?v=feff6ba8"></script>
 </body>
 </html>

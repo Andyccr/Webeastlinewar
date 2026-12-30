@@ -32,13 +32,19 @@ let run = 0; // 对局编号，离开对局时使后台流程失效
 // ---------- 启动 ----------
 async function boot() {
   try {
-    const [j] = await Promise.all([fetch('assets/map.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), document.fonts.load('700 20px "Sef Serif"', '东').catch(() => 0), document.fonts.load('600 20px "Barlow Condensed"', '1').catch(() => 0)]);
-    loadMap(j); await Map2.initMap($('#map'), $('#mini')); drawRail(); drawLayers(); bindInput(); await menu(); $('#boot').remove(); const rm = new URLSearchParams(location.search).get('room'); if (rm) { history.replaceState(null, '', location.pathname); act.mp([rm.slice(0, 8)]); }
-  } catch (e) { console.error(e); $('#boot').innerHTML = '<b>无法载入地图</b><span>请检查网络后刷新页面。</span>'; }
+    const [j] = await Promise.all([fetch('assets/map.json' + (window.SEF_BUILD ? '?v=' + SEF_BUILD.map : '')).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), document.fonts.load('700 20px "Sef Serif"', '东').catch(() => 0), document.fonts.load('600 20px "Barlow Condensed"', '1').catch(() => 0)]);
+    loadMap(j); await Map2.initMap($('#map'), $('#mini')); drawRail(); drawLayers(); bindInput(); await menu(); $('#boot').remove(); window.SEF_BOOT?.ok(); const rm = new URLSearchParams(location.search).get('room'); if (rm) { history.replaceState(null, '', location.pathname); act.mp([rm.slice(0, 8)]); }
+  } catch (e) { console.error(e); window.SEF_BOOT?.fail('地图没有载入，请检查网络。'); }
 }
 const m = { sid: 'road', side: 0, diff: 1, fow: true, mode: 'scen', hot: false };
 async function menu() {
-  const saves = await Save.list(); m.saves = saves; $('#menu').hidden = false; $('#game').hidden = true; drawMenu();
+  const saves = await Save.list(); m.saves = saves; $('#menu').hidden = false; $('#game').hidden = true; drawMenu(); fresh();
+}
+/** 页面开着期间网站更新了，就在主菜单提示 */
+let seenAt = Date.now();
+async function fresh() {
+  if (!window.SEF_BUILD || Date.now() - seenAt < 6e5) return; seenAt = Date.now();
+  try { const t = await (await fetch(location.pathname, { cache: 'no-store' })).text(), b = t.match(/name="sef-build" content="(\w+)"/)?.[1]; if (b && b !== SEF_BUILD.all && !$('#menu').hidden) { const e = document.createElement('button'); e.className = 'pri'; e.textContent = '有新版本，点此更新'; e.onclick = () => SEF_BOOT.fix(); $('#menu .hd .row')?.prepend(e); } } catch { /* 离线时不提示 */ }
 }
 function drawMenu() {
   const s = SCEN[m.sid], L = m.saves || [], seg = (k, o) => `<div class="seg">${o.map(([v, n]) => `<button class="${m[k] === v ? 'on' : ''}" data-a="mset:${k}:${JSON.stringify(v)}">${n}</button>`).join('')}</div>`; const md = m.mode === 'camp' && !s.full ? 'scen' : m.mode, T = md === 'camp' ? `${s.full} 周` : md === 'conq' ? '不限周数' : `${s.T} 周`;
