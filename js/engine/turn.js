@@ -10,6 +10,7 @@ import { calcMP, sweepControl, capture } from './move.js';
 import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots } from './supply.js';
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
+import { weekly, armyOf, order } from './army.js';
 import { conq, conquestTick, initConquest, armistice } from './conquest.js';
 bindLoss((s, E) => bookLoss(s, E, .5));
 
@@ -37,7 +38,7 @@ function forts(s) {
   for (const u of S.divs(s)) if (!seen.has(u.h)) {
     seen.add(u.h); const L = S.combatAt(u.h, s), still = L.filter(v => !v.moved && v.st !== 2); const f = G.fort[u.h]; if (!still.length) continue; const D = X.fdist[s][u.h]; if (D > 4) continue;
     const c = M.cityAt.get(u.h), cap = c?.pop >= 5 ? 4 : L.some(v => TOE[v.t].sym === 'fort') ? 4 : D <= 1 ? 3 : 2; if (f >= cap) continue;
-    const pw = still.reduce((a, v) => a + TOE[v.t].sz / 2 * (.4 + .6 * S.pct(v)) * (v.sup > 30 ? 1 : .4), 0); const eng = 1; let g = .42 * Math.min(1.8, pw) * eng / (1 + f * 1.15) * (G.wx[M.zone[u.h]] >= 3 ? .6 : 1); G.fort[u.h] = Math.min(cap, f + g);
+    const pw = still.reduce((a, v) => a + TOE[v.t].sz / 2 * (.4 + .6 * S.pct(v)) * (v.sup > 30 ? 1 : .4), 0); const od = order(armyOf(L[0])), eng = od === 'def' || od === 'hold' ? 1.3 : 1; let g = .42 * Math.min(1.8, pw) * eng / (1 + f * 1.15) * (G.wx[M.zone[u.h]] >= 3 ? .6 : 1); G.fort[u.h] = Math.min(cap, f + g);
   }
   for (let i = 0; i < M.N; i++) if (G.own[i] === s && G.fort[i] > 0 && !seen.has(i) && X.fdist[s][i] > 3 && !M.cityAt.get(i)?.f.includes('f')) G.fort[i] = Math.max(0, G.fort[i] - .06);
 }
@@ -133,6 +134,7 @@ export function beginSide() {
   if (conq() && !G.ev.p0) initConquest();
   if (s === 0 || G.turn === 1) events();
   for (const u of S.live(s)) S.setRt(u, 0);
+  if (G.turn > 1) weekly(s);
   fdist(0); fdist(1);
   const m0 = G.loss[s].men;
   if (!(G.turn === 1)) {

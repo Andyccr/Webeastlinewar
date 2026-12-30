@@ -4,8 +4,9 @@ import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 
 export const V = {
-  me: 0, sel: [], hex: -1, hover: -1, mode: 'move', layer: '', reach: null, path: null, rail: null, air: null, mis: 'recon', busy: false,
-  opt: { grid: 1, names: 1, rails: 1, rivers: 1, ctrl: 1, units: 1, sound: 1, speed: 1, report: 1, front: 1, hqline: 1 },
+  me: 0, sel: [], hex: -1, hover: -1, mode: 'move', layer: '', reach: null, path: null, rail: null, air: null, mis: 'recon', busy: false, tgt: null,
+  do: null, // 执行命令，由主程序提供
+  opt: { grid: 1, names: 1, rails: 1, rivers: 1, ctrl: 1, units: 1, sound: 1, speed: 1, report: 1, front: 1, hqline: 1, plan: 1 },
 };
 try { Object.assign(V.opt, JSON.parse(localStorage.getItem('sef-opt') || '{}')); } catch { /* 忽略损坏的本地设置 */ }
 export const saveOpt = () => { try { localStorage.setItem('sef-opt', JSON.stringify(V.opt)); } catch { /* 隐私模式下不可用 */ } };

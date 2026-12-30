@@ -7,6 +7,7 @@ import { G, X, rng, log, passable, ym } from './state.js';
 import { stepCost, tempo } from './move.js';
 import { indCap } from './air.js';
 import { attrit } from './combat.js';
+import { armyOf, order } from './army.js';
 import { captured, oil } from './conquest.js';
 
 const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
@@ -139,7 +140,7 @@ export function production(s) {
 }
 export function replacements(s) {
   const P = G.pool[s], D = X.fdist?.[s], out = { men: 0, tk: 0 }; const y = ym();
-  const L = S.divs(s).filter(u => !u.iso && u.st !== 3 && (u.f ?? 1) > .3).map(u => { const p = S.pct(u); const d = D ? D[u.h] : 5; const rf = u.st === 1 && d >= 3; const T = TOE[u.t]; let r = rf ? .34 : u.st === 1 ? .16 : d >= 3 ? .13 : u.fought >= G.turn - 1 ? .07 : .10; if (p < .4 && !rf) r *= .8; return { u, p, r: r * (.5 + .5 * (u.f ?? 1)), k: (rf ? -1 : 0) + p + (T.sym === 'arm' || T.sym === 'mech' ? -.15 : 0) - (u.g ? .1 : 0) }; }).sort((a, b) => a.k - b.k);
+  const L = S.divs(s).filter(u => !u.iso && u.st !== 3 && (u.f ?? 1) > .3).map(u => { const p = S.pct(u); const d = D ? D[u.h] : 5; const rf = u.st === 1 && d >= 3; const T = TOE[u.t]; let r = rf ? .34 : u.st === 1 ? .16 : d >= 3 ? .13 : u.fought >= G.turn - 1 ? .07 : .10; if (p < .4 && !rf) r *= .8; if (order(armyOf(u)) === 'res') r *= 1.35; return { u, p, r: r * (.5 + .5 * (u.f ?? 1)), k: (rf ? -1 : 0) + p + (T.sym === 'arm' || T.sym === 'mech' ? -.15 : 0) - (u.g ? .1 : 0) }; }).sort((a, b) => a.k - b.k);
   for (const { u, p, r } of L) {
     const T = TOE[u.t], m0 = S.men(u); let nm = 0;
     for (const e in T.el) {

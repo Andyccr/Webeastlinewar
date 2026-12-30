@@ -5,6 +5,7 @@ import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { supplyMap, depotCap } from '../engine/supply.js';
 import { vp } from '../engine/turn.js';
+import { armies, armyOf, rosters, order, center as mid, prep, ORD } from '../engine/army.js';
 import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
 
@@ -104,7 +105,8 @@ function fort(c, i, f, hw) { const x = sx(M.cx[i]), y = sy(M.cy[i]) - hw * .44; 
 const heat = t => `hsla(${Math.max(0, 120 - 120 * t)},62%,42%,.46)`;
 function drawLayer(c, L, me) {
   const k = V.layer, fill = (f) => { const B = new Map(); for (const i of L) { const q = f(i); if (q) (B.get(q) || B.set(q, []).get(q)).push(i); } for (const [q, l] of B) { c.beginPath(); for (const i of l) hexPath(c, i, 1.01); c.fillStyle = q; c.fill(); } };
-  if (k === 'sup') { supC = supC || supplyMap(me).D; fill(i => !M.land[i] || G.own[i] !== me ? null : supC[i] > 1e8 ? 'rgba(20,16,30,.62)' : heat(Math.round(Math.min(1, supC[i] / 46) * 10) / 10)); }
+  if (k === 'army') { const A = new Map(); for (const u of S.divs(me)) { const q = armyOf(u); if (q) A.set(u.h, `hsla(${q.id * 137.5 % 360},62%,58%,.5)`); } fill(i => A.get(i)); }
+  else if (k === 'sup') { supC = supC || supplyMap(me).D; fill(i => !M.land[i] || G.own[i] !== me ? null : supC[i] > 1e8 ? 'rgba(20,16,30,.62)' : heat(Math.round(Math.min(1, supC[i] / 46) * 10) / 10)); }
   else if (k === 'wx') fill(i => M.land[i] ? ['rgba(214,180,80,.28)', 'rgba(110,140,90,.36)', 'rgba(96,62,30,.55)', 'rgba(200,220,235,.42)', 'rgba(120,160,215,.58)'][G.wx[M.zone[i]]] : null);
   else if (k === 'fort') fill(i => G.fort[i] >= 1 && (G.own[i] === me || det(i) >= 2) ? `rgba(196,120,30,${(.18 + Math.floor(G.fort[i]) * .15).toFixed(2)})` : null);
   else if (k === 'ter') fill(i => [null, 'rgba(226,206,140,.6)', 'rgba(150,176,96,.65)', 'rgba(52,96,52,.72)', 'rgba(164,130,86,.66)', 'rgba(108,84,70,.8)', 'rgba(84,140,136,.68)', 'rgba(180,90,70,.7)', 'rgba(150,50,40,.8)', null][M.ter[i]]);
@@ -165,10 +167,25 @@ function drawTop() {
   if (V.hover >= 0 && V.hover !== V.hex) { c.beginPath(); hexPath(c, V.hover, .96); c.strokeStyle = 'rgba(255,248,220,.6)'; c.lineWidth = 1.2; c.stroke(); }
   // 指挥关系
   const us = selUnits(); if (us.length && V.opt.hqline && hw > 12 && !V.busy) { const u = us[0]; c.setLineDash([6, 4]); c.lineWidth = 1.6; let a = u; for (const q of S.chain(u).slice(0, 2)) { if (q.h < 0 || q.lv >= 4) break; c.strokeStyle = dist(a.h, q.h) > S.cmdRange(q) ? '#d63a20' : '#f0c04e'; c.beginPath(); c.moveTo(sx(M.cx[a.h]), sy(M.cy[a.h])); c.lineTo(sx(M.cx[q.h]), sy(M.cy[q.h])); c.stroke(); a = q; } if (u.t === 'hq') { c.strokeStyle = 'rgba(240,192,78,.75)'; c.beginPath(); for (const v of S.subs(u.id)) if (v.h >= 0) { c.moveTo(sx(M.cx[u.h]), sy(M.cy[u.h])); c.lineTo(sx(M.cx[v.h]), sy(M.cy[v.h])); } c.stroke(); } c.setLineDash([]); }
+  drawArmies(c, hw);
   // 路径预览
   if (V.path?.length > 1 && !V.busy) { c.beginPath(); V.path.forEach((h, i) => i ? c.lineTo(sx(M.cx[h]), sy(M.cy[h])) : c.moveTo(sx(M.cx[h]), sy(M.cy[h]))); c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = 'rgba(20,18,10,.75)'; c.lineWidth = Math.max(4, hw * .13); c.stroke(); c.strokeStyle = '#ffd76a'; c.lineWidth = Math.max(2, hw * .065); c.stroke(); const e = V.path.at(-1); if (V.pathC != null) chip(c, sx(M.cx[e]), sy(M.cy[e]) - Math.max(16, hw * .55), V.pathC); }
   if (V.mode === 'air' && V.air) { const a = G.air.find(x => x.id === V.air); if (a) { const rg = Math.max(...a.w.map(w => AIR[w.m].rg)); c.beginPath(); c.arc(sx(M.cx[a.h]), sy(M.cy[a.h]), rg * 25 * view.z, 0, 7); c.strokeStyle = 'rgba(255,215,106,.9)'; c.setLineDash([9, 6]); c.lineWidth = 2; c.stroke(); c.setLineDash([]); c.fillStyle = 'rgba(255,215,106,.05)'; c.fill(); } }
   if (V.marks) for (const [h, t] of V.marks) chip(c, sx(M.cx[h]), sy(M.cy[h]) - hw * .5, t);
+}
+/** 集团军：任务箭头、所选部队的集团军范围、分界图层的名牌 */
+function drawArmies(c, hw) {
+  if (G.over) return; const u0 = selUnits()[0], cur = V.mode === 'target' ? S.U(V.tgt?.id) : u0 && armyOf(u0), lay = V.layer === 'army'; if (!lay && !V.opt.plan && !cur) return; const R = rosters(V.me);
+  if (cur) { const H = new Set((R.get(cur.id) || []).map(u => u.h)); c.beginPath(); for (const i of H) for (let d = 0; d < 6; d++) if (!H.has(M.nb[i * 6 + d])) edge(c, i, d, .97); c.lineCap = 'round'; c.strokeStyle = 'rgba(255,221,130,.95)'; c.lineWidth = Math.max(1.6, hw * .05); c.stroke(); }
+  const tags = []; for (const q of armies(V.me)) {
+    const L = R.get(q.id); if (!L) continue; const o = order(q), a = mid(L), t = q === cur && V.mode === 'target' ? V.hover : q.ao?.h ?? -1; if (V.opt.plan || q === cur) if (t >= 0 && t !== a) arrow(c, sx(M.cx[a]), sy(M.cy[a]), sx(M.cx[t]), sy(M.cy[t]), Math.max(3, Math.min(16, hw * .2)), o === 'mov' ? '#4f8fb8' : V.me ? '#c23a22' : '#46606a', q === cur ? .95 : .6);
+    if (lay || q === cur && hw > 10) tags.push([a, `${q.n} ${ORD[o].n} ${Math.round(prep(q))}`]);
+  }
+  const B = []; for (const [h, t] of tags) { const x = sx(M.cx[h]); let y = sy(M.cy[h]) - Math.max(14, hw * .6); for (let n = 0; n < 4 && B.some(b => Math.abs(b[0] - x) < 130 && Math.abs(b[1] - y) < 21); n++) y -= 22; B.push([x, y]); chip(c, x, y, t); }
+}
+function arrow(c, x0, y0, x1, y1, w, col, al) {
+  const L = Math.hypot(x1 - x0, y1 - y0); if (L < 8) return; const ux = (x1 - x0) / L, uy = (y1 - y0) / L, mx = (x0 + x1) / 2 - uy * L * .1, my = (y0 + y1) / 2 + ux * L * .1, tx = x1 - mx, ty = y1 - my, T = Math.hypot(tx, ty), ax = tx / T, ay = ty / T, hl = Math.min(L * .4, w * 2.6), bx0 = x1 - ax * hl, by0 = y1 - ay * hl;
+  c.globalAlpha = al; c.beginPath(); c.moveTo(x0 - uy * w * .75, y0 + ux * w * .75); c.quadraticCurveTo(mx - uy * w * .5, my + ux * w * .5, bx0 - ay * w * .4, by0 + ax * w * .4); c.lineTo(bx0 - ay * w * 1.15, by0 + ax * w * 1.15); c.lineTo(x1, y1); c.lineTo(bx0 + ay * w * 1.15, by0 - ax * w * 1.15); c.lineTo(bx0 + ay * w * .4, by0 - ax * w * .4); c.quadraticCurveTo(mx + uy * w * .5, my - ux * w * .5, x0 + uy * w * .75, y0 - ux * w * .75); c.closePath(); c.fillStyle = col; c.fill(); c.strokeStyle = 'rgba(248,240,214,.9)'; c.lineWidth = 1.3; c.stroke(); c.globalAlpha = 1;
 }
 function chip(c, x, y, t) { c.font = `600 14px ${NUM},"PingFang SC","Microsoft YaHei",sans-serif`; const w = c.measureText(t).width + 12; c.fillStyle = 'rgba(20,22,16,.92)'; c.fillRect(x - w / 2, y - 10, w, 20); c.fillStyle = '#ffd76a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y + 1); }
 

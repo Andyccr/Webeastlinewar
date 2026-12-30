@@ -2,16 +2,18 @@
 import { M, TER, dist, nbs, placeName, dirTo } from '../engine/geo.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { EQ, CATN, AIR, ROLEN, SU } from '../data/equip.js';
-import { LEADERS } from '../data/leaders.js';
 import { SCEN } from '../data/scen.js';
 import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { estimate, canAttack, atkCost, riverMul } from '../engine/combat.js';
 import { depotCap, prodRates, popCap } from '../engine/supply.js';
 import { total, indCap } from '../engine/air.js';
-import { vp, LVN, leaderCost, changeLeader, reassign, buildUnit } from '../engine/turn.js';
+import { vp, LVN, leaderCost } from '../engine/turn.js';
 import { conq, will, keyCities, oil, captured, FALL } from '../engine/conquest.js';
 import { WXN } from '../engine/move.js';
+import { cands } from '../engine/cmd.js';
+import { armyOf, prepMul, orderText } from '../engine/army.js';
+import { armyWin } from './armies.js';
 import { V, det, selUnits, blur, saveOpt } from './view.js';
 import { badge } from './counter.js';
 import { act, on, open, draw, esc, nf, wan, pc, N, D, bar, col, chart, toast, topWin, close } from './ui.js';
@@ -94,7 +96,7 @@ function rein() {
   const s = me(), P = G.pool[s], y = S.ym(); const L = G.rein.filter(r => r.s === s).sort((a, b) => a.t - b.t), by = new Map(); const nm = r => { if (r.n) return r.n; try { return S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n; } catch { return r.k; } };
   for (const r of L) (by.get(r.t) || by.set(r.t, []).get(r.t)).push(r.k?.includes('*') ? S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n.replace(/第\d+/, '新编') : nm(r));
   const B = BUILD[s].filter(b => S.inYm(b[2], b[3], y));
-  return { t: '增援与组建', w: 900, h: `${G.box ? `<p class="mu">${conq() ? '局部剧本的征服模式会持续获得少量补充部队，但不能自行组建。' : '局部剧本没有增援，也不能组建新部队。'}</p>` : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => `<tr><td>${TOE[b[0]].n}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n">${b[1]}<td class="r"><button class="sm" data-a="build:${b[0]}:${b[1]}" ${P.ap < b[1] ? 'disabled' : ''}>组建</button></tr>`).join('')}</table>
+  return { t: '增援与组建', w: 900, h: `${G.box ? `<p class="mu">${conq() ? '局部剧本的征服模式会持续获得少量补充部队，但不能自行组建。' : '局部剧本没有增援，也不能组建新部队。'}</p>` : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => `<tr><td>${TOE[b[0]].n}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n">${b[1]}<td class="r"><button class="sm" data-a="build:${b[0]}" ${P.ap < b[1] ? 'disabled' : ''}>组建</button></tr>`).join('')}</table>
   <h3 class="sec">预定到达</h3><table>${[...by].slice(0, 40).map(([t, l]) => `<tr><td class="n" style="white-space:nowrap;vertical-align:top">${S.iso(t)}<td>${l.map(esc).join('、')}</tr>`).join('') || '<tr><td class="mu">没有预定的增援。</tr>'}</table>${s === 0 && G.wd?.some(w => w.t >= G.turn) ? `<h3 class="sec">预定调离东线</h3><table>${G.wd.filter(w => w.t >= G.turn).map(w => `<tr><td class="n">${S.iso(w.t)}<td>${w.l.map(k => { const a = G.air.find(x => x.k === k); return a ? a.n : S.parseTok(k, 0, new Set(), S.ym(w.t)).n; }).map(esc).join('、')}</tr>`).join('')}</table>` : ''}`}` };
 }
 // ---------- 损失 ----------
@@ -141,7 +143,7 @@ function vic() {
 function help() { const k = st.help || 'start'; return { t: '作战手册', w: 1000, h: tabs('help', TABS, k) + page(k) }; }
 function sys() {
   const o = V.opt, c = (k, n) => `<label class="row" style="padding:4px 0"><input type="checkbox" data-c="opt:${k}" ${o[k] ? 'checked' : ''}>${n}</label>`;
-  return { t: '系统', w: 760, h: `<div class="two"><div><h3 class="sec" style="margin-top:0">地图显示</h3>${c('grid', '六角格')}${c('names', '地名')}${c('rails', '铁路')}${c('rivers', '江河障碍')}${c('front', '战线')}${c('ctrl', '控制区着色')}${c('units', '兵牌')}${c('hqline', '指挥关系线')}</div><div><h3 class="sec" style="margin-top:0">播放</h3>${c('sound', '音效')}${c('report', '每次进攻后显示战报')}<p style="margin:10px 0 4px" class="mu">对方行动的演示速度</p><div class="row">${['跳过', '较快', '完整'].map((n, i) => `<button class="${o.speed === i ? 'on' : ''}" data-a="speed:${i}">${n}</button>`).join('')}</div></div></div><h3 class="sec">存档</h3><div class="row"><button class="pri" data-a="savenew">保存当前进度</button><button data-a="export">导出存档文件</button><button data-a="import">导入存档文件</button><button data-a="tomenu">返回主菜单</button></div><div id="slots" style="margin-top:12px">${st.slots || ''}</div>` };
+  return { t: '系统', w: 760, h: `<div class="two"><div><h3 class="sec" style="margin-top:0">地图显示</h3>${c('grid', '六角格')}${c('names', '地名')}${c('rails', '铁路')}${c('rivers', '江河障碍')}${c('front', '战线')}${c('ctrl', '控制区着色')}${c('units', '兵牌')}${c('hqline', '指挥关系线')}${c('plan', '集团军任务箭头')}</div><div><h3 class="sec" style="margin-top:0">播放</h3>${c('sound', '音效')}${c('report', '每次进攻后显示战报')}<p style="margin:10px 0 4px" class="mu">对方行动的演示速度</p><div class="row">${['跳过', '较快', '完整'].map((n, i) => `<button class="${o.speed === i ? 'on' : ''}" data-a="speed:${i}">${n}</button>`).join('')}</div></div></div><h3 class="sec">存档</h3><div class="row"><button class="pri" data-a="savenew">保存当前进度</button><button data-a="export">导出存档文件</button><button data-a="import">导入存档文件</button><button data-a="tomenu">返回主菜单</button></div><div id="slots" style="margin-top:12px">${st.slots || ''}</div>` };
 }
 on({ opt: ([k], t) => { V.opt[k] = t.checked ? 1 : 0; saveOpt(); act.redraw(); }, speed: ([i]) => { V.opt.speed = +i; saveOpt(); draw(); } });
 export const slotTable = (L, menu) => L.length ? `<table>${L.map(x => `<tr><td><b>${esc(x.name)}</b>${x.k === 'auto' ? ' <span class="am">自动存档</span>' : ''}<td class="n">${x.date}<td class="mu">${esc(x.side)}<td class="mu">${new Date(x.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}<td class="r"><button class="sm" data-a="load:${x.k}">读取</button> <button class="sm" data-a="delsave:${x.k}">删除</button></tr>`).join('')}</table>` : `<p class="mu">${menu ? '还没有存档。' : '还没有存档。每周开始时会自动保存一次。'}</p>`;
@@ -166,12 +168,11 @@ function hqd(u, own) {
   else { const L = cands(u).slice(0, 60); h += `<table><thead><tr><th>姓名${RT.map(x => `<th class="r">${x[1]}`).join('')}<th class="r">行政点<th></tr></thead>${L.map((x, i) => `<tr><td>${esc(x.n)}${RT.map(([k]) => `<td class="r n ${x[k] >= 7 ? 'ok' : ''}">${x[k]}`).join('')}<td class="r n">${leaderCost(u, x)}<td class="r"><button class="sm" data-a="doLd:${u.id}:${i}" ${P.ap < leaderCost(u, x) ? 'disabled' : ''}>任命</button></tr>`).join('') || '<tr><td class="mu">没有合适的人选。</tr>'}</table>`; }
   return { t: esc(u.n), w: 820, h, f: `<button class="pri" data-a="gounit:${u.id}">在地图上选中</button>` };
 }
-function cands(u) { const nm = new Set(G.lead.map(l => l.n)); const R = [[], [2, 3], [3, 2], [4, 3], [4]][u.lv] || [3]; const sc = l => l.ini + l.adm + Math.max(l.mech, l.inf) + l.mor; return [...G.lead.filter(l => l.s === u.s && !l.hq && !G.air.some(a => a.ld === l.id)), ...LEADERS.filter(l => l.s === u.s && !nm.has(l.n))].filter(l => R.includes(l.r)).sort((a, b) => sc(b) - sc(a)); }
 on({
-  rehq: ([id]) => { st.re = +id; draw(); }, doRe: ([a, b]) => { const e = reassign(S.U(+a), S.U(+b)); st.re = 0; e ? toast(e, 1) : toast('改隶完成'); draw(); act.redraw(); },
-  doLd: ([id, i]) => { const u = S.U(+id), c = cands(u)[+i]; let l = c; if (!c.id) l = S.mkLeader(u.s, c.n, c.r); const e = changeLeader(u, l); if (e) toast(e, 1); else toast(`${l.n}就任${u.n}`); draw(); act.redraw(); },
-  addsu: ([id, k]) => { const u = S.U(+id), P = G.pool[u.s]; P.ap -= 2; P.arm -= SU[k].c * 10; u.su = u.su || {}; u.su[k] = (u.su[k] || 0) + 1; toast(`${SU[k].n}配属${u.n}`); draw(); act.redraw(); },
-  build: ([t, c]) => { const e = buildUnit(me(), t, +c); e ? toast(e, 1) : toast(`${TOE[t].n}开始组建，三周后到达`); draw(); act.redraw(); },
+  rehq: ([id]) => { st.re = +id; draw(); }, doRe: async ([a, b]) => { st.re = 0; if (!(await V.do('reassign', [+a, +b])).err) toast('改隶完成'); },
+  doLd: async ([id, i]) => { const u = S.U(+id), r = await V.do('leader', [+id, cands(u)[+i]?.n]); if (!r.err) toast(`${r.n}就任${u.n}`); },
+  addsu: async ([id, k]) => { if (!(await V.do('addsu', [+id, k])).err) toast(`${SU[k].n}配属${S.U(+id).n}`); },
+  build: async ([t]) => { if (!(await V.do('build', [t])).err) toast(`${TOE[t].n}开始组建，三周后到达`); },
   batrep: ([id]) => { const r = G.battles.find(x => x.id === +id); if (r) open('batrep', () => batrep(r)); },
   dossier: ([id], t, e) => { e?.preventDefault(); open('dos', () => dossier(+id)); },
 });
@@ -187,14 +188,14 @@ function why(u) { if (canAttack(u, plan.h, plan.delib)) return ''; if (u.st === 
 function attackWin() {
   const h = plan.h, d = det(h), F = S.combatAt(h, 1 - me()), J = joiners(), C = candidates(h), w = G.wx[M.zone[h]]; const e = J.length ? estimate(J, h, plan.delib) : { a: 0, d: S.defCV(h, 1 - me()), r: 0 }; const k = F[0] ? blur(1, F[0], d) : 1, dd = e.d * k, r = e.a / dd;
   const out = !J.length ? ['尚未选定部队', 'mu'] : r < 1.2 ? ['几乎没有胜算', 'bad'] : r < 1.9 ? ['凶多吉少', 'bad'] : r < 2.6 ? ['胜负难料', 'am'] : r < 4 ? ['胜算较大', 'ok'] : ['稳操胜券', 'ok']; const by = new Map(); for (const u of C) (by.get(u.h) || by.set(u.h, []).get(u.h)).push(u);
-  const md = [`${TER[M.ter[h]].n} ×${S.terMul(h).toFixed(2)}`, G.fort[h] >= .5 && d >= 2 ? `工事 ${G.fort[h].toFixed(1)} 级 ×${S.fortMul(G.fort[h]).toFixed(2)}` : '', w ? `天气${WXN[w]}` : '', F.every(u => u.iso) && F.length ? '守军被围 ×0.75' : '', G.S1?.surprise && G.turn === 1 && me() === 0 ? '战略突然性 守方×0.6' : ''].filter(Boolean); const arm = new Set(J.map(u => { let q = S.hqOf(u); while (q && q.lv < 2) q = S.hqOf(q); return q?.id; })); if (arm.size > 1) md.push(`${arm.size} 个集团军协同 ×${me() ? .85 : .93}`);
+  const md = [`${TER[M.ter[h]].n} ×${S.terMul(h).toFixed(2)}`, G.fort[h] >= .5 && d >= 2 ? `工事 ${G.fort[h].toFixed(1)} 级 ×${S.fortMul(G.fort[h]).toFixed(2)}` : '', w ? `天气${WXN[w]}` : '', F.every(u => u.iso) && F.length ? '守军被围 ×0.75' : '', G.S1?.surprise && G.turn === 1 && me() === 0 ? '战略突然性 守方×0.6' : ''].filter(Boolean); const arm = new Set(J.map(u => { let q = S.hqOf(u); while (q && q.lv < 2) q = S.hqOf(q); return q?.id; })); const pm = J.length ? prepMul(J) : 1; if (pm > 1.005) md.push(`战役准备 ×${pm.toFixed(2)}`); if (arm.size > 1) md.push(`${arm.size} 个集团军协同 ×${me() ? .85 : .93}`);
   return { t: `进攻${esc(placeName(h))}`, w: 800, h: `<div class="odds"><div class="sd"><h3 class="${me() ? 'so' : 'ax'}">我方</h3><b>${e.a.toFixed(1)}</b><span class="mu">${J.length} 个单位，${wan(J.reduce((a, u) => a + S.men(u), 0))}人</span></div><div class="big">${J.length ? ratio(r) : '无'}<small class="${out[1]}">${out[0]}</small></div><div class="sd"><h3 class="${me() ? 'ax' : 'so'}">守军</h3><b>${d >= 4 ? '' : '约 '}${dd.toFixed(1)}</b><span class="mu">${d >= 2 ? `${F.length} 个单位` : '番号不明'}</span></div></div><div class="obar"><i class="s${me()}" style="width:${e.a / (e.a + dd) * 100}%"></i><i class="s${1 - me()}" style="flex:1"></i></div><div class="mods">${md.map(x => `<span>${x}</span>`).join('')}</div>
   <div class="row" style="margin:10px 0"><button class="${plan.delib ? 'on' : ''}" data-a="pl:delib:1">准备进攻</button><button class="${plan.delib ? '' : 'on'}" data-a="pl:delib:0">仓促进攻</button><label class="row" style="margin-left:14px"><input type="checkbox" data-c="pl:air" ${plan.air ? 'checked' : ''}>航空支援</label><label class="row"><input type="checkbox" data-c="pl:adv" ${plan.adv ? 'checked' : ''}>获胜后进占</label></div>
   <div class="two"><div class="ulist">${[...by].map(([j, L]) => `<h5>${esc(placeName(j))}${riverMul({ h: j }, h) < 1 ? `，渡河 ×${riverMul({ h: j }, h)}` : ''}</h5>${L.map(u => { const y = why(u); return `<label class="${y ? 'no' : ''}"><input type="checkbox" data-c="plu:${u.id}" ${plan.ids.has(u.id) && !y ? 'checked' : ''} ${y ? 'disabled' : ''}>${badge(u, 32)}<span>${esc(u.n)}${y ? `<br><small class="bad">${y}</small>` : `<br><small class="mu">疲劳 ${Math.round(u.fat)}，弹药 ${Math.round(u.amm)}</small>`}</span>${N(S.cv(u, 'a').toFixed(1))}</label>`; }).join('')}`).join('')}</div><div><h5 style="margin:10px 0 3px;font-weight:500;font-size:13px" class="mu">敌情</h5>${d < 2 ? '<p>只知道这里有敌军活动，建议先派飞机侦察。</p>' : F.map(u => `<div class="row" style="padding:5px 0;border-top:1px solid #2f3428;flex-wrap:nowrap">${badge(u, 32, d)}<span style="flex:1">${esc(d >= 3 ? u.n : TOE[u.t].n)}<br><small class="mu">约 ${wan(blur(S.men(u), u, d))}人${u.iso ? '，被围' : ''}</small></span>${N(blur(S.cv(u, 'd'), u, d).toFixed(1))}</div>`).join('')}</div></div>`, f: `<button data-a="close">取消</button><button class="war" data-a="assault" ${J.length ? '' : 'disabled'}>发起进攻</button>` };
 }
 on({ pl: ([k, v], t) => { plan[k] = v == null ? t.checked : v === '1'; draw(); }, plu: ([id], t) => { t.checked ? plan.ids.add(+id) : plan.ids.delete(+id); draw(); } });
 
-const W = { rep, unit, oob, sup, air, prod, rein, loss, bat, vic, help, sys };
+const W = { rep, army: armyWin, unit, oob, sup, air, prod, rein, loss, bat, vic, help, sys };
 export const show = k => open(k, W[k]);
 export const helpAt = k => { st.help = k; show('help'); };
 export { topWin, close, I, depotCap };

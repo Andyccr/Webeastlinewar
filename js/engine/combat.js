@@ -6,6 +6,7 @@ import * as S from './state.js';
 import { G, X, rng, at, combatAt, place, stackPts, STACK, passable, log, leaderOf, hqOf, leadRoll, cv, quality, removeUnit, setSt } from './state.js';
 import { groundSupport } from './air.js';
 import { capture } from './move.js';
+import { prepMul, spend } from './army.js';
 
 export const COST = { hasty: { foot: 4, cav: 4, mot: 6 }, delib: { foot: 8, cav: 8, mot: 15 } };
 export const atkCost = (u, delib) => COST[delib ? 'delib' : 'hasty'][TOE[u.t].mob];
@@ -15,7 +16,7 @@ const wxAtk = () => 1;
 /** 预估：返回双方战斗值与比率（不含随机与支援） */
 export function estimate(us, h, delib) {
   const s = us[0].s, w = G.wx[M.zone[h]];
-  const a = us.reduce((x, u) => x + cv(u, 'a') * riverMul(u, h), 0) * S.coord(s) * (delib ? 1 : .72) * [1, .95, .72, .95, .85][w];
+  const a = us.reduce((x, u) => x + cv(u, 'a') * riverMul(u, h), 0) * S.coord(s) * prepMul(us) * (delib ? 1 : .72) * [1, .95, .72, .95, .85][w];
   const d = Math.max(.05, S.defCV(h, 1 - s));
   return { a, d, r: a / d };
 }
@@ -92,9 +93,10 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   if (s === 1) { const k = S.ym() < '4406' ? 1.9 : 1.4; for (const x of A) { const d = Math.min(x.n, x.dead * (k - 1)); x.dead += d; x.n -= d; } } // 苏军强攻代价
   // 结算战斗值
   const eff = (L, k) => { const by = new Map(); for (const x of L) { const E = x.E, m = k === 'a' ? (E.cat === 'tk' ? 1.2 : E.cat === 'at' ? .5 : E.cat === 'inf' ? .9 : 1) : (E.cat === 'tk' ? .8 : E.cat === 'at' ? 1.4 : 1.05); by.set(x.u, (by.get(x.u) || 0) + Math.max(0, x.n - x.dis) * E.cv * m); } let t = 0; for (const [u, v] of by) { const base = u ? quality(u) * (1 - .5 * u.fat / 100) * S.supF(u) : .7; let q = v / S.CVK * base; if (u && k === 'a') { q *= riverMul(u, h); if (TOE[u.t].mob === 'mot') q *= .6 + .4 * Math.min(1, u.fuel / 40); } if (u && u.st === 2) q *= .3; if (u && u.s === 0 && u.c !== 'F' && w === 4 && S.ym() <= '4203') q *= .72; if (u) { const sk = TOE[u.t].mob === 'mot' ? 'mech' : 'inf'; if (leadRoll(u, sk)) q *= 1.2; if (leadRoll(u, 'ini')) q *= 1.1; } t += q * rng.r(.85, 1.15); } return t; };
-  let ca = eff(A, 'a') * S.coord(s) * (delib ? 1 : .8) * [1, .95, .72, .95, .85][w], cd = eff(D, 'd') * S.terMul(h) * Math.max(1, S.fortMul(G.fort[h] - eng * .25));
+  const pm = prepMul(us); spend(us, delib); let ca = eff(A, 'a') * S.coord(s) * pm * (delib ? 1 : .8) * [1, .95, .72, .95, .85][w], cd = eff(D, 'd') * S.terMul(h) * Math.max(1, S.fortMul(G.fort[h] - eng * .25));
   // 协同惩罚：跨集团军
   const arm = new Set(us.map(u => { let q = hqOf(u); while (q && q.lv < 2) q = hqOf(q); return q?.id; })); if (arm.size > 1) { ca *= s ? .85 : .93; mods.push('多集团军协同 ×' + (s ? .85 : .93)); }
+  if (pm > 1.02) mods.push('战役准备 ×' + pm.toFixed(2));
   if (us.some(u => riverMul(u, h) < 1)) mods.push('强渡江河'); if (G.fort[h] >= 1) mods.push(`${Math.floor(G.fort[h])}级工事`); if (M.ter[h] > 1) mods.push(TER[M.ter[h]].n + '防御'); if (w) mods.push(['', '潮湿', '泥泞', '积雪', '严寒'][w]); if (G.S1?.surprise && G.turn === 1 && s === 0) { cd *= .6; mods.push('战略突然性 守方×0.6'); }
   if (df.every(u => u.iso)) { cd *= .75; mods.push('守军被围'); }
   const ratio = ca / Math.max(.02, cd), win = ratio >= 2;

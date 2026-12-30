@@ -21,8 +21,10 @@ export function open(id, render, { modal = false, onClose } = {}) { const i = st
 export function draw(fresh) {
   const w = stack.at(-1), b = box(); if (!w) { b.innerHTML = ''; return; }
   const old = $('.bd', b); const keep = fresh ? w.top : old?.scrollTop || 0; const f0 = document.activeElement?.dataset?.a; const r = w.render();
+  const kept = new Map([...b.querySelectorAll('[data-keep]')].map(i => [i.dataset.keep, [i.value, i === document.activeElement, i.selectionStart]]));
   b.innerHTML = `<div class="scrim" ${w.modal ? '' : 'data-a="scrim"'}><section class="win" role="dialog" aria-modal="true" aria-label="${esc(r.t)}" style="--w:${r.w || 880}px"><header><h2>${r.t}</h2>${w.modal ? '' : '<button class="x" data-a="close" aria-label="关闭">✕</button>'}</header><div class="bd" tabindex="-1">${r.h}</div>${r.f ? `<footer>${r.f}</footer>` : ''}</section></div>`;
   const n = $('.bd', b); n.scrollTop = keep; (f0 && b.querySelector(`[data-a="${CSS.escape(f0)}"]`) || $('footer .pri,footer .war', b) || n).focus({ preventScroll: true });
+  for (const i of b.querySelectorAll('[data-keep]')) { const k = kept.get(i.dataset.keep); if (k) { i.value = k[0]; if (k[1]) { i.focus({ preventScroll: true }); try { i.setSelectionRange(k[2], k[2]); } catch { /* 非文本框 */ } } } }
 }
 export const isOpen = id => id ? stack.some(x => x.id === id) : stack.length > 0;
 export const topWin = () => stack.at(-1);
@@ -30,7 +32,7 @@ export function close(id) { const i = id ? stack.findIndex(x => x.id === id) : s
 export function closeAll() { while (stack.length) { const w = stack.pop(); w.onClose?.(); } draw(); }
 on({ close: () => close(), scrim: (p, t, e) => { if (e.target === t && !topWin().modal) close(); } });
 export function toast(m, err) { const d = document.createElement('div'); d.textContent = m; if (err) d.className = 'err'; $('#toasts').append(d); while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove(); setTimeout(() => d.remove(), err ? 4200 : 3200); }
-export const confirmBox = (t, h, ok, yes = '确定', cls = 'pri') => { act._yes = () => { close('ask'); ok(); }; open('ask', () => ({ t, h: `<p style="margin:4px 0 6px;line-height:1.75">${h}</p>`, w: 460, f: `<button data-a="close">取消</button><button class="${cls}" data-a="_yes">${yes}</button>` })); };
+export const confirmBox = (t, h, ok, yes = '确定', cls = 'pri', alt) => { act._yes = () => { close('ask'); ok(); }; act._alt = () => { close('ask'); alt[1](); }; open('ask', () => ({ t, h: `<p style="margin:4px 0 6px;line-height:1.75">${h}</p>`, w: 460, f: `<button data-a="close">取消</button>${alt ? `<button data-a="_alt">${alt[0]}</button>` : ''}<button class="${cls}" data-a="_yes">${yes}</button>` })); };
 export const bar = (v, c) => `<span class="mb"><i style="width:${Math.max(0, Math.min(100, v))}%;${c ? `background:${c}` : ''}"></i></span>`;
 export const col = v => v > 60 ? 'var(--ok)' : v > 32 ? 'var(--am)' : 'var(--bad)';
 /** 折线图：series [{n,c,v:[]}] */

@@ -7,6 +7,7 @@ import { LEADERS, SUR } from '../data/leaders.js';
 import { START, SPEC } from '../data/oob.js';
 import { REINF, WITHDRAW } from '../data/oob2.js';
 import { SCEN } from '../data/scen.js';
+import { initArmies } from './army.js';
 
 export let G = null;
 export const X = { at: new Map(), zoc: [null, null], byId: new Map(), act: null }; // 派生索引，不入存档
@@ -83,7 +84,7 @@ export const defMul = h => terMul(h) * fortMul(G.fort[h]);
 export const defCV = (h, s) => combatAt(h, s).reduce((a, u) => a + cv(u, 'd'), 0) * defMul(h);
 
 /** 进攻协同：苏军早期各兵种协同薄弱 */
-export const coord = s => { const y = ym(); return s === 0 ? (y < '4401' ? 1 : .95) : y < '4111' ? .72 : y < '4211' ? .74 : y < '4307' ? .76 : y < '4406' ? .82 : y < '4501' ? .93 : 1; };
+export const coord = s => { const y = ym(); return s === 0 ? (y < '4401' ? 1 : .95) : y < '4111' ? .72 : y < '4211' ? .74 : y < '4307' ? .71 : y < '4406' ? .77 : y < '4501' ? .93 : 1; };
 export const leaderOf = u => X.lead.get(u.ld);
 export const hqOf = u => X.byId.get(u.hq);
 export function chain(u) { const o = []; let q = hqOf(u), n = 0; while (q && n++ < 6) { o.push(q); q = hqOf(q); } return o; }
@@ -253,7 +254,7 @@ export function newGame(sid, opt = {}) {
   if (S.start === 'barb') { for (const u of G.u) if (u.c === 'F') u.st = 3; for (const u of G.u) if (u.s === 1 && u.t !== 'hq') { u.sup = 70; u.fuel = 55; u.amm = 60; } }
   if (sid === 'uran' || S.start === 'uran') for (const u of G.u) if (u.s === 0 && u.h >= 0 && M.cx[u.h] - 0 > 2050) { u.sup = 62; u.fuel = 45; u.amm = 65; }
   G.used = [...used];
-  reindex();
+  reindex(); initArmies(S.start);
   return G;
 }
 const LEFT = new Set(['pz2', 'pz38', 'pz3', 'pz3l', 'pz4', 'pz4g', 'pz5', 'pz6', 'pz6b', 'stug', 'stugg', 'mard', 'hetz', 'r2']);
