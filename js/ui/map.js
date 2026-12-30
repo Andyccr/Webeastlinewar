@@ -14,7 +14,9 @@ import { targets, chances, grade, GCOL, rt } from './odds.js';
 const FONT = '"Sef Serif","Songti SC","Noto Serif CJK SC","SimSun",serif', NUM = '"Barlow Condensed","Arial Narrow",sans-serif';
 let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low = {}, fx = [], raf = 0, dB = true, dA = true, zonePix, snowC, mudC, wxKey = '', supC = null, chgC = null, oddC = null;
 /** 全图缩略底图，供战史回放使用 */
-export const lowMap = snow => low[snow ? 'w' : 's'];
+export const lowMap = snow => lowOf(snow ? 'w' : 's');
+/** 冬季缩略图用到时才下载，没到之前先用夏季的 */
+let lowW = 0; function lowOf(k) { if (k === 'w' && !low.w && !lowW) { lowW = 1; img('assets/map/w_low.webp').then(i => { low.w = i; invalidate(); }, () => { setTimeout(() => { lowW = 0; }, 4000); }); } return low[k] || low.s; }
 export const view = { x: 1300, y: 1000, z: .6 };
 const TW = 871, TH = 852, KP = 2; // 底图每公里像素
 const RAD = Math.PI / 180, COR = [...Array(6)].map((_, i) => [Math.cos((30 + 60 * i) * RAD), Math.sin((30 + 60 * i) * RAD)]);
@@ -24,7 +26,7 @@ const EDGE = [[5, 0], [4, 5], [3, 4], [2, 3], [1, 2], [0, 1]];
 const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 export async function initMap(canvas, minimap) {
   cv = canvas; cx = cv.getContext('2d'); base = document.createElement('canvas'); bx = base.getContext('2d'); mini = minimap; mx = mini.getContext('2d');
-  [low.s, low.w] = await Promise.all([img('assets/map/s_low.webp'), img('assets/map/w_low.webp')]);
+  low.s = await img('assets/map/s_low.webp');
   const w = Math.ceil(M.wkm / 12.5), h = Math.ceil(M.hkm / 12.5); zonePix = { w, h, z: new Int8Array(w * h).fill(-1), i: new Int32Array(w * h) };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let i = hexAtKm(Math.min(M.wkm - 14, Math.max(13, x * 12.5 + 6)), Math.min(M.hkm - 16, Math.max(15, y * 12.5 + 6))); zonePix.z[y * w + x] = i < 0 ? 2 : M.zone[i]; zonePix.i[y * w + x] = i; }
   addEventListener('resize', resize); resize();
@@ -56,12 +58,12 @@ function frame() {
 }
 function range() { const hw = W / 2 / view.z + 30, hh = H / 2 / view.z + 30; return [Math.max(0, Math.floor((view.x - hw) / 25)), Math.min(M.cols - 1, Math.ceil((view.x + hw) / 25)), Math.max(0, Math.floor((view.y - hh) / M.rs)), Math.min(M.rows - 1, Math.ceil((view.y + hh) / M.rs))]; }
 export function* vis() { const [a, b, c, d] = range(); for (let r = c; r <= d; r++) for (let q = a; q <= b; q++) yield r * M.cols + q; }
-function hexPath(c, i, k = 1) { const x = sx(M.cx[i]), y = sy(M.cy[i]), R = M.R * view.z * k; c.moveTo(x + COR[0][0] * R, y + COR[0][1] * R); for (let j = 1; j < 6; j++) c.lineTo(x + COR[j][0] * R, y + COR[j][1] * R); c.closePath(); }
+function hexPath(c, i, k = 1) { const x = sx(M.cx[i]), y = sy(M.cy[i]), R = M.R * view.z * k; c.moveTo(x + COR[0][0] * R, y + COR[0][1] * R); for (let j = 1; j < 8; j++) { const q = COR[j % 6]; c.lineTo(x + q[0] * R, y + q[1] * R); } } // 不用 closePath：上万个子路径时它特别慢
 function edge(c, i, d, k = 1) { const x = sx(M.cx[i]), y = sy(M.cy[i]), R = M.R * view.z * k, [a, b] = EDGE[d]; c.moveTo(x + COR[a][0] * R, y + COR[a][1] * R); c.lineTo(x + COR[b][0] * R, y + COR[b][1] * R); }
 function drawTiles(c, k) {
   const z = view.z, X0 = sx(0), Y0 = sy(0);
-  if (z * dpr < .62) { c.drawImage(low[k], X0, Y0, M.wkm * z, M.hkm * z); return; }
-  for (let y = 0; y < 5; y++) for (let x = 0; x < 6; x++) { const w = TW / KP * z, h = TH / KP * z, a = X0 + x * w, b = Y0 + y * h; if (a > W || b > H || a + w < 0 || b + h < 0) continue; const t = tile(k, x, y); if (t) c.drawImage(t, a, b, w + .6, h + .6); else { const L = low[k]; c.drawImage(L, x * L.width / 6, y * L.height / 5, L.width / 6, L.height / 5, a, b, w + .6, h + .6); } }
+  if (z * dpr < .62) { c.drawImage(lowOf(k), X0, Y0, M.wkm * z, M.hkm * z); return; }
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 6; x++) { const w = TW / KP * z, h = TH / KP * z, a = X0 + x * w, b = Y0 + y * h; if (a > W || b > H || a + w < 0 || b + h < 0) continue; const t = tile(k, x, y); if (t) c.drawImage(t, a, b, w + .6, h + .6); else { const L = lowOf(k); c.drawImage(L, x * L.width / 6, y * L.height / 5, L.width / 6, L.height / 5, a, b, w + .6, h + .6); } }
 }
 let wc, wcx;
 /** 一维滑动平均，做三遍接近高斯模糊。Safari 的画布没有 filter，所以自己算 */
@@ -236,7 +238,7 @@ export const clearFx = () => { fx = []; hidden = new Set(); };
 let miniC = null;
 function drawMini() {
   const w = mini.width, h = mini.height, k = w / M.wkm; if (!miniC || miniC.w !== wxKey) {
-    const o = document.createElement('canvas'); o.width = w; o.height = h; const c = o.getContext('2d'); c.drawImage(low[G.wx[2] >= 3 ? 'w' : 's'], 0, 0, w, h); const q = document.createElement('canvas'); q.width = zonePix.w; q.height = zonePix.h; const qx = q.getContext('2d'), D = qx.createImageData(q.width, q.height); zonePix.i.forEach((i, n) => { if (i < 0 || !M.land[i]) return; D.data.set(X.act && !X.act[i] ? [12, 14, 10, 180] : G.own[i] ? [190, 56, 34, 128] : [44, 66, 74, 140], n * 4); }); qx.putImageData(D, 0, 0); c.drawImage(q, 0, 0, w, h);
+    const o = document.createElement('canvas'); o.width = w; o.height = h; const c = o.getContext('2d'); c.drawImage(lowOf(G.wx[2] >= 3 ? 'w' : 's'), 0, 0, w, h); const q = document.createElement('canvas'); q.width = zonePix.w; q.height = zonePix.h; const qx = q.getContext('2d'), D = qx.createImageData(q.width, q.height); zonePix.i.forEach((i, n) => { if (i < 0 || !M.land[i]) return; D.data.set(X.act && !X.act[i] ? [12, 14, 10, 180] : G.own[i] ? [190, 56, 34, 128] : [44, 66, 74, 140], n * 4); }); qx.putImageData(D, 0, 0); c.drawImage(q, 0, 0, w, h);
     for (const u of S.divs()) { if (u.s !== V.me && det(u.h) < 1) continue; c.fillStyle = u.s ? '#ffb39c' : '#dfe8e4'; const r = Math.max(1.6, w / 190); c.fillRect(M.cx[u.h] * k - r / 2, M.cy[u.h] * k - r / 2, r, r); } o.w = wxKey; miniC = o;
   }
   mx.drawImage(miniC, 0, 0); mx.strokeStyle = '#ffd76a'; mx.lineWidth = Math.max(1.5, w / 200); mx.strokeRect((view.x - W / 2 / view.z) * k, (view.y - H / 2 / view.z) * k, W / view.z * k, H / view.z * k);
