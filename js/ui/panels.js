@@ -6,7 +6,7 @@ import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { WXN, railCost, railReach } from '../engine/move.js';
 import { depotCap, PRI, autoP, seaF } from '../engine/supply.js';
-import { MISSION, total } from '../engine/air.js';
+import { MISSION, STAND, dirText, total } from '../engine/air.js';
 import { vp } from '../engine/turn.js';
 import { conq, FALL } from '../engine/conquest.js';
 import { landing, BREAK } from '../engine/forecast.js';
@@ -50,10 +50,10 @@ export function drawMode() {
   const el = $('#modebar'); if (V.busy || G.over) { el.innerHTML = G.over ? '<button class="pri" data-a="win:vic">查看战役结局</button>' : ''; el.hidden = !G.over; return; } el.hidden = false;
   const B = (k, n, key) => `<button data-a="mode:${k}" class="${V.mode === k ? 'on' : ''}">${n}<kbd>${key}</kbd></button>`; let h = B('move', '移动<u>与进攻</u>', 'M') + B('rail', '铁路<u>运输</u>', 'R') + B('air', '航空<u>任务</u>', 'A'), hint = '';
   if (V.mode === 'target' || V.mode === 'repair' || V.mode === 'march') { el.innerHTML = `<span class="hint show">${V.mode === 'march' ? '行军：在己方后方点选目的地' : V.mode === 'target' ? `${esc(S.U(V.tgt?.id)?.n || '')}：在地图上点选目标` : '点选要修通的铁路目标格'}</span><button data-a="modex">取消</button>`; return; }
-  if (V.mode === 'air') { const a = G.air.find(x => x.id === V.air); h += '<i class="sep"></i>' + Object.entries(MISSION).map(([k, m]) => `<button data-a="mis:${k}" class="${V.mis === k ? 'on' : ''}" title="${m.d}">${m.n}</button>`).join('') + `<button data-a="mis:base" class="${V.mis === 'base' ? 'on' : ''}">转场</button>`; hint = a ? `${a.n}：点选目标格` : '点选一个航空队的机场'; }
+  if (V.mode === 'air') { const a = G.air.find(x => x.id === V.air); h += '<i class="sep"></i>' + Object.entries(MISSION).map(([k, m]) => `<button data-a="mis:${k}" class="${V.mis === k ? 'on' : ''}" title="${m.d}">${m.n}</button>`).join('') + `<button data-a="mis:base" class="${V.mis === 'base' ? 'on' : ''}">转场</button><i class="sep"></i><button data-a="misrep" class="${V.rep ? 'on' : ''}" title="把这个任务定为长期任务，每周自动对目标附近执行">每周重复</button>`; hint = a ? V.rep && STAND.includes(V.mis) ? `${a.n}：点选每周${MISSION[V.mis].n}的地区` : `${a.n}：${a.dir ? `长期任务是${dirText(a)}。` : ''}点选目标格` : '点选一个航空队的机场'; }
   else if (V.mode === 'rail') { const us = selUnits(); hint = us.length ? (V.rail?.size > 1 ? `需运力 ${us.reduce((a, u) => a + railCost(u), 0)}，点选蓝色范围内的目的地` : '该部队不在连通的铁路上') : '先选中要装车的部队'; }
   else { const n = S.divs(V.me).filter(u => u.mp >= 4 && !u.moved && !u.hd && u.mt == null && u.st !== 3).length; hint = V.sel.length ? '点黄色范围移动，点红色格进攻' : `尚有 ${n} 个单位未行动`; }
-  h += `<i class="sep"></i><button data-a="next">下一个<u>单位</u><kbd>空格</kbd></button>${Net.R ? '' : `<button data-a="undo" ${V.undo?.length ? '' : 'disabled'}>撤销<u>移动</u><kbd>Z</kbd></button>`}<button data-a="deleg" title="由参谋部安排其余部队的行动"><u>参谋</u>代行<kbd>T</kbd></button><span class="hint ${V.mode === 'move' ? '' : 'show'}">${hint}</span>`; el.innerHTML = h;
+  h += V.mode === 'air' ? `<span class="hint show">${hint}</span>` : `<i class="sep"></i><button data-a="next">下一个<u>单位</u><kbd>空格</kbd></button>${Net.R ? '' : `<button data-a="undo" ${V.undo?.length ? '' : 'disabled'}>撤销<u>移动</u><kbd>Z</kbd></button>`}<button data-a="deleg" title="由参谋部安排其余部队的行动"><u>参谋</u>代行<kbd>T</kbd></button><span class="hint ${V.mode === 'move' ? '' : 'show'}">${hint}</span>`; el.innerHTML = h;
 }
 const meter = (n, v) => `<span style="--v:${Math.max(0, Math.min(100, v))}%;--c:${col(n === '疲劳' ? 100 - v * 1.3 : v)}">${n} ${Math.round(v)}<i></i></span>`;
 export const STN = ['', '整补中', '溃退', '未参战'];

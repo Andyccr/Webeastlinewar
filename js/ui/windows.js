@@ -9,14 +9,14 @@ import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { estimate, canAttack, atkCost, riverMul } from '../engine/combat.js';
 import { depotCap, prodRates, popCap, neck } from '../engine/supply.js';
-import { total, indCap } from '../engine/air.js';
+import { total, indCap, dirText } from '../engine/air.js';
 import { vp, LVN, leaderCost } from '../engine/turn.js';
 import { conq, will, keyCities, oil, captured, FALL } from '../engine/conquest.js';
 import { compare, diffText, events } from '../engine/annals.js';
 import { NOTE } from '../data/history.js';
 import { WXN } from '../engine/move.js';
 import { cands } from '../engine/cmd.js';
-import { armyOf, prepMul, orderText } from '../engine/army.js';
+import { armyOf, armies, prepMul, orderText } from '../engine/army.js';
 import { armyWin } from './armies.js';
 import { FOC, mobOn, mobMul, needs } from '../engine/mob.js';
 import { strays } from '../engine/army.js';
@@ -122,9 +122,9 @@ function sup() {
 }
 // ---------- 空军 ----------
 function air() {
-  const L = G.air.filter(a => a.s === me()), P = G.pool[me()]; const rd = a => a.w.reduce((x, w) => x + w.n - w.dam, 0), role = (a, r) => a.w.filter(w => r.includes(AIR[w.m].role)).reduce((x, w) => x + w.n, 0);
-  return { t: '空军', w: 1020, h: `${kv([['飞机总数', nf(L.reduce((x, a) => x + total(a), 0))], ['可出动', nf(L.reduce((x, a) => x + rd(a), 0))], ['战斗机', nf(L.reduce((x, a) => x + role(a, 'f'), 0))], ['轰炸与攻击机', nf(L.reduce((x, a) => x + role(a, 'bt'), 0))], ['累计损失', nf(G.loss[me()].air), 'bad']])}<div class="row" style="margin-bottom:8px"><button data-a="airall:1">全部委托参谋部</button><button data-a="airall:0">全部亲自指挥</button></div>
-  ${L.map(a => { const l = X.lead.get(a.ld); return `<details class="tree" style="border-top:1px solid #2f3428;padding:7px 0"><summary style="flex-wrap:wrap"><b style="min-width:150px">${esc(a.n)}</b><span class="mu">${esc(l?.n || '')}　${esc(placeName(a.h))}</span><span class="r n">${total(a)} 架　可用 ${rd(a)}</span><label class="row"><input type="checkbox" data-c="airopt:${a.id}:auto" ${a.auto ? 'checked' : ''}>委托</label><label class="row"><input type="checkbox" data-c="airopt:${a.id}:gs" ${a.gs ? 'checked' : ''}>对地支援</label><button class="sm" data-a="airgo:${a.id}">下达任务</button></summary><table><thead><tr><th>机型<th>用途<th class="r">架数<th class="r">待修<th class="r">经验<th class="r">疲劳</tr></thead>${a.w.map(w => `<tr><td>${AIR[w.m].n}<td>${ROLEN[AIR[w.m].role]}<td class="r n">${w.n}<td class="r n">${w.dam}<td class="r n">${Math.round(w.exp)}<td class="r n" style="color:${col(100 - w.fat * 1.3)}">${Math.round(w.fat)}</tr>`).join('')}</table></details>`; }).join('')}
+  const L = G.air.filter(a => a.s === me()), P = G.pool[me()], AR = armies(me()); const rd = a => a.w.reduce((x, w) => x + w.n - w.dam, 0), role = (a, r) => a.w.filter(w => r.includes(AIR[w.m].role)).reduce((x, w) => x + w.n, 0);
+  return { t: '空军', w: 1020, h: `${kv([['飞机总数', nf(L.reduce((x, a) => x + total(a), 0))], ['可出动', nf(L.reduce((x, a) => x + rd(a), 0))], ['战斗机', nf(L.reduce((x, a) => x + role(a, 'f'), 0))], ['轰炸与攻击机', nf(L.reduce((x, a) => x + role(a, 'bt'), 0))], ['累计损失', nf(G.loss[me()].air), 'bad']])}<div class="row" style="margin-bottom:8px"><button data-a="airall:1">全部委托参谋部</button><button data-a="airall:0">全部亲自指挥</button></div><p class="mu" style="margin:0 0 8px">展开一支航空队，可以指定它专门支援某个集团军。要每周轰炸同一个地区，点“下达任务”，打开“每周重复”再选目标。</p>
+  ${L.map(a => { const l = X.lead.get(a.ld); return `<details class="tree" ${st.air === a.id ? 'open' : ''} style="border-top:1px solid #2f3428;padding:7px 0"><summary style="flex-wrap:wrap"><b style="min-width:150px">${esc(a.n)}</b><span class="mu">${esc(l?.n || '')}　${esc(placeName(a.h))}${a.dir ? `　<span class="am">${esc(dirText(a))}</span>` : ''}</span><span class="r n">${total(a)} 架　可用 ${rd(a)}</span><label class="row"><input type="checkbox" data-c="airopt:${a.id}:auto" ${a.auto ? 'checked' : ''}>委托</label><label class="row"><input type="checkbox" data-c="airopt:${a.id}:gs" ${a.gs ? 'checked' : ''}>对地支援</label><button class="sm" data-a="airgo:${a.id}">下达任务</button></summary><div class="row" style="margin:6px 0;flex-wrap:wrap"><span class="mu">长期任务</span><select data-c="airarmy:${a.id}"><option value="">${a.dir && a.dir.k !== 'army' ? esc(dirText(a)) : '由参谋部安排'}</option>${AR.map(q => `<option value="${q.id}" ${a.dir?.id === q.id ? 'selected' : ''}>支援${esc(q.n)}</option>`).join('')}</select>${a.dir ? `<button class="sm" data-a="airfree:${a.id}">取消</button>` : ''}</div><table><thead><tr><th>机型<th>用途<th class="r">架数<th class="r">待修<th class="r">经验<th class="r">疲劳</tr></thead>${a.w.map(w => `<tr><td>${AIR[w.m].n}<td>${ROLEN[AIR[w.m].role]}<td class="r n">${w.n}<td class="r n">${w.dam}<td class="r n">${Math.round(w.exp)}<td class="r n" style="color:${col(100 - w.fat * 1.3)}">${Math.round(w.fat)}</tr>`).join('')}</table></details>`; }).join('')}
   <h3 class="sec">备用飞机</h3><p class="mu">${Object.entries(P.air).filter(x => x[1] >= 1).map(([m, n]) => `${AIR[m].n} ${nf(n)}`).join('，') || '没有备用飞机'}</p>` };
 }
 // ---------- 生产 ----------
@@ -237,6 +237,7 @@ export function slotTable(L, menu) {
   if (!L.length) return `<p class="mu">${menu ? '还没有存档。' : '还没有存档。每周开始时会自动保存一次。'}</p>`; const wk = x => `${x.date}${x.t ? `<small class="mu">　第 ${x.t} 周</small>` : ''}`;
   return `<div class="sv">${games(L).map(g => { const x = g[0], id = x.gid || x.k, on = st.sv === id; return `<div class="svg"><div class="svr"><span><b>${esc(x.name)}</b> <small class="mu">${esc(x.side)}</small></span><span class="n">${wk(x)}</span><small class="mu">${KIND[x.kind] || (x.k === 'auto' || x.k === 'net' ? '自动' : '手动')}，${when(x.at)}</small><span class="row"><button class="sm pri" data-a="load:${x.k}">继续</button>${g.length > 1 ? `<button class="sm" data-a="svx:${id}" aria-expanded="${on}">更早 ${g.length - 1}</button>` : ''}<button class="sm" data-a="${g.length > 1 ? 'delgame' : 'delsave'}:${g.length > 1 ? id : x.k}">删除</button></span></div>${on ? g.slice(1).map(y => `<div class="svr old"><span></span><span class="n">${wk(y)}</span><small class="mu">${KIND[y.kind] || '手动'}，${when(y.at)}</small><span class="row"><button class="sm" data-a="load:${y.k}">读取</button><button class="sm" data-a="delsave:${y.k}">删除</button></span></div>`).join('') : ''}</div>`; }).join('')}</div>`;
 }
+on({ airarmy: ([id], t) => { st.air = +id; V.do('airdir', [+id, t.value ? { k: 'army', id: +t.value } : null]); } });
 on({ svx: ([id]) => { st.sv = st.sv === id ? '' : id; draw(); } });
 export const setSlots = L => { st.slots = L; }; export const slotList = () => st.slots || [];
 

@@ -1,5 +1,6 @@
 // 地图渲染：卫星底图、天气、路网、战线、兵牌、覆盖层与动画
 import { weekAgo } from '../engine/chron.js';
+import { dirAt } from '../engine/air.js';
 import { M, dist, hexAtKm, llKm } from '../engine/geo.js';
 import { AIR } from '../data/equip.js';
 import { SCEN } from '../data/scen.js';
@@ -194,7 +195,7 @@ function drawTop() {
   drawArmies(c, hw);
   // 路径预览
   if (V.path?.length > 1 && !V.busy) { c.beginPath(); V.path.forEach((h, i) => i ? c.lineTo(sx(M.cx[h]), sy(M.cy[h])) : c.moveTo(sx(M.cx[h]), sy(M.cy[h]))); c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = 'rgba(20,18,10,.75)'; c.lineWidth = Math.max(4, hw * .13); c.stroke(); c.strokeStyle = '#ffd76a'; c.lineWidth = Math.max(2, hw * .065); c.stroke(); const e = V.path.at(-1); if (V.pathC != null) chip(c, sx(M.cx[e]), sy(M.cy[e]) - Math.max(16, hw * .55), V.pathC); }
-  if (V.mode === 'air' && V.air) { const a = G.air.find(x => x.id === V.air); if (a) { const rg = Math.max(...a.w.map(w => AIR[w.m].rg)); c.beginPath(); c.arc(sx(M.cx[a.h]), sy(M.cy[a.h]), rg * 25 * view.z, 0, 7); c.strokeStyle = 'rgba(255,215,106,.9)'; c.setLineDash([9, 6]); c.lineWidth = 2; c.stroke(); c.setLineDash([]); c.fillStyle = 'rgba(255,215,106,.05)'; c.fill(); } }
+  if (V.mode === 'air' && V.air) { const a = G.air.find(x => x.id === V.air); if (a) { const rg = Math.max(...a.w.map(w => AIR[w.m].rg)); c.beginPath(); c.arc(sx(M.cx[a.h]), sy(M.cy[a.h]), rg * 25 * view.z, 0, 7); c.strokeStyle = 'rgba(255,215,106,.9)'; c.setLineDash([9, 6]); c.lineWidth = 2; c.stroke(); c.setLineDash([]); c.fillStyle = 'rgba(255,215,106,.05)'; c.fill(); const t = dirAt(a); if (t >= 0 && t !== a.h) arrow(c, sx(M.cx[a.h]), sy(M.cy[a.h]), sx(M.cx[t]), sy(M.cy[t]), Math.max(3, Math.min(12, hw * .16)), 'rgba(255,215,106,.85)'); } }
   // 行军路线：选中的部队画实一些，其余很淡
   if (!V.busy && hw > 6) { const D = new Set(); for (const u of S.live(me)) if (u.mt != null) { const on = V.sel.includes(u.id), k = u.h + '|' + u.mt; if (!on && (!V.opt.plan || D.has(k))) continue; D.add(k); c.globalAlpha = on ? 1 : .45; c.setLineDash([7, 5]); c.lineWidth = on ? 3 : 2; c.strokeStyle = '#ffe08a'; const x = sx(M.cx[u.mt]), y = sy(M.cy[u.mt]); c.beginPath(); c.moveTo(sx(M.cx[u.h]), sy(M.cy[u.h])); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = '#ffe08a'; c.strokeStyle = '#1b1e17'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, Math.max(3.5, hw * .12), 0, 7); c.fill(); c.stroke(); c.globalAlpha = 1; } }
   // 胜算标签

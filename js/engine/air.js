@@ -4,6 +4,7 @@ import { AIR, AIRPROD, ROLEN } from '../data/equip.js';
 import * as S from './state.js';
 import { G, X, rng, log } from './state.js';
 import { mobMul } from './mob.js';
+import { armyOf, isArmy } from './army.js';
 
 export const airWx = z => [1, .85, .6, .7, .35][G.wx[z]];
 const str = w => Math.max(0, w.n - w.dam) * (.4 + .6 * w.exp / 70) * Math.max(.1, 1 - w.fat / 100);
@@ -13,6 +14,35 @@ export const MISSION = {
   recon: { n: '侦察', d: '提高目标周围 4 格内的敌情等级', r: ['r', 'f', 'b'] }, unit: { n: '打击部队', d: '杀伤并疲惫目标格内的敌军', r: ['t', 'b'] }, field: { n: '压制机场', d: '在地面摧毁敌机', r: ['b', 't', 'f'] },
   rail: { n: '遮断铁路', d: '破坏目标格铁路，切断补给', r: ['b', 't'] }, city: { n: '轰炸城市', d: '降低城市工业产出', r: ['b'] }, lift: { n: '空运补给', d: '向被围部队空投补给', r: ['x', 'b'] },
 };
+/** 长期任务 a.dir：{k:'army', id} 专门支援某个集团军；或 {k: 任务, h} 每周对 h 附近重复执行 */
+const armyU = id => S.live(S.U(id)?.s ?? 0).filter(u => u.t !== 'hq' && armyOf(u)?.id === id);
+export const STAND = ['rail', 'city', 'field', 'unit', 'lift'];
+export function dirText(a) { const d = a.dir; if (!d) return ''; if (d.k === 'army') return `支援${S.U(d.id)?.n || '集团军'}`; return { rail: '遮断铁路', city: '轰炸城市', field: '压制机场', unit: '打击防线', lift: '空运补给' }[d.k] + `，${placeName(d.h)}`; }
+/** 设定长期任务，返回错误说明或 null。r 为最远航程 */
+export function setDir(a, d) {
+  if (!d) { delete a.dir; return null; }
+  if (d.k === 'army') { const q = S.U(d.id); if (!isArmy(q) || q.dead || q.s !== a.s) return '无效的集团军'; a.dir = { k: 'army', id: q.id }; a.auto = 1; a.gs = 1; return null; }
+  if (!STAND.includes(d.k)) return '这种任务不能长期执行'; const h = d.h, W = a.w.filter(w => MISSION[d.k].r.includes(AIR[w.m].role)); if (!W.length) return '没有能执行这种任务的飞机'; if (dist(a.h, h) > Math.max(...W.map(w => AIR[w.m].rg))) return '目标超出航程';
+  if (d.k === 'lift') { if (!S.combatAt(h, a.s).some(u => u.iso)) return '长期空运要选被围的友军'; } else if ('rail city'.includes(d.k) ? !dirT(a, { k: d.k, h }).length : G.own[h] === a.s) return { rail: '附近没有敌方铁路', city: '那里没有敌方工业城市' }[d.k] || '请选敌方控制区'; // 敌军和机场在不在，要飞过去才知道
+  a.dir = { k: d.k, h }; a.auto = 1; return null;
+}
+/** 长期任务当前可打的目标，按优先顺序 */
+function dirT(a, d) {
+  const s = a.s, es = 1 - s, N = (r, f) => within(d.h, r).filter(f).sort((x, y) => dist(x, d.h) - dist(y, d.h));
+  if (d.k === 'rail') return N(3, h => M.rail[h] && G.own[h] === es).sort((x, y) => (G.rail[x] > 0) - (G.rail[y] > 0));
+  if (d.k === 'city') { const c = M.cityAt.get(d.h); return c?.ind && G.own[d.h] === es ? [d.h] : []; }
+  if (d.k === 'field') return N(5, h => G.own[h] === es && G.air.some(b => b.s === es && b.h === h && total(b) > 0));
+  if (d.k === 'unit') return N(3, h => S.combatAt(h, es).length).sort((x, y) => S.defCV(y, es) / (2 + dist(y, d.h)) - S.defCV(x, es) / (2 + dist(x, d.h)));
+  return S.combatAt(d.h, s).some(u => u.iso) ? [d.h] : [];
+}
+/** 执行一支航空队的长期任务；目标消失时转回自主并返回 null */
+function runDir(a, out) {
+  const d = a.dir, end = why => { delete a.dir; log('air', a.s, `${a.n}的长期任务结束：${why}，已转回自主`, d.h ?? a.h); G.log.at(-1).keep = 1; return false; }, go = (k, h) => { const r = mission(a, k, h); if (!r.err) out.push(r); return !r.err; };
+  if (d.k === 'army') { if (!S.U(d.id) || S.U(d.id).dead || !armyU(d.id).length) return end('支援的集团军已不存在'); return false; }
+  const T = dirT(a, d); if (!T.length) return end(d.k === 'lift' ? '目标已经解围或失守' : '目标区已没有可打的目标');
+  if (d.k !== 'lift') go('recon', T[0]); const cold = () => a.w.some(w => 'tb'.includes(AIR[w.m].role) && w.fat < 45);
+  for (let i = 0; i < 2 && (d.k === 'lift' ? !i : cold()); i++) go(d.k, T[Math.min(i, T.length - 1)]); return true;
+}
 /** 截击：返回 {k 突防率, la, ld} */
 function intercept(s, h, atkW, a) {
   const ds = 1 - s; let F = 0, E = 0; const L = [];
@@ -32,7 +62,9 @@ export function groundSupport(s, h, big = 1) {
   const out = [];
   for (const q of [s, 1 - s]) {
     let bomb = 0, n = 0, la = 0, ld = 0, by = [];
-    const L = G.air.filter(a => a.s === q && a.gs && S.active(a.h)).map(a => [a, dist(a.h, h)]).filter(x => x[1] <= 24).sort((a, b) => a[1] - b[1]).slice(0, 2);
+    // 专门支援某集团军的航空队只管它附近 3 格内的战斗，但会优先到场
+    const near = a => a.dir?.k !== 'army' ? 0 : S.combatAt(h, q).some(u => armyOf(u)?.id === a.dir.id) || within(h, 3).some(j => S.combatAt(j, q).some(u => armyOf(u)?.id === a.dir.id)) ? 1 : -1;
+    const L0 = G.air.filter(a => a.s === q && a.gs && S.active(a.h)).map(a => [a, dist(a.h, h)]).filter(x => x[1] <= 24 && (x[2] = near(x[0])) >= 0).sort((a, b) => b[2] - a[2] || a[1] - b[1]); const own = L0.filter(x => x[2]).length, L = L0.slice(0, own ? 3 : 2);
     for (const [a] of L) {
       const W = pickW(a, h, ['t', 'b'], 60).map(([w, v]) => [w, v * (q === s ? .22 : .12) * Math.min(1.4, .7 + big * .1)]); if (!W.length) continue;
       const I = intercept(q, h, W, a); la += I.la; ld += I.ld; for (const [w, v] of W) { bomb += v * AIR[w.m].b * I.k; n += v; w.fat = Math.min(100, w.fat + (q === s ? 5 : 3)); w.exp = Math.min(90, w.exp + .05); } by.push(a.n);
@@ -70,9 +102,10 @@ export function autoAir(s, maxPer = 2) {
   for (const a of G.air) {
     if (a.s !== s || !a.auto) continue;
     if (sur) { for (let i = 0; i < 4; i++) { const T = G.air.filter(b => b.s !== s && dist(a.h, b.h) <= 26).sort((x, y) => total(y) / (1 + dist(a.h, y.h) * .04) - total(x) / (1 + dist(a.h, x.h) * .04))[i % 2]; if (!T) break; for (const w of a.w) w.fat *= .55; const r = mission(a, 'field', T.h); if (!r.err) out.push(r); } for (const w of a.w) w.fat *= .4; continue; }
+    if (a.dir && runDir(a, out)) continue;
     let k = 0;
     const iso = S.divs(s).filter(u => u.iso && dist(u.h, a.h) <= 34).sort((x, y) => S.cv(y, 'd') - S.cv(x, 'd'))[0]; if (iso) { const r = mission(a, 'lift', iso.h); if (!r.err) out.push(r); }
-    const near = front.map(h => [h, dist(h, a.h)]).filter(x => x[1] <= 20); if (!near.length) continue;
+    const mineU = a.dir ? new Set(armyU(a.dir.id).flatMap(u => [u.h, ...within(u.h, 2)])) : null; let near = front.map(h => [h, dist(h, a.h)]).filter(x => x[1] <= 20); if (mineU) near = near.filter(x => mineU.has(x[0])); if (!near.length) continue;
     const c = near[rng.i(near.length)][0]; const rr = mission(a, 'recon', c); if (!rr.err) { out.push(rr); }
     const bom = a.w.filter(w => 'tb'.includes(AIR[w.m].role) && w.fat < 25).reduce((x, w) => x + w.n - w.dam, 0); if (bom < 40 || k >= maxPer) continue;
     const t = []; for (const [h] of near) for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j >= 0 && G.own[j] !== s) { const v = S.defCV(j, 1 - s); if (v > 2) { let at = 0; for (let q = 0; q < 6; q++) { const o = M.nb[j * 6 + q]; if (o >= 0) for (const u of S.combatAt(o, s)) at += S.cv(u, 'a') * (u.fat < 45 ? 1 : .4); } t.push([Math.min(v, 12) + Math.min(14, at * .8) + (M.cityAt.has(j) ? 2 : 0) + rng.f() * 3, j]); } } // 优先打击我军正要进攻的地段
@@ -101,10 +134,15 @@ export function airTurn(s, distF) {
   // 富余飞机补建机群
   if (S.ym() > '4108' && !G.box && G.air.reduce((n, a) => n + (a.s === s ? total(a) : 0), 0) < (s ? 13500 : 3800)) for (const m in P.air) if (P.air[m] > 90 && AIR[m]) { const c = G.air.filter(a => a.s === s && a.w.length < 9 && total(a) < 1500 && !['RAF', 'VPV'].includes(a.k)).sort((a, b) => total(a) - total(b))[0]; if (c) { const w = c.w.find(z => z.m === m); if (w) { w.n += 40; w.full = Math.max(w.full || 0, w.n); } else c.w.push({ m, n: 40, dam: 0, exp: s ? 40 : 58, fat: 0, full: 60 }); P.air[m] -= 40; } }
 }
+/** 集团军的中心位置 */
+function center(id) { const L = armyU(id); if (!L.length) return -1; let b = -1, bs = 1e9; for (const u of L) { let t = 0; for (const v of L) t += dist(u.h, v.h); if (t < bs) { bs = t; b = u.h; } } return b; }
+/** 长期任务的地点，没有则为 -1 */
+export const dirAt = a => a.dir ? a.dir.h ?? center(a.dir.id) : -1;
 export function relocate(a, df) {
   const s = a.s, D = df || X.fdist?.[s]; if (!D) return; const d = D[a.h];
-  if (a.k === 'VDA') { if (d >= 8) return; } else if (a.k === 'VPV' && d > 2) return; else if (d >= 3 && d <= 7) return;
-  let b = -1, bs = -1e9; for (const c of M.cities) if (G.own[c.h] === s && S.active(c.h)) { const e = D[c.h]; if (e < 3 || e > 200) continue; const sc = -Math.abs(e - (a.k === 'VDA' ? 14 : 5)) * 1.5 - dist(c.h, a.h) * .5 + c.pop * .1 - G.air.filter(x => x !== a && x.h === c.h).length * 4; if (sc > bs) { bs = sc; b = c.h; } }
+  const c0 = dirAt(a); if (c0 >= 0) { if (d >= 3 && dist(a.h, c0) <= 9) return; }
+  else if (a.k === 'VDA') { if (d >= 8) return; } else if (a.k === 'VPV' && d > 2) return; else if (d >= 3 && d <= 7) return;
+  let b = -1, bs = -1e9; for (const c of M.cities) if (G.own[c.h] === s && S.active(c.h)) { const e = D[c.h]; if (e < 3 || e > 200) continue; const sc = -Math.abs(e - (a.k === 'VDA' ? 14 : 5)) * 1.5 - (c0 >= 0 ? dist(c.h, c0) * 2 : dist(c.h, a.h) * .5) + c.pop * .1 - G.air.filter(x => x !== a && x.h === c.h).length * 4; if (sc > bs) { bs = sc; b = c.h; } }
   if (b >= 0 && b !== a.h) { a.h = b; a.mv = 1; }
 }
 export function indCap(s) { // 工业完好度：被占城市只保留已疏散部分

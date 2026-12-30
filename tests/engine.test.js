@@ -115,3 +115,11 @@ test('动员重点：逐周转移、有增有减，参谋部至少隔八周改�
   Cmd.run('focus', [null], w); assert.equal(P.foc, undefined); P.mobK = 'air'; P.mobT = S.G.turn; P.truckF = .3; B.mobStep(1); assert.equal(P.mobK, 'air'); S.G.turn += 8; B.mobStep(1); assert.equal(P.mobK, 'truck');
   start('road', { human: [true, false] }); assert.ok(Cmd.run('focus', ['truck'], { s: 0, p: null }).err);
 });
+test('空军长期任务：每周执行，专门支援的航空队只参加该集团军附近的战斗，目标消失后转回自主', async () => {
+  const Ai = await import('../js/engine/air.js'); start('uran', { human: [false, false] }); side(); side(); const w = { s: S.G.side, p: null }, s = w.s, a = S.G.air.filter(x => x.s === s && x.gs).sort((x, y) => Ai.total(y) - Ai.total(x))[0];
+  T.beginSide(); const R = M.cities.length && [...Array(M.N).keys()].filter(h => M.rail[h] && S.G.own[h] === 1 - s && dist(h, a.h) <= 14)[0]; assert.ok(R >= 0); assert.ok(Cmd.run('airdir', [a.id, { k: 'army', id: -1 }], w).err); assert.ok(Cmd.run('airdir', [a.id, { k: 'recon', h: R }], w).err);
+  assert.ok(!Cmd.run('airdir', [a.id, { k: 'rail', h: R }], w).err); const o = Ai.autoAir(s).filter(r => r.by === a.n); assert.ok(o.some(r => r.type === 'rail' && dist(r.h, R) <= 3)); assert.ok(!o.some(r => ['unit', 'field'].includes(r.type)));
+  for (const h of within(R, 3)) if (S.G.own[h] === 1 - s) S.G.own[h] = s; Ai.autoAir(s); assert.equal(a.dir, undefined); assert.match(S.G.log.filter(l => l.keep).at(-1).m, /长期任务结束/);
+  for (const x of S.G.air) for (const y of x.w) y.fat = 0; const q = Ar.armies(s).map(q => [q, S.divs(s).filter(u => Ar.armyOf(u)?.id === q.id)]).filter(x => x[1].length), at = L => Math.min(...L.map(u => dist(u.h, a.h))), near = q.filter(x => at(x[1]) <= 20)[0]; Cmd.run('airdir', [a.id, { k: 'army', id: near[0].id }], w);
+  const h = near[1].sort((x, y) => dist(x.h, a.h) - dist(y.h, a.h))[0].h; assert.ok(Ai.groundSupport(s, h)[0]?.by.includes(a.n)); const far = [...Array(M.N).keys()].find(j => M.land[j] && dist(j, a.h) <= 12 && near[1].every(u => dist(u.h, j) > 4)); if (far != null) assert.ok(!Ai.groundSupport(s, far)[0]?.by.includes(a.n));
+});

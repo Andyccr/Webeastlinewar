@@ -8,7 +8,7 @@ import * as S from './state.js';
 import { G, X } from './state.js';
 import { reach, moveStack, canStack, railMove } from './move.js';
 import { attack, canAttack } from './combat.js';
-import { mission, MISSION } from './air.js';
+import { mission, MISSION, setDir } from './air.js';
 import { isoCheck } from './supply.js';
 import { fdist, evacuate, mergeCorps, changeLeader, leaderCost, reassign, buildUnit } from './turn.js';
 import { suggest } from './ai.js';
@@ -48,6 +48,7 @@ const C = {
     if (k === 'base') { if (a.mv) return E('本周已经转场'); if (!M.cityAt.has(h) || G.own[h] !== w.s) return E('只能转场到我方控制的城市'); if (X.fdist[w.s][h] < 2) return E('离前线太近'); if (dist(a.h, h) > 40) return E('转场距离过远（上限 1000 公里）'); a.h = h; a.mv = 1; a.auto = 0; return { base: 1, n: a.n, pl: placeName(h) }; }
     if (!Object.hasOwn(MISSION, k)) return E('无效任务'); if (dist(a.h, h) > Math.max(...a.w.map(x => AIR[x.m].rg))) return E('目标超出航程'); const r = mission(a, k, h); return r.err ? r : { r, a: a.h };
   },
+  airdir([id, d], w) { const a = G.air.find(x => x.id === id && x.s === w.s); if (!a) return E('无效的航空队'); if (d && d.k !== 'army' && !hx(d.h)) return E('无效目标'); const e = setDir(a, d); return e ? E(e) : {}; },
   airopt([id, k, v], w) { const a = G.air.find(x => x.id === id && x.s === w.s); if (!a || !['auto', 'gs'].includes(k)) return E('无效的航空队'); a[k] = v ? 1 : 0; return {}; },
   airall([v], w) { for (const a of G.air) if (a.s === w.s) a.auto = v ? 1 : 0; return {}; },
   rr([i, h], w) { const r = G.rr[i]; if (!r || r.s !== w.s) return E('无效的铁道部队'); if (h != null && (!hx(h) || !M.rail[h] || G.own[h] !== w.s)) return E('请选我方控制区内有铁路的格子'); r.to = h ?? null; return { n: r.n }; },

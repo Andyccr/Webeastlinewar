@@ -9,7 +9,7 @@ import * as S from '../engine/state.js';
 import { G, X, rng } from '../engine/state.js';
 import { reach, pathTo, railReach } from '../engine/move.js';
 import { canAttack, estimate } from '../engine/combat.js';
-import { autoAir } from '../engine/air.js';
+import { autoAir, STAND, dirText } from '../engine/air.js';
 import { network, isoCheck } from '../engine/supply.js';
 import { beginSide, endSide, fdist, continueConquest, makePeace } from '../engine/turn.js';
 import { aiTurn, runArmies, breakoutBy } from '../engine/ai.js';
@@ -82,8 +82,8 @@ async function humanStart(id, first) {
 }
 /** 参谋部代管的航空任务，合并成一条消息 */
 function staffAir(s) {
-  if (!G.air.some(a => a.s === s && a.auto)) return; const L0 = [G.loss[s].air, G.loss[1 - s].air], n = G.log.length, r = autoAir(s); if (!r.length) return; G.log.length = Math.min(G.log.length, n);
-  const k = t => r.filter(x => x.type === t).length, p = [['recon', '侦察'], ['unit', '打击部队'], ['field', '压制机场'], ['lift', '空运补给']].filter(x => k(x[0])).map(x => `${x[1]} ${k(x[0])} 次`); S.log('air', s, `航空兵本周${p.join('，')}。损失 ${G.loss[s].air - L0[0]} 架，击毁敌机 ${G.loss[1 - s].air - L0[1]} 架`);
+  if (!G.air.some(a => a.s === s && a.auto)) return; const L0 = [G.loss[s].air, G.loss[1 - s].air], n = G.log.length, r = autoAir(s); const kp = G.log.slice(n).filter(l => l.keep); G.log.length = Math.min(G.log.length, n); for (const l of kp) { delete l.keep; G.log.push(l); } if (!r.length) return;
+  const k = t => r.filter(x => x.type === t).length, p = [['recon', '侦察'], ['unit', '打击部队'], ['field', '压制机场'], ['rail', '遮断铁路'], ['city', '轰炸城市'], ['lift', '空运补给']].filter(x => k(x[0])).map(x => `${x[1]} ${k(x[0])} 次`); S.log('air', s, `航空兵本周${p.join('，')}。损失 ${G.loss[s].air - L0[0]} 架，击毁敌机 ${G.loss[1 - s].air - L0[1]} 架`);
 }
 const curtain = () => new Promise(ok => { const c = document.createElement('div'); c.className = 'curtain'; c.innerHTML = `<h2 class="${G.side ? 'so' : 'ax'}">轮到${S.sname[G.side]}</h2><div class="mu">${D(S.dateOf(G.turn))}</div><button class="pri" style="font-size:17px">开始本周</button>`; document.body.append(c); const b = $('button', c); b.focus(); b.onclick = () => { c.remove(); ok(); }; });
 function focusFront() { const F = X.front[V.me]; if (!F.length) return; let x = 0, y = 0; for (const h of F) { x += M.cx[h]; y += M.cy[h]; } x /= F.length; y /= F.length; let b = F[0], d = 1e9; for (const h of F) { const q = Math.hypot(M.cx[h] - x, M.cy[h] - y); if (q < d) { d = q; b = h; } } Map2.center(b, 1.7); }
@@ -156,7 +156,8 @@ on({
   airopt: ([id, k], t) => V.do('airopt', [+id, k, t.checked ? 1 : 0]), airall: ([v]) => V.do('airall', [+v]), focus: ([k]) => V.do('focus', [k || null]),
   laymore: () => { V.opt.lay ^= 1; saveOpt(); $('#layers').classList.toggle('all', !!V.opt.lay); }, actmore: () => { V.more = !V.more; refresh(true); },
   laytog: () => $('#layers').classList.toggle('open'), modex: () => { V.mode = 'move'; V.tgt = null; refresh(true); },
-  mis: ([k]) => { V.mis = k; drawMode(); },
+  mis: ([k]) => { V.mis = k; if (!STAND.includes(k)) V.rep = 0; drawMode(); }, misrep: () => { V.rep = V.rep ? 0 : 1; if (V.rep && !STAND.includes(V.mis)) V.mis = 'rail'; drawMode(); },
+  airfree: async ([id]) => { if (!(await V.do('airdir', [+id, null])).err) toast('已取消长期任务，由参谋部安排'); refresh(true); },
   rrset: ([i]) => { V.rr = +i; closeAll(); V.mode = 'repair'; V.sel = []; refresh(); }, rrauto: ([i]) => V.do('rr', [+i, null]),
   deleg: () => deleg(), runarmy: id => runArmy(id), breakout: L => breakOut(L), undone: () => { Net.done(false); netPhase(); },
   goconq: () => { if (Net.R && !Net.R.host) return toast('由房主决定是否继续', 1); if (!continueConquest()) return; const id = ++run; closeAll(); reset(); toast('征服模式：战争继续，直到一方投降'); beginSide(); after(); if (Net.R) return netStage(id); G.human[G.side] ? humanStart(id) : aiPlay(id); },
@@ -172,7 +173,7 @@ on({
 const showSys = act.win; act.win = p => { if (p[0] === 'sys') slots(); showSys(p); };
 async function slots() { W.setSlots(await Save.list()); if (isOpen('sys')) draw(); }
 function setLayer(k) { V.layer = V.layer === k ? '' : k; $('#layers').classList.remove('open'); drawLayers(); Map2.invalidate(); }
-function setMode(k) { if (!guard()) return; V.mode = V.mode === k && k !== 'move' ? 'move' : k; if (V.mode === 'air' && !V.air) { const a = G.air.filter(x => x.s === V.me).sort((a, b) => dist(a.h, V.hex < 0 ? a.h : V.hex) - dist(b.h, V.hex < 0 ? b.h : V.hex))[0]; V.air = a?.id || null; } refresh(true); }
+function setMode(k) { if (!guard()) return; V.rep = 0; V.mode = V.mode === k && k !== 'move' ? 'move' : k; if (V.mode === 'air' && !V.air) { const a = G.air.filter(x => x.s === V.me).sort((a, b) => dist(a.h, V.hex < 0 ? a.h : V.hex) - dist(b.h, V.hex < 0 ? b.h : V.hex))[0]; V.air = a?.id || null; } refresh(true); }
 function undo() { const u = V.undo?.pop(); if (!u || !guard()) return; Save.restore(u.d); touch(); V.sel = u.sel; V.hex = u.hex; clearSprites(); refresh(); }
 let nv = { k: '', s: new Set() };
 /** 下一个还没行动的单位：先前线后二线，从当前位置就近往下找，全看过一遍再从头来 */
@@ -184,6 +185,7 @@ function next() {
 }
 function airOrder(h) {
   const a = G.air.find(x => x.id === V.air), here = G.air.find(x => x.h === h && x.s === V.me); if (here && here !== a) { V.air = here.id; refresh(true); return; } if (!a) return fail('先点选一个航空队的机场');
+  if (V.rep && STAND.includes(V.mis)) return V.do('airdir', [a.id, { k: V.mis, h }]).then(q => { if (q.err) return; V.rep = 0; toast(`${a.n}：${dirText(a)}。从下周开始每周执行`); refresh(true); });
   const id = run, mis = V.mis; send('air', [a.id, mis, h]).then(q => {
     if (id !== run) return; if (q.err) return fail(q.err); V.undo = []; if (q.base) { toast(`${q.n}转场至${q.pl}，已改为亲自指挥`); return refresh(); }
     const r = q.r; sfx('air'); Map2.play({ k: 'air', a: q.a, b: h, s: V.me, dur: 900 }).then(() => refresh()); toast(`${r.n}${r.pl}：${r.tx}${r.la + r.ld ? `。我方损失 ${r.la} 架，击落 ${r.ld} 架` : ''}`); V.hex = h; refresh();
