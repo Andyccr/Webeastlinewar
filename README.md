@@ -40,6 +40,8 @@ node tools/sim.mjs barb 28 1
 node tools/sim.mjs barb 260 1 conq
 ```
 
+改动 `js`、`css`、字体或 `map.json` 之后，提交前运行 `node tools/stamp.mjs`，更新 `index.html` 里的文件指纹，否则老玩家的浏览器可能混用新旧文件。
+
 ## 目录
 
 | 路径 | 内容 |
