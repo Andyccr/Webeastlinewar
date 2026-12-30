@@ -1,4 +1,5 @@
 // 回合流程、天气、事件、增援、胜负
+import { marchAll } from './march.js';
 import { honor, pool } from './deeds.js';
 import { week } from './chron.js';
 import { M, TER, nbs, dist, within } from './geo.js';
@@ -158,6 +159,7 @@ export function beginSide() {
     if (X.zoc[1 - s][u.h] && G.turn > 1) attrit(u, (s ? (ym() < '4301' ? .015 : .014) : .0045) * (z === 4 ? 1.3 : 1) * (1 - .1 * Math.min(4, G.fort[u.h])), 0, .5);
     u.mpm = u.mp = calcMP(u); u.moved = 0;
   }
+  if (G.human[s]) R.march = marchAll(s).go;
   R.lossAtt = Math.round(G.loss[s].men - m0); G.rpt = G.rpt || [null, null]; G.rpt[s] = R;
   G.rs = rng.s;
   return R;

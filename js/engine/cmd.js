@@ -1,4 +1,5 @@
 // 玩家命令：所有会改变战局的操作都从这里走。单机直接执行，联机时由房主执行
+import { route, advance, clearPlan } from './march.js';
 import { M, dist, placeName } from './geo.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { AIR, SU } from '../data/equip.js';
@@ -23,11 +24,17 @@ const NOT = '这支部队由其他队友指挥';
 const C = {
   move([ids, h], w) {
     const us = units(ids, w); if (!us.length || us.length !== ids.length) return E(NOT); if (!hx(h) || us.some(u => u.h !== us[0].h || u.st === 3 || TOE[u.t]?.stat)) return E('无法移动'); if (us.some(u => u.t === 'hq') && G.own[h] !== w.s) return E('司令部不能进入敌占区');
-    const R = reach(us); if (!R.has(h)) return E('机动力不足，到不了那里'); if (!canStack(h, us)) return E('目的地堆叠超过 6 点，放不下'); const from = us[0].h, r = moveStack(us, h, R); if (!r) return E('无法移动'); if (r.took && us.some(u => u.t !== 'hq')) isoCheck(1 - w.s); return { path: r.path, took: r.took, from };
+    const R = reach(us); if (!R.has(h)) return E('机动力不足，到不了那里'); if (!canStack(h, us)) return E('目的地堆叠超过 6 点，放不下'); const from = us[0].h, r = moveStack(us, h, R); if (!r) return E('无法移动'); clearPlan(us); if (r.took && us.some(u => u.t !== 'hq')) isoCheck(1 - w.s); return { path: r.path, took: r.took, from };
   },
-  rail([ids, h], w) { const us = units(ids, w); if (!us.length || us.length !== ids.length) return E(NOT); if (us.some(u => u.h !== us[0].h || u.st === 3)) return E('无法装车'); return railMove(us, h); },
+  rail([ids, h], w) { const us = units(ids, w); if (!us.length || us.length !== ids.length) return E(NOT); if (us.some(u => u.h !== us[0].h || u.st === 3)) return E('无法装车'); const r = railMove(us, h); if (!r.err) clearPlan(us); return r; },
+  march([ids, h], w) {
+    const us = units(ids, w); if (!us.length || us.length !== ids.length) return E(NOT); if (h == null) { for (const u of us) delete u.mt; return {}; } if (!hx(h) || us.some(u => u.h !== us[0].h || u.st >= 2 || TOE[u.t]?.stat)) return E('这支部队不能行军'); if (us[0].h === h) return E('已经在那里了');
+    if (G.own[h] !== w.s || X.zoc[1 - w.s][h]) return E('行军目的地要选己方后方，不能紧挨敌军'); const L = route(us, h); if (!L) return E('没有安全的路线通到那里'); const mp = Math.max(1, Math.min(...us.map(u => u.mpm))), left = Math.min(...us.map(u => u.mp)); clearPlan(us); for (const u of us) u.mt = h; const from = us[0].h, r = advance(us);
+    return { st: r.st, path: r.path, from, wk: Math.max(1, Math.ceil((L.cost - left) / mp)) };
+  },
+  hold([ids, v], w) { for (const u of units(ids, w)) if (v) { u.hd = 1; delete u.mt; } else delete u.hd; return {}; },
   attack([ids, h, delib, air, adv], w) {
-    const us = units(ids, w).filter(u => canAttack(u, h, !!delib)); if (!us.length) return E('没有能参战的部队'); if (!S.combatAt(h, 1 - w.s).length) return E('那里已经没有敌军'); const from = [...new Set(us.map(u => u.h))], rep = attack(us, h, { delib: !!delib, airOn: !!air }); if (!rep) return E('进攻无法发起'); let go = null;
+    const us = units(ids, w).filter(u => canAttack(u, h, !!delib)); if (!us.length) return E('没有能参战的部队'); if (!S.combatAt(h, 1 - w.s).length) return E('那里已经没有敌军'); const from = [...new Set(us.map(u => u.h))], rep = attack(us, h, { delib: !!delib, airOn: !!air }); if (!rep) return E('进攻无法发起'); clearPlan(us); let go = null;
     if (rep.win && adv && !S.combatAt(h, 1 - w.s).length) for (const u of us.filter(u => !u.dead && u.mp > 0).sort((a, b) => b.mp - a.mp)) { const R = reach([u]); if (R.has(h) && canStack(h, [u])) { const p = moveStack([u], h, R); if (p) { go = { id: u.id, path: p.path }; break; } } }
     isoCheck(1 - w.s); return { rep, from, go, sel: us.filter(u => !u.dead).map(u => u.id) };
   },

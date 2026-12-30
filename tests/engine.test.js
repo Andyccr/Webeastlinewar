@@ -78,3 +78,9 @@ test('部队战绩：战果按参战部队平分，占领守住要地留名，�
   assert.ok(sum(0) > 1e4); const H = D.heroes(0); assert.ok(H.length === 20 && D.merit(H[0]) >= D.merit(H[19])); assert.ok(S.G.u.some(u => u.hon?.some(x => x[1] === 'c'))); for (const u of S.G.u) for (const x of u.hon || []) { assert.ok(u.hon.length <= 10); assert.ok(!/undefined/.test(D.honorText(x))); }
   const a = { w: 2, l: 1, ks: [10, 1, 0], hon: [[3, 'c', 5, 1]] }, b = { w: 1, l: 0 }, q = {}; D.pool(q, [a, b]); assert.deepEqual([q.w, q.l, q.ks, q.hon.length], [3, 1, [10, 1, 0], 1]);
 });
+test('远程行军每周自动前进并到达，待命遇袭恢复', async () => {
+  start('barb', { human: [true, false] }); const w = { s: 0, p: null }, F = S.X.fdist[0], u = S.divs(0).find(x => x.c === 'G' && F[x.h] <= 2 && !S.X.zoc[1][x.h] && TOE[x.t].mob === 'foot'), to = M.city.warsaw?.h ?? S.divs(0).find(x => F[x.h] > 8).h;
+  const all = M.cities.filter(c => S.G.own[c.h] === 0 && S.active(c.h) && F[c.h] > 12 && dist(c.h, u.h) > 14).sort((a, b) => dist(a.h, u.h) - dist(b.h, u.h)); let r, t = -1; for (const c of all) { r = Cmd.run ? Cmd.run('march', [[u.id], c.h], w) : null; if (r && !r.err) { t = c.h; break; } }
+  assert.ok(t >= 0, r?.err); assert.equal(u.mt, t); let d = dist(u.h, t); for (let i = 0; i < 12 && u.mt != null; i++) { T.endSide(); T.beginSide(); side(); const e = dist(u.h, t); assert.ok(e < d || u.mt == null, '没有前进'); d = e; assert.equal(S.G.own[u.h], 0); } assert.ok(d <= 2); void to;
+  const v = S.divs(0).find(x => x !== u && x.st === 0); v.hd = 1; v.fought = S.G.turn; const Mr = await import('../js/engine/march.js'); Mr.marchAll(0); assert.equal(v.hd, undefined); sane('行军后');
+});

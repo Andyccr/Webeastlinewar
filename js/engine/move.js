@@ -43,10 +43,10 @@ export function reach(us, o = {}) {
   const from = u0.h, R = new Map([[from, { c: 0, p: -1 }]]), H = new Heap(); H.push(0, from);
   const hq = us.every(u => u.t === 'hq'), fin = us.some(u => u.c === 'F');
   while (H.size) {
-    const h = H.pop(), c = H.lastK, r = R.get(h); if (c > r.c + 1e-6) continue;
+    const h = H.pop(), c = H.lastK, r = R.get(h); if (c > r.c + 1e-6) continue; if (h === o.to) break;
     for (let d = 0; d < 6; d++) {
       const j = M.nb[h * 6 + d]; if (j < 0 || !passable(j)) continue;
-      if (enemyAt(j, s)) continue; if (hq && G.own[j] !== s) continue; if (fin && finBar(j)) continue;
+      if (enemyAt(j, s)) continue; if ((hq || o.safe) && G.own[j] !== s) continue; if (o.safe && X.zoc[1 - s][j]) continue; if (fin && finBar(j)) continue;
       const nc = c + stepCost(cl, s, h, d, j, mt); if (nc > mp + 1e-6) continue;
       const q = R.get(j); if (!q || nc < q.c - 1e-6) { R.set(j, { c: nc, p: h }); H.push(nc, j); }
     }

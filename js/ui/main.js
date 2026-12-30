@@ -105,6 +105,11 @@ async function moveTo(h) {
   const id = run, solo = !Net.R, know = knownFoes(), iso = cutOff(), lead = us.slice().sort((a, b) => S.cv(b) - S.cv(a))[0]; if (solo) snap(); V.wait = 1; const r = await send('move', [us.map(u => u.id), h]); V.wait = 0; if (id !== run) return; if (r.err) { if (solo) V.undo.pop(); fail(r.err); return refresh(); }
   sfx('move'); V.reach = null; V.path = null; after(); V.hex = h; if (r.path.length > 1) await Map2.play({ k: 'move', u: lead, path: r.path, d: 4, dur: Math.min(420, 70 * r.path.length) }); if (id !== run) return; if (G.fow && knownFoes() !== know) V.undo = []; if (r.took) tellCut(iso); refresh();
 }
+/** 远程行军：设定目的地，本周先走一段，以后每周自动前进 */
+async function marchTo(h) {
+  if (!guard()) return; const us = selUnits(); if (!us.length || us[0].h === h) return; const id = run, solo = !Net.R, lead = us[0]; if (solo) snap(); V.wait = 1; const r = await send('march', [us.map(u => u.id), h]); V.wait = 0; if (id !== run) return; if (r.err) { if (solo) V.undo.pop(); return fail(r.err); }
+  V.mode = 'move'; V.reach = V.path = null; after(); V.hex = us[0].h; if (r.path?.length > 1) { sfx('move'); await Map2.play({ k: 'move', u: lead, path: r.path, d: 4, dur: Math.min(420, 70 * r.path.length) }); if (id !== run) return; } toast(r.st === 'done' ? `已到达${placeName(us[0].h)}` : `向${placeName(h)}行军，约 ${r.wk} 周后到达`); refresh();
+}
 async function railTo(h) { if (!guard()) return; const us = selUnits(); if (!us.length) return; const id = run, solo = !Net.R; if (solo) snap(); const r = await send('rail', [us.map(u => u.id), h]); if (id !== run) return; if (r.err) { if (solo) V.undo.pop(); return fail(r.err); } sfx('move'); toast(`铁路运抵${placeName(h)}，用去运力 ${r.cost}`); V.hex = h; after(); refresh(); }
 function strike(h) { if (!guard()) return; const C = W.candidates(h); if (!C.length) return fail('周围没有能进攻的我方部队'); if (!S.combatAt(h, 1 - V.me).length) return; W.planAttack(h); }
 on({
@@ -118,6 +123,8 @@ on({
   win: ([k]) => W.show(k), layer: ([k]) => setLayer(k), mode: ([k]) => setMode(k), next: () => next(), undo: () => undo(),
   pick: ([id], t, e) => { const i = +id, u = S.U(i); if (!u) return; if (V.sel.includes(i)) V.sel = V.sel.filter(x => x !== i); else { const h = selUnits()[0]?.h; if (h !== u.h || (u.t === 'hq') || S.U(V.sel[0])?.t === 'hq') V.sel = []; V.sel.push(i); } V.hex = u.h; refresh(true); },
   selall: () => { V.sel = S.combatAt(V.hex, V.me).filter(u => u.st !== 3).map(u => u.id); refresh(true); },
+  march: () => { if (!guard() || !V.sel.length) return; V.mode = V.mode === 'march' ? 'move' : 'march'; refresh(true); },
+  unmarch: () => V.do('march', [V.sel.slice(), null]), hold: () => { const L = selUnits().filter(u => u.t !== 'hq'), on = !L.every(u => u.hd); V.do('hold', [L.map(u => u.id), on ? 1 : 0]).then(r => { if (!r.err && on) toast('原地待命，遭到进攻或被围时恢复'); }); },
   refit: () => { const L = selUnits().filter(u => u.t !== 'hq' && u.st < 2); V.do('refit', [L.map(u => u.id), L.every(u => u.st === 1) ? 0 : 1]); },
   ref1: ([id]) => { const u = S.U(+id); if (u && u.st < 2) V.do('refit', [[u.id], u.st === 1 ? 0 : 1]); },
   merge: async () => { const r = await V.do('merge', [V.sel.slice()]); if (!r.err) { V.sel = [r.id]; toast(`合编为${r.n}`); refresh(); } },
@@ -149,7 +156,7 @@ function undo() { const u = V.undo?.pop(); if (!u || !guard()) return; Save.rest
 let nv = { k: '', s: new Set() };
 /** 下一个还没行动的单位：先前线后二线，从当前位置就近往下找，全看过一遍再从头来 */
 function next() {
-  if (!guard()) return; const L = S.divs(V.me).filter(u => u.mp >= 4 && !u.moved && u.st === 0 && !TOE[u.t].stat); if (!L.length) return toast('所有部队都已行动');
+  if (!guard()) return; const L = S.divs(V.me).filter(u => u.mp >= 4 && !u.moved && !u.hd && u.mt == null && u.st === 0 && !TOE[u.t].stat); if (!L.length) return toast('所有部队都已行动');
   const k = run + '|' + G.turn + '|' + G.side; if (nv.k !== k) nv = { k, s: new Set() }; let R = L.filter(u => !nv.s.has(u.h)); if (!R.length) { nv.s.clear(); R = L; }
   const x = V.hex >= 0 ? M.cx[V.hex] : Map2.view.x, y = V.hex >= 0 ? M.cy[V.hex] : Map2.view.y, sc = u => (X.fdist[V.me][u.h] > 1 ? 1e5 : 0) + Math.hypot(M.cx[u.h] - x, M.cy[u.h] - y); const u = R.reduce((a, b) => sc(b) < sc(a) ? b : a);
   nv.s.add(u.h); V.mode = 'move'; pickHex(u.h); if (!Map2.inView(u.h) || Map2.view.z < 1) Map2.center(u.h, 1.6);
@@ -168,8 +175,10 @@ function click(h, right) {
   if (V.mode === 'repair') { const r = G.rr[V.rr]; V.do('rr', [V.rr, h]).then(q => { if (!q.err) { V.mode = 'move'; toast(`${r.n}将修向${placeName(h)}`); refresh(true); } }); return; }
   if (V.mode === 'target') { const t = V.tgt; V.do('order', [t.id, t.o, h]).then(q => { if (!q.err) { V.mode = 'move'; toast(`${S.U(t.id).n}的目标定为${placeName(h)}`); refresh(true); act.army([t.id]); } }); return; }
   if (V.mode === 'air') return airOrder(h);
+  if (V.mode === 'march') return marchTo(h);
   if (V.mode === 'rail' && V.sel.length && h !== selUnits()[0]?.h && (V.rail?.has(h) || right)) return railTo(h);
   if (foe && V.mode === 'move' && (right || (V.sel.length && selUnits().some(u => u.t !== 'hq' && dist(u.h, h) === 1)))) { V.hex = h; return strike(h); }
+  if (right && V.sel.length && V.mode === 'move' && h !== selUnits()[0]?.h && V.reach && !V.reach.has(h) && G.own[h] === V.me) return marchTo(h);
   if (V.sel.length && V.mode === 'move' && h !== selUnits()[0]?.h && (right || (!mine && V.reach?.has(h)))) return moveTo(h); if (right) return; if (V.hex === h && mine && V.sel.length) { V.sel = []; return refresh(true); }
   pickHex(h);
 }
@@ -201,7 +210,7 @@ function bindInput() {
 
 // ---------- 回合推进 ----------
 function endTurn() {
-  if (!guard()) return; const w = who(), D = S.divs(V.me).filter(u => may(u, w)), n = D.filter(u => u.mp >= 8 && !u.moved && u.st === 0 && !TOE[u.t].stat && X.fdist[V.me][u.h] <= 1).length, R = rosters(V.me), q = armies(V.me).filter(q => may(q, w) && order(q) !== 'free' && (R.get(q.id) || []).some(u => !u.moved && u.mp >= 8 && u.st < 2)).length; const go = () => { closeAll(); if (Net.R) { V.sel = []; Net.done(true); netPhase(); } else finishSide(run); }, team = Net.R && Net.mates(V.me).filter(x => x.on).length > 1;
+  if (!guard()) return; const w = who(), D = S.divs(V.me).filter(u => may(u, w)), n = D.filter(u => u.mp >= 8 && !u.moved && !u.hd && u.mt == null && u.st === 0 && !TOE[u.t].stat && X.fdist[V.me][u.h] <= 1).length, R = rosters(V.me), q = armies(V.me).filter(q => may(q, w) && order(q) !== 'free' && (R.get(q.id) || []).some(u => !u.moved && u.mp >= 8 && u.st < 2)).length; const go = () => { closeAll(); if (Net.R) { V.sel = []; Net.done(true); netPhase(); } else finishSide(run); }, team = Net.R && Net.mates(V.me).filter(x => x.on).length > 1;
   confirmBox('结束本周', (q ? `有 ${q} 个集团军的任务还没有执行完。` : n ? `前线还有 ${n} 个单位没有行动。` : '') + (team ? '等己方所有玩家都完成后，主动权才会交给对方。' : '没有移动的部队会构筑工事、恢复疲劳。确定把主动权交给对方吗？'), go, '结束本周', 'pri', q ? ['先执行任务', async () => { if (await staff({ ids: null }, '参谋部执行任务中')) go(); }] : n >= 10 ? ['先交给参谋部', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }] : null);
 }
 const who = () => ({ s: V.me, p: Net.R ? Net.R.me : null });
@@ -216,7 +225,7 @@ async function staff(o, label) {
   if (Net.R && !Net.R.host) { V.wait = 1; Net.ask({ t: 'exec', ...o }); const t0 = Date.now(); while (id === run && V.wait && Date.now() - t0 < 180000) await wait(100); V.wait = 0; return id === run; }
   if (Net.R) await netExec(Net.me(), o); else { await playAI(id, s, staffGen(s, who(), o), label); if (id !== run) return false; V.busy = false; $('#banner').hidden = true; } if (id !== run) return false; after(); refresh(); return true;
 }
-const staffGen = (s, w, o) => o.out ? breakoutBy(s, o.out, u => may(u, w)) : runArmies(s, armies(s).filter(q => may(q, w) && (!o.ids || o.ids.includes(q.id))), { rest: !!o.rest, ok: u => may(u, w) });
+const staffGen = (s, w, o) => o.out ? breakoutBy(s, o.out, u => may(u, w)) : runArmies(s, armies(s).filter(q => may(q, w) && (!o.ids || o.ids.includes(q.id))), { rest: !!o.rest, ok: u => may(u, w) && u.mt == null && !u.hd });
 async function runArmy(id) { closeAll(); if (await staff({ ids: id ? [id] : null }, '参谋部执行任务中')) toast(id ? `${S.U(id)?.n || '集团军'}的任务已执行` : '集团军任务已执行'); }
 /** 包围圈里的部队合力突围。不点名时取选中部队所在的整个包围圈 */
 function breakOut(L) {

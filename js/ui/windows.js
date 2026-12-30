@@ -81,7 +81,7 @@ function rep() {
   <h3 class="sec">大事记</h3><div class="logbox" style="padding:0">${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">上周平静。</p>'}</div>`, f: `${replayBtn()}<button class="pri" data-a="close">开始部署</button>` };
 }
 // ---------- 部队总表 ----------
-const flt = { all: ['全部', () => 1], arm: ['装甲机械化', u => ['arm', 'mech', 'mot'].includes(TOE[u.t].sym)], inf: ['步兵', u => ['inf', 'lt', 'mtn', 'abn', 'sec'].includes(TOE[u.t].sym)], idle: ['未行动', u => !u.moved && u.mp >= 4], low: ['缺补给', u => u.sup < 35], iso: ['被围', u => u.iso], weak: ['满员低于一半', u => S.pct(u) < .5], ref: ['整补中', u => u.st === 1] };
+const flt = { all: ['全部', () => 1], arm: ['装甲机械化', u => ['arm', 'mech', 'mot'].includes(TOE[u.t].sym)], inf: ['步兵', u => ['inf', 'lt', 'mtn', 'abn', 'sec'].includes(TOE[u.t].sym)], idle: ['未行动', u => !u.moved && u.mp >= 4], low: ['缺补给', u => u.sup < 35], iso: ['被围', u => u.iso], weak: ['满员低于一半', u => S.pct(u) < .5], ref: ['整补中', u => u.st === 1], mar: ['行军中', u => u.mt != null], hold: ['待命', u => u.hd] };
 const ug = (u, k) => ({ n: u.n, a: S.cv(u, 'a'), d: S.cv(u, 'd'), p: S.pct(u), m: S.men(u), t: S.tanks(u), mp: u.mp, sup: u.sup, fat: u.fat, mor: u.mor, exp: u.exp, h: X.fdist?.[me()]?.[u.h] ?? 0 })[k];
 function unit() {
   const f = st.unit || 'all', A = S.divs(me()), L = sorted('u', A.filter(flt[f][1]), ug, 'a');
