@@ -9,6 +9,7 @@ import { depotCap, PRI } from '../engine/supply.js';
 import { MISSION, total } from '../engine/air.js';
 import { vp } from '../engine/turn.js';
 import { conq, FALL } from '../engine/conquest.js';
+import { landing, BREAK } from '../engine/forecast.js';
 import { V, det, selUnits, blur } from './view.js';
 import { badge } from './counter.js';
 import { armyOf, isArmy, orderText, prep } from '../engine/army.js';
@@ -77,7 +78,7 @@ export function drawSide() {
     const us = selUnits().filter(u => u.h === h), dv = us.filter(u => u.t !== 'hq'); let b = `<button data-a="selall">全选</button>`;
     if (us.length) b += us.some(u => u.mt != null) ? '<button class="on" data-a="unmarch">取消行军</button>' : `<button data-a="march" title="选一个远处的目的地，每周自动赶路">行军</button>`;
     if (dv.length) { b += `<button data-a="hold" class="${dv.every(u => u.hd) ? 'on' : ''}" title="不再出现在“下一个单位”里，参谋部也不调动">待命</button>`; b += `<button data-a="refit" class="${dv.every(u => u.st === 1) ? 'on' : ''}" title="优先补员，进攻力不变但不宜出击">整补</button>`; if (dv.some(u => u.iso)) b += '<button class="pri" data-a="breakout" title="附近被围的部队集中到离友军最近的一侧，合力打开缺口">合力突围</button>'; let x = ''; if (M.rail[h]) x += `<button data-a="mode:rail">铁路运输</button>`; if (dv.length >= 2) x += '<button data-a="mkarmy" title="用选中的部队新建集团军，12 行政点">组建集团军</button>'; x += '<button data-a="joinpick" title="把选中的部队调入另一个集团军">调入集团军</button>'; if (dv.length === 3 && dv.every(u => ['sr42', 'sr43', 'sg43'].includes(u.t)) && S.ym() >= '4211') x += '<button data-a="merge">合编步兵军</button>'; b += `<button data-a="actmore" class="${V.more ? 'on' : ''}" aria-expanded="${!!V.more}">${V.more ? '收起' : '更多'}</button>`; if (V.more) b += x; }
-    if (c && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) b += `<button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button>`; s += `<div class="acts">${b}</div>`;
+    if (c && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) b += `<button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button>`; s += `<div class="acts">${b}</div>`; if (dv.length) s += `<div class="fcst">${landTxt(dv, [h])}</div>`;
   } else if (c && own === V.me && V.me === 1 && c.ind && M.cty[h] === 'S' && !G.box && (G.city[c.id].ev || 0) < 100) s += `<div class="acts"><button data-a="evac:${c.id}">疏散工业 ${Math.round(G.city[c.id].ev || 0)}%</button></div>`;
   const ord = L => L.slice().sort((a, b) => (a.t === 'hq') - (b.t === 'hq') || S.cv(b, 'd') - S.cv(a, 'd')); s += ord(mine).map(u => unitCard(u)).join('');
   if (foe.length) s += d < 1 ? '' : ord(d < 2 ? foe.slice(0, 1) : foe).map(u => unitCard(u, d)).join('');
@@ -87,10 +88,16 @@ export function drawSide() {
 }
 export const logVis = l => l.s === V.me || ['city', 'event', 'sur'].includes(l.k) || (l.k !== 'air' && l.h >= 0 && det(l.h) >= 2);
 export function recentLog(n) { const L = G.log.filter(l => l.t >= G.turn - 1 && logVis(l)).slice(-n).reverse(); return `<div class="logbox"><h3>近况</h3>${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">暂无消息。</p>'}</div>`; }
+/** 停在某格后的补给与后路预计 */
+function landTxt(us, path) {
+  us = us.filter(u => u.t !== 'hq'); if (!us.length || G.over) return ''; const { f, neck } = landing(us, path), n = '约 ' + N(Math.round(f * 20) * 5 + '%');
+  return (f < 0 ? '<span class="bad">预计下周后路断绝，得不到补给</span>' : f < BREAK ? `<span class="bad">预计下周补给 ${n}，不够消耗</span>` : f < .65 ? `<span class="am">预计下周补给 ${n}，偏紧</span>` : `<span class="ok">预计下周补给 ${n}，够用</span>`) + (neck >= 7 ? `<br><span class="${neck >= 10 ? 'bad' : 'am'}">后路很窄，${neck >= 10 ? '很可能' : '有可能'}被切断</span>` : '');
+}
 export function tipHtml(h) {
   const d = det(h), A = S.at(h), own = G.own[h] === V.me, T = TER[M.ter[h]]; if (!M.land[h]) return ''; let s = `<h4>${esc(placeName(h))}</h4><span class="mu">${T.n}，${WXN[G.wx[M.zone[h]]]}${G.fort[h] >= 1 && (own || d >= 2) ? `，工事 ${Math.floor(G.fort[h])} 级` : ''}</span>`;
   const L = A.filter(u => u.s === V.me || d >= 1); if (L.length) { const e = L[0].s !== V.me; if (e && d < 2) s += '<br>发现敌军活动'; else s += '<br>' + L.filter(u => u.t !== 'hq').slice(0, 5).map(u => `<span class="${u.s ? 'so' : 'ax'}">${esc(e && d < 3 ? TOE[u.t].n : u.n)}</span>${!e || d >= 3 ? ` ${N(blur(S.cv(u, 'd'), u, e ? d : 4).toFixed(1))}` : ''}`).join('<br>') + (L.some(u => u.t === 'hq') ? '<br>' + L.filter(u => u.t === 'hq').map(u => esc(u.n)).join('、') : ''); }
   const o = targets().get(h); if (o) s += `<br><span class="am">${o.sel ? `选中部队 ${ratio(o.sel.r)}` : '选中部队机动不足'}${o.all && o.all.n > (o.sel?.n || 0) ? `，周围 ${o.all.n} 个单位合力 ${ratio(o.all.r)}` : ''}</span>`;
+  if (V.mode === 'move' && V.path?.length > 1 && V.path.at(-1) === h) s += `<br>${landTxt(selUnits(), V.path)}`;
   return s;
 }
 export { I, bar, depotCap, PRI, railReach, X };
