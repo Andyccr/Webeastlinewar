@@ -67,7 +67,7 @@ export function brief(s = me()) {
   const o = [], es = 1 - s, F = X.fdist?.[s], own = S.divs(s), grp = L => { const g = []; for (const u of L) { const q = g.find(z => dist(z[0].h, u.h) <= 4); q ? q.push(u) : g.push([u]); } return g.sort((a, b) => b.length - a.length); };
   for (const g of grp(own.filter(u => u.iso)).slice(0, 3)) o.push([3, `${placeName(g[0].h)}附近 ${g.length} 个单位被围${Math.max(...g.map(u => u.iso)) > 2 ? '，已接近断粮' : ''}`, g[0].h, '', g.map(u => u.id)]);
   if (F && G.turn > 1) { const E = neck(s); for (const g of grp(own.filter(u => !u.iso && E[u.h] >= 7)).filter(g => g.length > 1).slice(0, 2)) { const u = g.reduce((a, b) => E[b.h] > E[a.h] ? b : a); o.push([2, `${placeName(u.h)}附近 ${g.length} 个单位后路很窄，随时可能被切断`, u.h]); } }
-  for (const g of grp(S.divs(es).filter(u => u.iso && det(u.h) >= 2)).slice(0, 3)) if (g.length > 1) o.push([2, `${placeName(g[0].h)}附近的 ${g.length} 个敌军单位已被切断，可以围歼`, g[0].h]);
+  for (const g of grp(S.divs(es).filter(u => u.iso && det(u.h) >= 2)).slice(0, 2)) if (g.length > 1) o.push([2, `${placeName(g[0].h)}附近的 ${g.length} 个敌军单位已被切断，可以围歼`, g[0].h]);
   const K = conq() ? keyCities(s).sort((a, b) => b[1] - a[1]) : vp().L.filter(x => x[2] === s).map(x => [x[0], x[1]]).sort((a, b) => b[1] - a[1]);
   let n = 0; for (const [c, w] of K.slice(0, 24)) if (n < 3 && G.own[c.h] === s && F && F[c.h] <= 3 && S.active(c.h)) { const d = S.combatAt(c.h, s).length; if (d < 2) { n++; o.push([d ? 1 : 3, `${c.n}距前线 ${Math.max(1, F[c.h]) * 25} 公里，${d ? '只有一个单位' : '没有部队'}驻守`, c.h]); } }
   const hole = (X.front?.[s] || []).filter(h => !S.combatAt(h, s).length && !X.zoc[s][h] && nbs(h).some(j => S.combatAt(j, es).length && det(j) >= 1)); if (hole.length) o.push([2, `战线有 ${hole.length} 处无人防守的缺口与敌军相接`, hole[0]]);
@@ -75,8 +75,10 @@ export function brief(s = me()) {
   const low = own.filter(u => !u.iso && u.sup < 25); if (low.length > 4) { const g = grp(low)[0]; o.push([1, `${low.length} 个单位严重缺补给，${placeName(g[0].h)}附近最集中`, g[0].h]); }
   const weak = own.filter(u => S.pct(u) < .35 && u.st === 0 && F && F[u.h] <= 1); if (weak.length > 2) o.push([1, `${weak.length} 个一线单位满员不到三成五，宜后撤整补`, weak[0].h]);
   if (s === me() && !G.over) { const L = strays(s, u => may(u, V.who())); if (L.length >= 5) o.push([1, `${L.length} 个单位离上级太远，或者上级指挥的单位过多，建议改隶`, L[0][0].h, '', null, L.length]); }
-  if (G.pool[s].ap >= 60) o.push([0, `有 ${Math.floor(G.pool[s].ap)} 行政点未使用，可以换将或组建部队`, -1, 'win:rein']);
-  return o.sort((a, b) => b[0] - a[0]).slice(0, 8);
+  const P = G.pool[s], ap = Math.floor(P.ap), go = leaving(s).filter(x => x.t <= G.turn + 2); if (go.length) o.push([1, `${go[0].n}${go.length > 1 ? `等 ${go.length} 支部队` : ''}${go[0].t <= G.turn + 1 ? '下周' : '两周后'}调离东线，注意接防`, -1, 'win:rein']);
+  if (P.foc && mobOn() && G.turn > 1) { const q = needs(s), [k, v] = Object.entries(q).sort((a, b) => b[1] - a[1])[0]; if (v >= .15 && k !== P.foc && v > (q[P.foc] || 0) + .1) o.push([1, `${NEED[k](P)}，动员重点现在是${P.foc === 'bal' ? '均衡' : FOC[P.foc].n}`, -1, 'win:prod']); }
+  if (ap >= 60) { const th = offers(s).some(x => x.open && x.left > 0 && x.ap <= ap); o.push([ap >= 250 ? 1 : 0, ap >= 250 ? `行政点有 ${ap}，超过 300 就会浪费${th ? `，可以从${FROM[s]}抽调部队` : ''}` : `有 ${ap} 行政点未使用，可以${th ? `从${FROM[s]}抽调、` : ''}换将或组建部队`, -1, 'win:rein']); }
+  const adm = x => /^win:(rein|prod)/.test(x[3] || ''), by = L => L.sort((a, b) => b[0] - a[0]); return [...by(o.filter(x => !adm(x))).slice(0, 7), ...by(o.filter(adm)).slice(0, 2)]; // 后方事务单独留位置，免得被前线消息挤掉
 }
 // ---------- 周报 ----------
 function rep() {
@@ -167,7 +169,7 @@ function loss() {
   return { t: '损失与兵力', w: 900, h };
 }
 // ---------- 战斗记录与战报 ----------
-const heroRow = u => `<tr ${u.dead ? '' : `data-a="dossier:${u.id}"`}><td style="width:38px">${badge(u, 28)}<td>${esc(u.n)}${u.dead ? ' <span class="bad">已覆灭</span>' : ''}${u.hon ? `<br><small class="mu">${u.hon.slice(-3).reverse().map(x => esc(honorText(x))).join('、')}</small>` : ''}<td class="r n">${u.w} / ${u.l}<td class="r n">${wan(u.ks?.[0] || 0)}<td class="r n">${nf(u.ks?.[1] || 0)}<td class="r n">${u.ks?.[2] || 0}</tr>`;
+const heroRow = u => `<tr ${u.dead ? '' : `data-a="dossier:${u.id}"`}><td style="width:38px">${badge(u, 28)}<td>${esc(u.n)}${u.dead ? ' <span class="bad">已覆灭</span>' : ''}${u.hon ? `<br><small class="mu">${[...new Set(u.hon.filter(x => x[1] !== 'g' || u.g).reverse().map(x => esc(honorText(x))))].slice(0, 3).join('、')}</small>` : ''}<td class="r n">${u.w} / ${u.l}<td class="r n">${wan(u.ks?.[0] || 0)}<td class="r n">${nf(u.ks?.[1] || 0)}<td class="r n">${u.ks?.[2] || 0}</tr>`;
 const heroTab = L => `<table class="wide"><thead><tr><th><th>番号<th class="r">胜 / 负<th class="r">毙伤俘<th class="r">击毁坦克<th class="r">参与歼灭</tr></thead><tbody>${L.map(u => heroRow(u)).join('')}</tbody></table>`;
 /** 终局画面：双方的功勋部队与规模最大的战斗 */
 function epilogue() {

@@ -174,7 +174,7 @@ export function endSide() {
   const mid = verdict(false);
   if (s === 1 && conq()) { const r = conquestTick(); snapshot(); if (r >= 0) { G.over = { r, t: G.turn, how: r === 2 ? 'both' : 'fall' }; return; } }
   else if (s === 1) snapshot();
-  if (s === 1) { if (mid >= 0) { G.over = { r: mid, t: G.turn }; return; } if (G.turn >= G.T) { fdist(1); G.over = { r: verdict(true), t: G.turn }; return; } G.turn++; G.side = 0; if (G.S1) G.S1.surprise = 0; } else { if (mid >= 0) { snapshot(); G.over = { r: mid, t: G.turn }; return; } G.side = 1; }
+  if (s === 1) { if (mid >= 0) { G.over = { r: mid, t: G.turn }; return; } if (G.turn >= G.T) { fdist(1); G.over = { r: verdict(true), t: G.turn }; return; } G.turn++; S.trimDead(); G.side = 0; if (G.S1) G.S1.surprise = 0; } else { if (mid >= 0) { snapshot(); G.over = { r: mid, t: G.turn }; return; } G.side = 1; }
 }
 // ---------- 行政操作 ----------
 export function buildUnit(s, toe, cost, at) { const P = G.pool[s]; if (P.ap < cost) return '行政点不足'; const T = TOE[toe]; let n = 400 + rng.i(500); while (G.u.some(u => u.n.includes('第' + n))) n++; if (T.sz !== 2 || T.lv === 'XXX' || T.lv === 'X' || T.lv === 'II') n = 100 + rng.i(180); P.ap -= cost; const name = `第${n}${T.n.replace(/^\d+(年\d+月)?型/, '').replace(/（.*?）/, '')}`; G.rein.push({ t: G.turn + 3, s, c: s ? 'S' : 'G', toe, n: name, ab: String(n), at, free: 1 }); return null; }

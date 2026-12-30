@@ -131,3 +131,6 @@ test('战区调动：扣行政点和名额，四周后到达，到期归还，�
   const L = H.leaving(0).filter(x => !x.home); if (L.length) { const x = L[0]; P.ap = 300; assert.ok(!Cmd.run('delay', [x.key], w).err); assert.equal(H.leaving(0).find(y => y.key === x.key).t, x.t + 8); }
   start('road'); assert.ok(Cmd.run('call', ['i'], w).err);
 });
+test('覆灭已久的部队瘦身后，存档变小，功勋名单和后续回合不变', async () => {
+  const De = await import('../js/engine/deeds.js'); start('barb'); for (let i = 0; i < 14; i++) side(); const L = S.G.u.filter(u => u.dead); assert.ok(L.length > 20); S.G.turn += 9; const h = De.heroes(1, 50).map(u => [u.id, De.merit(u)]), n = Save.pack().length; S.trimDead(); assert.ok(Save.pack().length < n); assert.deepEqual(De.heroes(1, 50).map(u => [u.id, De.merit(u)]), h); assert.ok(L.every(u => u.mp === undefined && Number.isFinite(S.cv(u, 'a')))); Save.restore(Save.pack()); side(); side();
+});

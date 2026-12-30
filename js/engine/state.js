@@ -53,6 +53,9 @@ export const STACK = 6;
 export const U = id => X.byId.get(id);
 export const nb = h => nbs(h);
 export function removeUnit(u, why) { place(u, -1); u.dead = why || 1; u.dt = G.turn; }
+/** 覆灭六周以上的部队只保留战史需要的内容，长局存档能小四分之一左右 */
+const KEEP = new Set(['id', 'n', 'ab', 's', 'c', 't', 'g', 'lv', 'h', 'hq', 'w', 'l', 'ks', 'hon', 'dead', 'dt', 'mor', 'exp', 'el', 'th', 'nd']);
+export function trimDead() { for (const u of G.u) if (u.dead && u.sup != null && u.dt <= G.turn - 6) { for (const k in u) if (!KEEP.has(k)) delete u[k]; u.el = {}; u.mor = Math.round(u.mor || 0); u.exp = Math.round(u.exp || 0); } }
 export const live = s => G.u.filter(u => !u.dead && u.h >= 0 && (s == null || u.s === s));
 export const divs = s => live(s).filter(u => u.t !== 'hq');
 
@@ -68,7 +71,7 @@ export const supF = u => (.35 + .65 * Math.min(1, u.sup / 60)) * (.55 + .45 * Ma
 export const CVK = 120;
 /** 战斗值：k 'a' 进攻 / 'd' 防御（不含地形工事） */
 export function cv(u, k = 'a') {
-  if (u.t === 'hq') return 0;
+  if (u.t === 'hq' || u.sup == null) return 0;
   let r = 0;
   for (const e in u.el) { const q = EQ[e], n = u.el[e]; r += n * q.cv * (k === 'a' ? (q.cat === 'tk' ? 1.2 : q.cat === 'at' ? .5 : q.cat === 'inf' ? .9 : 1) : (q.cat === 'tk' ? .8 : q.cat === 'at' ? 1.4 : 1.05)); }
   r = r / CVK * quality(u) * (1 - .5 * u.fat / 100) * supF(u);
