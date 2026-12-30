@@ -1,5 +1,6 @@
 // 移动、控制区、铁路运输、孤立判定
 import { tookCity } from './deeds.js';
+import { note } from './annals.js';
 import { M, TER, Heap, nbs, dist } from './geo.js';
 import { TOE } from '../data/toe.js';
 import * as S from './state.js';
@@ -62,7 +63,7 @@ export function capture(h, s) {
   G.own[h] = s; G.fort[h] = 0;
   if (M.rail[h]) G.rail[h] = 1;
   const c = M.cityAt.get(h);
-  if (c) { G.city[c.id].o = s; G.city[c.id].t = G.turn; if (c.vp >= 3 || c.pop >= 2) log('city', s, `${S.sname[s]}占领${c.n}`, h); if (c.pop) G.city[c.id].d = Math.min(100, G.city[c.id].d + 15 + rng.i(25)); delete G.dep[1 - s][h]; for (const L of listeners) L('city', { h, s, c }); }
+  if (c) { const v = note(c.id, s, G.city[c.id].t); G.city[c.id].o = s; G.city[c.id].t = G.turn; if (c.vp >= 3 || c.pop >= 2) log('city', s, `${S.sname[s]}占领${c.n}${v && '，' + v}`, h); if (c.pop) G.city[c.id].d = Math.min(100, G.city[c.id].d + 15 + rng.i(25)); delete G.dep[1 - s][h]; for (const L of listeners) L('city', { h, s, c }); }
   // 俘获仓库
   const dp = G.dep[1 - s][h]; if (dp) { delete G.dep[1 - s][h]; }
   // 越过空虚的司令部与机场

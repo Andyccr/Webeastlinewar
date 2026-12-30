@@ -113,7 +113,7 @@ for i in range(N):
     for j,n in enumerate(order):
         if polys[n].contains(pt): k=j+1;break
     cty.append(k)
-fix={'memel':0,'przemysl':1,'brest':1,'lvov':1,'chernovtsy':1,'kronstadt':1,'suwalki':0,'galati':4,'tallinn':1,'constanta':4,'varna':5,'helsinki':9,'vyborg':1,'grodno':1,'stettin':0,'timisoara':4,'szeged':3,'belgrade':6}
+fix={'memel':0,'przemysl':1,'brest':1,'lvov':1,'chernovtsy':1,'kronstadt':1,'suwalki':0,'galati':4,'iasi':4,'tallinn':1,'constanta':4,'varna':5,'helsinki':9,'vyborg':1,'grodno':1,'stettin':0,'timisoara':4,'szeged':3,'belgrade':6}
 for k,v in fix.items(): cty[ch[k]]=v
 # rivers -> hexsides. vertex graph
 def verts(i):

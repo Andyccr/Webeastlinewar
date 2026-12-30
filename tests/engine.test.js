@@ -84,3 +84,15 @@ test('远程行军每周自动前进并到达，待命遇袭恢复', async () =>
   assert.ok(t >= 0, r?.err); assert.equal(u.mt, t); let d = dist(u.h, t); for (let i = 0; i < 12 && u.mt != null; i++) { T.endSide(); T.beginSide(); side(); const e = dist(u.h, t); assert.ok(e < d || u.mt == null, '没有前进'); d = e; assert.equal(S.G.own[u.h], 0); } assert.ok(d <= 2); void to;
   const v = S.divs(0).find(x => x !== u && x.st === 0); v.hd = 1; v.fought = S.G.turn; const Mr = await import('../js/engine/march.js'); Mr.marchAll(0); assert.equal(v.hd, undefined); sane('行军后');
 });
+const An = await import('../js/engine/annals.js'), Hd = await import('../js/data/history.js');
+test('史实日期：城市存在、先后有序，并与各剧本开局一致', () => {
+  for (const T of [Hd.SU, Hd.AX]) for (const id in T) { assert.ok(M.city[id], id); const L = An.flips(id); for (let i = 0; i < L.length; i++) assert.ok(Number.isFinite(L[i].d) && (!i || L[i].d > L[i - 1].d), id); }
+  const bad = []; for (const sid in SCEN) { S.newGame(sid, { seed: 1 }); for (const c of M.cities) if (c.vp >= 3 && S.active(c.h)) { const s = An.holder(c.id, 1); if (s >= 0 ? s !== S.G.own[c.h] : S.G.own[c.h] !== (M.cty[c.h] === 'S' ? 1 : 0)) bad.push(`${sid}:${c.id}`); } }
+  // 开局战线是几天内的近似，或城市当时一分为二
+  assert.deepEqual(bad.sort(), ['typh:melitopol', 'typh:zaporozhye', 'uran:voronezh', 'vist:helsinki', 'vist:memel']);
+});
+test('与史实对照：早晚周数、刚夺回的城市不比较、旧存档也能列出', () => {
+  start('barb'); const G = S.G, h = M.city.kiev.h, last = () => S.G.log.at(-1).m; const w = An.weekOf(Date.UTC(1941, 8, 19)); assert.equal(w, 13);
+  G.turn = w - 3; V.capture(h, 0); assert.match(last(), /比史实早 3 周/); G.turn++; V.capture(h, 1); assert.doesNotMatch(last(), /史实/); G.turn = w + 9; V.capture(h, 0); assert.match(last(), /比史实晚 9 周/);
+  V.capture(M.city.moscow.h, 0); assert.doesNotMatch(last(), /史实/); const R = An.compare(), r = R.rows.find(x => x.c.id === 'kiev'); assert.equal(r.w, w); assert.equal(r.t, w + 9); assert.ok(R.rows.some(x => x.c.id === 'moscow' && x.w === null)); assert.ok(R.more[0].some(c => c.id === 'moscow'));
+});
