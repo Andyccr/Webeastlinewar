@@ -67,3 +67,8 @@ test('合力突围：读档后电脑还没行动过也能执行', async () => {
   const t = Save.pack(), ids = g.map(u => u.id), { execFileSync } = await import('node:child_process'), f = new URL('./.tmp-save.json', import.meta.url); fs.writeFileSync(f, t);
   try { const code = `import fs from 'node:fs'; const g = await import('./js/engine/geo.js'); g.loadMap(JSON.parse(fs.readFileSync('assets/map.json'))); const Save = await import('./js/ui/save.js'), A = await import('./js/engine/ai.js'); Save.restore(fs.readFileSync('tests/.tmp-save.json', 'utf8')); let n = 0; for (const _ of A.breakoutBy(1, ${JSON.stringify(ids)})) n++; console.log(n);`; assert.ok(+execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: new URL('..', import.meta.url) }) > 0); } finally { fs.unlinkSync(f); }
 });
+test('战史：逐周记录能还原每周战线，旧存档缺记录也不出错', async () => {
+  const H = await import('../js/engine/chron.js'); start('road'); const O = [S.G.own.slice()]; for (let i = 0; i < 8 && !S.G.over; i++) { side(); if (S.G.hist.length === O.length) O.push(S.G.own.slice()); }
+  const F = H.frames(); assert.equal(F.length, O.length); assert.ok(F.length >= 4); assert.deepEqual(F.at(-1).own, O.at(-1)); assert.ok(F.some(f => f.d.length > 20 && f.f.length)); assert.deepEqual(H.weekAgo(), F.at(-2).own);
+  Save.restore(Save.pack()); assert.deepEqual(H.frames(), F); for (const x of S.G.hist) { delete x.d; delete x.f; } assert.equal(H.weekAgo(), null); assert.equal(H.frames().length, 1); side(); side(); const L = H.frames(); assert.equal(L.length, 2); assert.ok(L[1].late); assert.deepEqual(L[1].own, S.G.own); assert.deepEqual(H.weekAgo(), S.G.own);
+});

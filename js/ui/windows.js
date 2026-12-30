@@ -17,6 +17,7 @@ import { armyWin } from './armies.js';
 import { V, det, selUnits, blur, saveOpt } from './view.js';
 import { badge } from './counter.js';
 import { act, on, open, draw, esc, nf, wan, pc, N, D, bar, col, chart, toast, topWin, close } from './ui.js';
+import { replayBtn } from './replay.js';
 import { TABS, page, SY } from './help.js';
 import { logVis, STN, I } from './panels.js';
 
@@ -75,7 +76,7 @@ function rep() {
   <div class="two"><div><h3 class="sec" style="margin-top:0">后勤</h3><table><tbody>
   <tr><td>送达补给<td class="r n">${R.sup ? pc(R.sup.del / Math.max(1, R.sup.dem)) : '满额'}</tr><tr><td>补给不足的部队<td class="r n ${R.sup?.low ? 'bad' : ''}">${R.sup?.low || 0}</tr><tr><td>被围的部队<td class="r n ${R.sup?.iso ? 'bad' : ''}">${cur.filter(u => u.iso).length}</tr><tr><td>修复铁路<td class="r n">${(R.rail || 0) * 25} 公里</tr><tr><td>补充兵员<td class="r n">${wan(R.rep?.men || 0)}</tr><tr><td>人力储备<td class="r n">${wan(P.men)}</tr></tbody></table></div>
   <div><h3 class="sec" style="margin-top:0">天气</h3><table><tbody>${['中欧', '北方', '中央', '南方', '黑海与高加索'].map((z, i) => `<tr><td>${z}<td class="r">${WXN[G.wx[i]]}</tr>`).join('')}</tbody></table></div></div>
-  <h3 class="sec">大事记</h3><div class="logbox" style="padding:0">${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">上周平静。</p>'}</div>`, f: '<button class="pri" data-a="close">开始部署</button>' };
+  <h3 class="sec">大事记</h3><div class="logbox" style="padding:0">${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">上周平静。</p>'}</div>`, f: `${replayBtn()}<button class="pri" data-a="close">开始部署</button>` };
 }
 // ---------- 部队总表 ----------
 const flt = { all: ['全部', () => 1], arm: ['装甲机械化', u => ['arm', 'mech', 'mot'].includes(TOE[u.t].sym)], inf: ['步兵', u => ['inf', 'lt', 'mtn', 'abn', 'sec'].includes(TOE[u.t].sym)], idle: ['未行动', u => !u.moved && u.mp >= 4], low: ['缺补给', u => u.sup < 35], iso: ['被围', u => u.iso], weak: ['满员低于一半', u => S.pct(u) < .5], ref: ['整补中', u => u.st === 1] };
@@ -149,7 +150,7 @@ function vicConq() {
   h += `<p>没有周数限制。战争意志降到 ${FALL} 以下并持续两周，该方投降。下面的数字是每项失利造成的扣减，收复城市可以挽回。</p><div class="two">${side(0)}${side(1)}</div>`;
   if (H.length > 1) h += '<h3 class="sec">意志变化</h3>' + chart([{ n: '轴心国', c: '#93a39f', v: H.map(x => x.w[0]) }, { n: '苏联', c: '#d9694d', v: H.map(x => x.w[1]) }], H.map(x => S.iso(x.t).slice(2, 7)), 170);
   h += kv([['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['轴心国坦克损失', nf(G.loss[0].tk)], ['苏联坦克损失', nf(G.loss[1].tk)]]);
-  return { t: o ? '战争结局' : '战争意志', w: 900, h, f: o ? `<button data-a="tomenu">返回主菜单</button>${o.how === 'peace' ? '<button data-a="goconq">撕毁停战，继续征服</button>' : ''}<button class="pri" data-a="close">查看地图</button>` : '<button data-a="peace">提议停战</button>' };
+  return { t: o ? '战争结局' : '战争意志', w: 900, h, f: o ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}${o.how === 'peace' ? '<button data-a="goconq">撕毁停战，继续征服</button>' : ''}<button class="pri" data-a="close">查看地图</button>` : `${replayBtn()}<button data-a="peace">提议停战</button>` };
 }
 function vic() {
   if (conq()) return vicConq();
@@ -159,7 +160,7 @@ function vic() {
   h += G.full ? '<p>完整战役打到 1945 年 6 月。苏军占领柏林并守住一周，即告大胜。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，也立即大胜。否则按终局时战线离柏林的距离判定。</p>' : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国控制的胜利点判定。${G.box ? '轴心国提前占领几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
   if (H.length) h += chart([{ n: '轴心国胜利点', c: '#e5ad43', v: H.map(x => x.v) }], H.map(x => S.iso(x.t).slice(2, 7)), 170);
   h += `<h3 class="sec">目标城市</h3><div class="two">${[0, 1].map(s => `<div><b class="${s ? 'so' : 'ax'}">${S.sname[s]}控制</b><p style="line-height:2">${L.filter(x => x[2] === s).map(x => `<button class="sm" data-a="goto:${x[0].h}" style="margin:1px">${x[0].n} ${N(x[1])}</button>`).join('')}</p></div>`).join('')}</div>`;
-  return { t: own ? '战役结局' : '胜负态势', w: 880, h, f: own ? '<button data-a="tomenu">返回主菜单</button><button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>' : '' };
+  return { t: own ? '战役结局' : '胜负态势', w: 880, h, f: own ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}<button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>` : replayBtn() };
 }
 // ---------- 手册、系统 ----------
 function help() { const k = st.help || 'start'; return { t: '作战手册', w: 1000, h: tabs('help', TABS, k) + page(k) }; }

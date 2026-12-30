@@ -1,4 +1,5 @@
 // 回合流程、天气、事件、增援、胜负
+import { week } from './chron.js';
 import { M, TER, nbs, dist, within } from './geo.js';
 import { TOE } from '../data/toe.js';
 import { SU } from '../data/equip.js';
@@ -125,7 +126,7 @@ export function verdict(final) {
   if (G.full) { const d = dist(M.city.berlin.h, X.front[1].slice().sort((a, b) => dist(a, M.city.berlin.h) - dist(b, M.city.berlin.h))[0]); return v.a > 330 ? 0 : d > 22 ? 1 : d > 10 ? 2 : 3; }
   for (let i = 0; i < 4; i++) if (v.a >= c.lv[i]) return i; return 4;
 }
-function snapshot() { const v = vp(); const g = s => { const d = S.divs(s); return { n: d.length, men: d.reduce((a, u) => a + S.men(u), 0), tk: d.reduce((a, u) => a + S.tanks(u), 0), cv: Math.round(d.reduce((a, u) => a + S.cv(u), 0)), air: G.air.filter(a => a.s === s).reduce((a, x) => a + x.w.reduce((p, w) => p + w.n, 0), 0), loss: Math.round(G.loss[s].men), ltk: Math.round(G.loss[s].tk) }; }; G.hist.push({ t: G.turn, v: v.a, ...(conq() ? { w: G.ev.w.map(Math.round) } : {}), wx: G.wx.slice(), a: g(0), b: g(1) }); }
+function snapshot() { const v = vp(); const g = s => { const d = S.divs(s); return { n: d.length, men: d.reduce((a, u) => a + S.men(u), 0), tk: d.reduce((a, u) => a + S.tanks(u), 0), cv: Math.round(d.reduce((a, u) => a + S.cv(u), 0)), air: G.air.filter(a => a.s === s).reduce((a, x) => a + x.w.reduce((p, w) => p + w.n, 0), 0), loss: Math.round(G.loss[s].men), ltk: Math.round(G.loss[s].tk) }; }; G.hist.push({ t: G.turn, v: v.a, ...(conq() ? { w: G.ev.w.map(Math.round) } : {}), wx: G.wx.slice(), a: g(0), b: g(1), ...week() }); }
 
 // ---------- 回合 ----------
 export function beginSide() {

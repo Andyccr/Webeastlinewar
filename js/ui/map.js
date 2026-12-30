@@ -1,4 +1,5 @@
 // 地图渲染：卫星底图、天气、路网、战线、兵牌、覆盖层与动画
+import { weekAgo } from '../engine/chron.js';
 import { M, dist, hexAtKm, llKm } from '../engine/geo.js';
 import { AIR } from '../data/equip.js';
 import * as S from '../engine/state.js';
@@ -10,7 +11,9 @@ import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
 
 const FONT = '"Sef Serif","Songti SC","Noto Serif CJK SC","SimSun",serif', NUM = '"Barlow Condensed","Arial Narrow",sans-serif';
-let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low = {}, fx = [], raf = 0, dB = true, dA = true, zonePix, snowC, mudC, wxKey = '', supC = null;
+let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low = {}, fx = [], raf = 0, dB = true, dA = true, zonePix, snowC, mudC, wxKey = '', supC = null, chgC = null;
+/** 全图缩略底图，供战史回放使用 */
+export const lowMap = snow => low[snow ? 'w' : 's'];
 export const view = { x: 1300, y: 1000, z: .6 };
 const TW = 871, TH = 852, KP = 2; // 底图每公里像素
 const RAD = Math.PI / 180, COR = [...Array(6)].map((_, i) => [Math.cos((30 + 60 * i) * RAD), Math.sin((30 + 60 * i) * RAD)]);
@@ -25,8 +28,8 @@ export async function initMap(canvas, minimap) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let i = hexAtKm(Math.min(M.wkm - 14, Math.max(13, x * 12.5 + 6)), Math.min(M.hkm - 16, Math.max(15, y * 12.5 + 6))); zonePix.z[y * w + x] = i < 0 ? 2 : M.zone[i]; zonePix.i[y * w + x] = i; }
   addEventListener('resize', resize); resize();
 }
-function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; farOk = false; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
-export function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; for (const c of [cv, base]) { c.width = W * dpr; c.height = H * dpr; } farOk = false; clamp(); dirty(); }
+function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; farOk = near.ok = false; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
+export function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; for (const c of [cv, base]) { c.width = W * dpr; c.height = H * dpr; } farOk = near.ok = false; clamp(); dirty(); }
 export const minZ = () => Math.max(.18, Math.min(W / M.wkm, H / M.hkm) * .94);
 export function clamp() {
   view.z = Math.max(minZ(), Math.min(5.2, view.z)); const hw = W / 2 / view.z, hh = H / 2 / view.z; let [x0, y0, x1, y1] = [0, 0, M.wkm, M.hkm]; if (G?.box) { const b = boxKm(); x0 = b[0] - 160; y0 = b[1] - 160; x1 = b[2] + 160; y1 = b[3] + 160; } const pad = 140 / view.z;
@@ -43,7 +46,7 @@ export function center(h, z) { const x0 = view.x, y0 = view.y, z0 = view.z, x1 =
 export const inView = h => { const x = sx(M.cx[h]), y = sy(M.cy[h]); return x > 60 && x < W - 60 && y > 80 && y < H - 60; };
 /** 重绘：a 仅兵牌与覆盖层 */
 export function dirty(light) { if (!light) dB = true; dA = true; if (!raf) raf = requestAnimationFrame(frame); }
-export function invalidate() { supC = null; miniC = null; farOk = false; dirty(); }
+export function invalidate() { supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
 
 function frame() {
   raf = 0; if (!G || !W) return; if (dB) { drawBase(); dB = false; }
@@ -60,17 +63,29 @@ function drawTiles(c, k) {
   for (let y = 0; y < 5; y++) for (let x = 0; x < 6; x++) { const w = TW / KP * z, h = TH / KP * z, a = X0 + x * w, b = Y0 + y * h; if (a > W || b > H || a + w < 0 || b + h < 0) continue; const t = tile(k, x, y); if (t) c.drawImage(t, a, b, w + .6, h + .6); else { const L = low[k]; c.drawImage(L, x * L.width / 6, y * L.height / 5, L.width / 6, L.height / 5, a, b, w + .6, h + .6); } }
 }
 let wc, wcx;
+/** 一维滑动平均，做三遍接近高斯模糊。Safari 的画布没有 filter，所以自己算 */
+function soft(A, len, rows, step, stride, r = 2) { const o = new Float32Array(len); for (let k = 0; k < rows; k++) { const b = k * stride, g = i => A[b + Math.max(0, Math.min(len - 1, i)) * step]; let s = 0; for (let i = -r; i <= r; i++) s += g(i); for (let i = 0; i < len; i++) { o[i] = s / (r * 2 + 1); s += g(i + r + 1) - g(i - r); } for (let i = 0; i < len; i++) A[b + i * step] = o[i]; } }
 function masks() {
-  const k = G.wx.join(''); if (k === wxKey && snowC != null) return; wxKey = k; const mk = f => { const c = document.createElement('canvas'); c.width = zonePix.w; c.height = zonePix.h; const x = c.getContext('2d'), D = x.createImageData(c.width, c.height); for (let i = 0; i < zonePix.z.length; i++) { D.data[i * 4 + 3] = f(G.wx[zonePix.z[i]]); } x.putImageData(D, 0, 0); const b = document.createElement('canvas'); b.width = c.width; b.height = c.height; const y = b.getContext('2d'); y.filter = 'blur(3px)'; y.drawImage(c, 0, 0); return b; };
+  const k = G.wx.join(''); if (k === wxKey && snowC != null) return; wxKey = k; const mk = f => { const c = document.createElement('canvas'); c.width = zonePix.w; c.height = zonePix.h; const x = c.getContext('2d'), D = x.createImageData(c.width, c.height), A = new Float32Array(zonePix.z.length); for (let i = 0; i < zonePix.z.length; i++) { A[i] = f(G.wx[zonePix.z[i]]); } for (let n = 0; n < 3; n++) { soft(A, c.width, c.height, 1, c.width); soft(A, c.height, c.width, c.width, 1); } A.forEach((v, i) => { D.data[i * 4 + 3] = v; }); x.putImageData(D, 0, 0); return c; };
   snowC = G.wx.some(w => w >= 3) ? mk(w => w >= 3 ? 255 : 0) : null; mudC = G.wx.some(w => w === 1 || w === 2) ? mk(w => w === 2 ? 255 : w === 1 ? 90 : 0) : null; if (!snowC) snowC = false;
 }
-const FAR = .58; let far = null, farOk = false;
+const FAR = .58; let far = null, farOk = false; const near = { c: null, ok: false, x: 0, y: 0, z: 0, w: 0, h: 0 };
 /** 远景：整张地图预先画成一幅，平移缩放时只需贴图 */
 function drawBase() {
-  masks(); if (view.z >= FAR) { paint(bx, base); drawCities(bx, [...vis()], 25 * view.z); return; }
+  masks(); if (view.z >= FAR) { drawNear(); drawCities(bx, [...vis()], 25 * view.z); return; }
   if (!farOk) { far = far || document.createElement('canvas'); const o = { ...view }, w0 = W, h0 = H; W = Math.ceil(M.wkm * FAR); H = Math.ceil(M.hkm * FAR); if (far.width !== W * dpr || far.height !== H * dpr) { far.width = W * dpr; far.height = H * dpr; } view.x = M.wkm / 2; view.y = M.hkm / 2; view.z = FAR; paint(far.getContext('2d'), far); W = w0; H = h0; Object.assign(view, o); farOk = true; }
   bx.setTransform(dpr, 0, 0, dpr, 0, 0); bx.fillStyle = '#1d2a30'; bx.fillRect(0, 0, W, H); bx.imageSmoothingQuality = 'medium'; bx.drawImage(far, sx(0), sy(0), M.wkm * view.z, M.hkm * view.z); drawCities(bx, [...vis()], 25 * view.z);
 }
+/** 近景：比屏幕多画一圈，平移时只需贴图；缩放或内容变化时只画屏幕大小 */
+function drawNear() {
+  const n = near, z = view.z, dx = (n.x - view.x) * z, dy = (n.y - view.y) * z;
+  if (!n.ok || n.z !== z || Math.abs(dx) * 2 > n.w - W || Math.abs(dy) * 2 > n.h - H) {
+    const pan = n.ok && n.z === z, m = !pan || W * H * dpr * dpr > 7e6 ? 0 : .3, w0 = W, h0 = H; n.w = W + Math.round(W * m / 2) * 2; n.h = H + Math.round(H * m / 2) * 2; if (!n.c) n.c = document.createElement('canvas'); const pw = Math.round(n.w * dpr), ph = Math.round(n.h * dpr); if (n.c.width !== pw || n.c.height !== ph) { n.c.width = pw; n.c.height = ph; }
+    n.ok = true; n.x = view.x; n.y = view.y; n.z = z; W = n.w; H = n.h; try { paint(n.c.getContext('2d'), n.c); } finally { W = w0; H = h0; } return blitNear(0, 0);
+  }
+  blitNear(dx, dy);
+}
+function blitNear(dx, dy) { bx.setTransform(1, 0, 0, 1, 0, 0); bx.drawImage(near.c, Math.round((dx - (near.w - W) / 2) * dpr), Math.round((dy - (near.h - H) / 2) * dpr)); bx.setTransform(dpr, 0, 0, dpr, 0, 0); }
 function paint(c, base) {
   const z = view.z, hw = 25 * z; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a30'; c.fillRect(0, 0, W, H);
   c.imageSmoothingQuality = 'high'; drawTiles(c, 's');
@@ -107,6 +122,7 @@ function drawLayer(c, L, me) {
   const k = V.layer, fill = (f) => { const B = new Map(); for (const i of L) { const q = f(i); if (q) (B.get(q) || B.set(q, []).get(q)).push(i); } for (const [q, l] of B) { c.beginPath(); for (const i of l) hexPath(c, i, 1.01); c.fillStyle = q; c.fill(); } };
   if (k === 'army') { const A = new Map(); for (const u of S.divs(me)) { const q = armyOf(u); if (q) A.set(u.h, `hsla(${q.id * 137.5 % 360},62%,58%,.5)`); } fill(i => A.get(i)); }
   else if (k === 'sup') { supC = supC || supplyMap(me).D; fill(i => !M.land[i] || G.own[i] !== me ? null : supC[i] > 1e8 ? 'rgba(20,16,30,.62)' : heat(Math.round(Math.min(1, supC[i] / 46) * 10) / 10)); }
+  else if (k === 'chg') { chgC = chgC || [weekAgo()]; const o = chgC[0]; if (o) fill(i => !M.land[i] || o[i] === G.own[i] ? null : G.own[i] === me ? 'rgba(255,205,70,.62)' : 'rgba(214,40,24,.66)'); }
   else if (k === 'wx') fill(i => M.land[i] ? ['rgba(214,180,80,.28)', 'rgba(110,140,90,.36)', 'rgba(96,62,30,.55)', 'rgba(200,220,235,.42)', 'rgba(120,160,215,.58)'][G.wx[M.zone[i]]] : null);
   else if (k === 'fort') fill(i => G.fort[i] >= 1 && (G.own[i] === me || det(i) >= 2) ? `rgba(196,120,30,${(.18 + Math.floor(G.fort[i]) * .15).toFixed(2)})` : null);
   else if (k === 'ter') fill(i => [null, 'rgba(226,206,140,.6)', 'rgba(150,176,96,.65)', 'rgba(52,96,52,.72)', 'rgba(164,130,86,.66)', 'rgba(108,84,70,.8)', 'rgba(84,140,136,.68)', 'rgba(180,90,70,.7)', 'rgba(150,50,40,.8)', null][M.ter[i]]);
