@@ -61,3 +61,4 @@ test('合力突围：只动点名的被围部队，读档后也有效；后路�
   T.fdist(0); const E = Sup.neck(0); assert.ok(S.divs(0).some(u => E[u.h] >= 0) && E.every((v, h) => v < 0 || S.G.own[h] === 0));
 });
 test('被围周数：玩家回合中途刷新不会多算', () => { start('barb'); for (let i = 0; i < 3; i++) side(); while (S.G.side !== 1) side(); const L = S.divs(1).filter(u => u.iso); assert.ok(L.length); const a = L.map(u => u.iso); Sup.isoCheck(1, 1); Sup.isoCheck(1, 1); assert.deepEqual(L.map(u => u.iso), a); });
+test('剧本开局：芬兰参战期间，芬兰本土和赫尔辛基归轴心国', () => { for (const sid of ['barb', 'typh', 'blau', 'uran', 'zita', 'bagr']) { start(sid); assert.equal(S.G.own[M.city.helsinki.h], 0, sid); } });

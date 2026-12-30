@@ -6,7 +6,7 @@ import * as S from './state.js';
 import { G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
 import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
-import { depots, field, network, supplyMap } from './supply.js';
+import { depots, field, network, supplyMap, isoCheck } from './supply.js';
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
 import { rosters, order, prep, center, troops } from './army.js';
@@ -199,6 +199,7 @@ function* jab(u, P, es, pf) {
 export function* breakoutBy(s, ids, ok = () => true) {
   fdist(s); fdist(1 - s); rc.v = -1; rc.m.clear(); (X.supd = X.supd || [null, null])[s] = supplyMap(s).D; // 读档后可能还没有算过补给
   try { ONLY = new Set(S.divs(s).filter(u => u.iso && ids.includes(u.id) && ok(u)).map(u => u.id)); if (ONLY.size) yield* breakout(s, 1); } finally { ONLY = null; }
+  isoCheck(s, 1); // 由执行方更新被围状态，联机时随差量发给队友
 }
 /** 被围部队向最近的有补给地带突围 */
 function* breakout(s, ask = 0) {

@@ -181,7 +181,7 @@ export function newGame(sid, opt = {}) {
     const F = B.finn && [[-500, -500], ...poly(B.finn), [poly(B.finn).at(-1)[0] + 10, -500]];
     for (let i = 0; i < M.N; i++) {
       let o = inPoly(M.cx[i], M.cy[i], W) ? 0 : 1;
-      if (B.finn && M.lat[i] > 59.9) o = inPoly(M.cx[i], M.cy[i], F) ? 0 : 1;
+      if (B.finn && M.lat[i] > 59.9) o = inPoly(M.cx[i], M.cy[i], F) || (M.cty[i] === 'F' && M.cx[i] <= F[1][0]) ? 0 : 1; // 战线以西的芬兰本土始终归芬兰
       G.own[i] = o;
     }
     for (const [s, p] of B.pocketPoly || []) { const q = poly(p); for (let i = 0; i < M.N; i++) if (inPoly(M.cx[i], M.cy[i], q)) G.own[i] = s; }
