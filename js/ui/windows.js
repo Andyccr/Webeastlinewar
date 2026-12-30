@@ -19,6 +19,7 @@ import { cands } from '../engine/cmd.js';
 import { armyOf, armies, prepMul, orderText } from '../engine/army.js';
 import { armyWin } from './armies.js';
 import { FOC, mobOn, mobMul, needs } from '../engine/mob.js';
+import { offers, leaving, delayCost, FROM, DELAY, MAXD } from '../engine/theater.js';
 import { strays } from '../engine/army.js';
 import { may } from '../engine/cmd.js';
 import { V, det, selUnits, blur, saveOpt } from './view.js';
@@ -145,12 +146,17 @@ function prod() {
   return { t: '生产与人力', w: 960, h };
 }
 // ---------- 增援与组建 ----------
+function theater(s, P) {
+  const O = offers(s).filter(o => o.left > 0 || o.open), L = leaving(s), F = FROM[s], w = O.find(o => o.back)?.back;
+  return `${O.length ? `<h3 class="sec">从${F}抽调</h3><table><thead><tr><th>部队<th class="r">还可抽调<th class="r">行政点<th></tr></thead>${O.map(o => `<tr><td>${o.t}<td class="r n">${o.left}<td class="r n">${o.ap}<td class="r"><button class="sm" data-a="call:${o.k}" ${!o.open || !o.left || P.ap < o.ap ? 'disabled' : ''}>抽调</button></tr>`).join('')}</table><p class="mu">四周后到达，接近满员，也比新组建的部队有经验。${s ? '远东部队不必归还，但抽走一支就少一支。' : `到达 ${w || 26} 周后要归还西线。活着回去以后可以再次抽调，损失掉的就没有了。`}</p>` : ''}
+  ${L.length ? `<h3 class="sec">预定调离东线</h3><table>${L.map(x => `<tr><td class="n" style="white-space:nowrap">${S.iso(x.t)}<td>${x.u ? `<button class="sm" data-a="gounit:${x.u.id}">${esc(x.n)}</button>` : esc(x.n)}${x.home ? ' <span class="mu">归还</span>' : ''}<td class="r"><button class="sm" data-a="delay:${x.key}" ${x.d >= MAXD || P.ap < delayCost(x) ? 'disabled' : ''}>${x.d >= MAXD ? '不能再推迟' : `推迟 ${DELAY} 周（${delayCost(x)} 点）`}</button></tr>`).join('')}</table>` : ''}`;
+}
 function rein() {
   const s = me(), P = G.pool[s], y = S.ym(); const L = G.rein.filter(r => r.s === s).sort((a, b) => a.t - b.t), by = new Map(); const nm = r => { if (r.n) return r.n; try { return S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n; } catch { return r.k; } };
   for (const r of L) (by.get(r.t) || by.set(r.t, []).get(r.t)).push(r.k?.includes('*') ? S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n.replace(/第\d+/, '新编') : nm(r));
   const B = BUILD[s].filter(b => S.inYm(b[2], b[3], y));
-  return { t: '增援与组建', w: 900, h: `${G.box ? `<p class="mu">${conq() ? '局部剧本的征服模式会持续获得少量补充部队，但不能自行组建。' : '局部剧本没有增援，也不能组建新部队。'}</p>` : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => `<tr><td>${TOE[b[0]].n}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n">${b[1]}<td class="r"><button class="sm" data-a="build:${b[0]}" ${P.ap < b[1] ? 'disabled' : ''}>组建</button></tr>`).join('')}</table>
-  <h3 class="sec">预定到达</h3><table>${[...by].slice(0, 40).map(([t, l]) => `<tr><td class="n" style="white-space:nowrap;vertical-align:top">${S.iso(t)}<td>${l.map(esc).join('、')}</tr>`).join('') || '<tr><td class="mu">没有预定的增援。</tr>'}</table>${s === 0 && G.wd?.some(w => w.t >= G.turn) ? `<h3 class="sec">预定调离东线</h3><table>${G.wd.filter(w => w.t >= G.turn).map(w => `<tr><td class="n">${S.iso(w.t)}<td>${w.l.map(k => { const a = G.air.find(x => x.k === k); return a ? a.n : S.parseTok(k, 0, new Set(), S.ym(w.t)).n; }).map(esc).join('、')}</tr>`).join('')}</table>` : ''}`}` };
+  return { t: '增援与组建', w: 900, h: `${G.box ? `<p class="mu">${conq() ? '局部剧本的征服模式会持续获得少量补充部队，但不能自行组建。' : '局部剧本没有增援，也不能组建新部队。'}</p>` : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => `<tr><td>${TOE[b[0]].n}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n">${b[1]}<td class="r"><button class="sm" data-a="build:${b[0]}" ${P.ap < b[1] ? 'disabled' : ''}>组建</button></tr>`).join('')}</table>${theater(s, P)}
+  <h3 class="sec">预定到达</h3><table>${[...by].slice(0, 40).map(([t, l]) => `<tr><td class="n" style="white-space:nowrap;vertical-align:top">${S.iso(t)}<td>${l.map(esc).join('、')}</tr>`).join('') || '<tr><td class="mu">没有预定的增援。</tr>'}</table>`}` };
 }
 // ---------- 损失 ----------
 function loss() {
@@ -246,7 +252,7 @@ export function dossier(id) {
   const u = S.U(id); if (!u) return { t: '部队', h: '<p class="mu">该部队已不存在。</p>' }; const own = u.s === me(), d = own ? 4 : det(u.h); if (u.t === 'hq') return hqd(u, own);
   const T = TOE[u.t], b = v => blur(v, u, d), q = S.hqOf(u), E = Object.keys({ ...T.el, ...u.el }).filter(e => (T.el[e] || u.el[e]) && e !== 'sup');
   let h = `<div class="row" style="align-items:flex-start;gap:16px;flex-wrap:nowrap;margin-bottom:12px">${badge(u, 74, d)}<div style="flex:1">${kv([['进攻战力', b(S.cv(u, 'a')).toFixed(1)], ['防御战力', b(S.cv(u, 'd')).toFixed(1)], ['人员', nf(b(S.men(u)))], ['坦克', nf(b(S.tanks(u)))], ['火炮', nf(b(S.guns(u)))], ...(own ? [['士气', Math.round(u.mor)], ['经验', Math.round(u.exp)], ['机动力', `${Math.floor(u.mp)}/${u.mpm}`]] : [])])}</div></div>`;
-  if (own) { h += `<div class="two"><table>${[['满员率', S.pct(u) * 100], ['补给', u.sup], ['油料', u.fuel], ['弹药', u.amm]].map(([n, v]) => `<tr><td>${n}<td>${bar(v, col(v))}${N(Math.round(v))}</tr>`).join('')}</table><table><tr><td>疲劳<td>${bar(u.fat, col(100 - u.fat * 1.3))}${N(Math.round(u.fat))}</tr><tr><td>战绩<td class="n">${u.w} 胜 ${u.l} 负</tr><tr><td>状态<td>${STN[u.st] || '正常'}${u.iso ? `，<span class="bad">已被围 ${u.iso} 周</span>` : ''}</tr><tr><td>上级<td>${q ? `<button class="sm" data-a="dossier:${q.id}">${esc(q.n)}</button>` : '无'} ${st.re === u.id ? '' : `<button class="sm" data-a="rehq:${u.id}">改隶</button>`}</tr></table></div>`;
+  if (own) { h += `<div class="two"><table>${[['满员率', S.pct(u) * 100], ['补给', u.sup], ['油料', u.fuel], ['弹药', u.amm]].map(([n, v]) => `<tr><td>${n}<td>${bar(v, col(v))}${N(Math.round(v))}</tr>`).join('')}</table><table><tr><td>疲劳<td>${bar(u.fat, col(100 - u.fat * 1.3))}${N(Math.round(u.fat))}</tr><tr><td>战绩<td class="n">${u.w} 胜 ${u.l} 负</tr><tr><td>状态<td>${STN[u.st] || '正常'}${u.iso ? `，<span class="bad">已被围 ${u.iso} 周</span>` : ''}${u.bk ? `，${S.iso(Math.max(u.bk, G.turn))} 归还西线` : ''}</tr><tr><td>上级<td>${q ? `<button class="sm" data-a="dossier:${q.id}">${esc(q.n)}</button>` : '无'} ${st.re === u.id ? '' : `<button class="sm" data-a="rehq:${u.id}">改隶</button>`}</tr></table></div>`;
     if (st.re === u.id) { const L = G.u.filter(x => x.t === 'hq' && x.s === u.s && !x.dead && x.h >= 0 && x.lv <= 2 && x.id !== u.hq).map(x => [dist(x.h, u.h), x]).sort((a, b) => a[0] - b[0]).slice(0, 8); h += `<h3 class="sec">改隶（1 行政点）</h3><table>${L.map(([k, x]) => `<tr><td>${esc(x.n)}<td class="mu">${esc(S.leaderOf(x)?.n || '')}<td class="r n ${k > S.cmdRange(x) ? 'bad' : ''}">${k * 25} 公里<td class="r"><button class="sm" data-a="doRe:${u.id}:${x.id}">改隶</button></tr>`).join('')}</table>`; } }
   if (d >= 3) h += `<h3 class="sec">${T.n}编制</h3><table class="toe"><thead><tr><th>装备<th>类别<th class="r">现有<th class="r">编制<th></tr></thead>${E.sort((a, b) => EQ[a].cat < EQ[b].cat ? -1 : 1).map(e => { const n = b(u.el[e] || 0), t = T.el[e] || 0; return `<tr><td>${EQ[e].n}<td class="mu">${CATN[EQ[e].cat]}<td class="r n">${nf(n)}<td class="r n">${t || '代用'}<td>${bar(t ? n / t * 100 : 100, t ? col(n / t * 100) : '#4f86c6')}</tr>`; }).join('')}</table>`;
   if (own) {
@@ -268,6 +274,7 @@ on({
   rehq: ([id]) => { st.re = +id; draw(); }, doRe: async ([a, b]) => { st.re = 0; if (!(await V.do('reassign', [+a, +b])).err) toast('改隶完成'); },
   doLd: async ([id, i]) => { const u = S.U(+id), r = await V.do('leader', [+id, cands(u)[+i]?.n]); if (!r.err) toast(`${r.n}就任${u.n}`); },
   addsu: async ([id, k]) => { if (!(await V.do('addsu', [+id, k])).err) toast(`${SU[k].n}配属${S.U(+id).n}`); },
+  call: async ([k]) => { if (!(await V.do('call', [k])).err) toast('命令已发出，四周后到达'); }, delay: async ([k]) => { if (!(await V.do('delay', [/^\d+$/.test(k) ? +k : k])).err) toast(`调离推迟 ${DELAY} 周`); },
   build: async ([t]) => { if (!(await V.do('build', [t])).err) toast(`${TOE[t].n}开始组建，三周后到达`); },
   batrep: ([id]) => { const r = G.battles.find(x => x.id === +id); if (r) open('batrep', () => batrep(r)); },
   dossier: ([id], t, e) => { e?.preventDefault(); open('dos', () => dossier(+id)); },

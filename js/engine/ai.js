@@ -1,6 +1,7 @@
 // 电脑指挥官：态势评估 -> 突破 -> 纵深穿插与合围 -> 布线防御/后撤 -> 司令部与行政
 import { ready, resRange, helpCV } from './reserve.js';
 import { M, TER, nbs, dist, within, dirTo } from './geo.js';
+import { aiTheater } from './theater.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { SCEN } from '../data/scen.js';
 import * as S from './state.js';
@@ -340,6 +341,7 @@ function admin(s) {
   if (s === 1 && y >= '4211') { const by = new Map(); for (const u of S.divs(1)) if (['sr42', 'sr43', 'sg43'].includes(u.t) && (D[u.h] >= 1)) (by.get(u.h) || by.set(u.h, []).get(u.h)).push(u); for (const l of by.values()) if (l.length >= 3) mergeCorps(l.slice(0, 3)); }
   // 撤换庸将
   if (P.ap > 40) { const q = G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.lv >= 2 && u.lv < 4).map(u => [u, S.leaderOf(u)]).filter(x => x[1]).sort((a, b) => sc(a[1]) - sc(b[1]))[0]; if (q && sc(q[1]) < 20) { const L = { ...q[1] }; const n = S.mkLeader(s, null, q[1].r); for (const k of ['ini', 'adm', 'inf', 'mech', 'mor']) n[k] = Math.min(8, Math.max(n[k], L[k] + 1)); if (P.ap >= leaderCost(q[0], n)) changeLeader(q[0], n); } }
+  aiTheater(s);
   // 组建
   if (!G.box) for (let i = 0; i < 4; i++) { const o = BUILD[s].filter(b => S.inYm(b[2], b[3], y) && b[1] <= P.ap - 25 && !['sfr', 'gs', 'sk41', 'sc41', 'sab'].includes(b[0])); if (!o.length || P.men < 120000 || P.arm < 40000 || S.divs(s).length > (s ? 420 : 260)) break; const b = rng.pick(o); buildUnit(s, b[0], b[1]); }
 }

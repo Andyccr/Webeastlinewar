@@ -12,6 +12,7 @@ import { mission, MISSION, setDir } from './air.js';
 import { isoCheck } from './supply.js';
 import { fdist, evacuate, mergeCorps, changeLeader, leaderCost, reassign, buildUnit } from './turn.js';
 import { suggest } from './ai.js';
+import { request, delay } from './theater.js';
 import { FOC, mobOn, setFoc } from './mob.js';
 import { armyOf, isArmy, setOrder, makeArmy, joinArmy, mergeArmy, strays, regroup } from './army.js';
 
@@ -57,6 +58,8 @@ const C = {
   leader([id, n], w) { const u = S.U(id); if (!may(u, w) || u.t !== 'hq') return E(NOT); const c = cands(u).find(l => l.n === n); if (!c) return E('人选已不可用'); if (G.pool[w.s].ap < leaderCost(u, c)) return E('行政点不足'); const l = c.id ? c : S.mkLeader(u.s, c.n, c.r), e = changeLeader(u, l); return e ? E(e) : { n: l.n }; },
   addsu([id, k], w) { const u = S.U(id), P = G.pool[w.s], T = Object.hasOwn(SU, k) ? SU[k] : null; if (!may(u, w) || u.t !== 'hq' || !T || T.s !== w.s) return E(NOT); const tot = Object.values(u.su || {}).reduce((a, b) => a + b, 0); if (tot >= 12 || (u.su?.[k] || 0) >= 4 || P.ap < 2 || P.arm < T.c * 10) return E('行政点、军备或名额不足'); P.ap -= 2; P.arm -= T.c * 10; u.su = u.su || {}; u.su[k] = (u.su[k] || 0) + 1; return {}; },
   build([t], w) { const b = BUILD[w.s].find(x => x[0] === t && S.inYm(x[2], x[3])); if (!b || G.box) return E('现在不能组建这种部队'); const e = buildUnit(w.s, t, b[1]); return e ? E(e) : {}; },
+  call([k], w) { const e = typeof k === 'string' ? request(w.s, k) : '无效的部队'; return e ? E(e) : {}; },
+  delay([k], w) { const e = delay(w.s, k); return e ? E(e) : {}; },
   focus([k], w) { if (!mobOn()) return E('局部剧本不能调整动员重点'); if (k !== null && k !== 'bal' && !Object.hasOwn(FOC, k)) return E('无效的动员重点'); setFoc(w.s, k); return {}; },
   order([id, o, h], w) { const q = S.U(id); if (!may(q, w)) return E(NOT); const e = setOrder(q, o, h ?? -1); return e ? E(e) : {}; },
   suggest(a, w) { const n = suggest(w.s, q => may(q, w)); return n ? { n } : E('没有可以安排任务的集团军'); },

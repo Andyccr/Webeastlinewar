@@ -123,3 +123,11 @@ test('空军长期任务：每周执行，专门支援的航空队只参加该�
   for (const x of S.G.air) for (const y of x.w) y.fat = 0; const q = Ar.armies(s).map(q => [q, S.divs(s).filter(u => Ar.armyOf(u)?.id === q.id)]).filter(x => x[1].length), at = L => Math.min(...L.map(u => dist(u.h, a.h))), near = q.filter(x => at(x[1]) <= 20)[0]; Cmd.run('airdir', [a.id, { k: 'army', id: near[0].id }], w);
   const h = near[1].sort((x, y) => dist(x.h, a.h) - dist(y.h, a.h))[0].h; assert.ok(Ai.groundSupport(s, h)[0]?.by.includes(a.n)); const far = [...Array(M.N).keys()].find(j => M.land[j] && dist(j, a.h) <= 12 && near[1].every(u => dist(u.h, j) > 4)); if (far != null) assert.ok(!Ai.groundSupport(s, far)[0]?.by.includes(a.n));
 });
+test('战区调动：扣行政点和名额，四周后到达，到期归还，推迟最多两次；局部剧本不开放', async () => {
+  const H = await import('../js/engine/theater.js'), w = { s: 0, p: null }, step = () => { T.endSide(); T.beginSide(); T.endSide(); T.beginSide(); S.G.pool[0].ap = 300; S.G.pool[0].men = 5e5; }; start('blau'); const G = S.G, P = G.pool[0], n = H.stock(0).i; P.ap = 10; assert.ok(Cmd.run('call', ['i'], w).err); assert.ok(Cmd.run('call', ['constructor'], w).err); P.ap = 100;
+  assert.ok(!Cmd.run('call', ['i'], w).err); assert.equal(P.ap, 75); assert.equal(H.stock(0).i, n - 1); for (let i = 0; i < 5; i++) step(); const u = G.u.find(x => x.th === 'i'); assert.ok(u && !u.dead && S.men(u) > 8000); const t = u.bk;
+  assert.ok(!Cmd.run('delay', [u.id], w).err); assert.equal(u.bk, t + 8); assert.ok(!Cmd.run('delay', [u.id], w).err); assert.ok(Cmd.run('delay', [u.id], w).err);
+  u.bk = G.turn + 1; u.iso = 0; step(); if (!u.dead) step(); assert.equal(u.dead, 'wd'); assert.equal(H.stock(0).i, n);
+  const L = H.leaving(0).filter(x => !x.home); if (L.length) { const x = L[0]; P.ap = 300; assert.ok(!Cmd.run('delay', [x.key], w).err); assert.equal(H.leaving(0).find(y => y.key === x.key).t, x.t + 8); }
+  start('road'); assert.ok(Cmd.run('call', ['i'], w).err);
+});

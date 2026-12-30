@@ -1,4 +1,5 @@
 // 回合流程、天气、事件、增援、胜负
+import { arrive, goHome } from './theater.js';
 import { marchAll } from './march.js';
 import { honor, pool } from './deeds.js';
 import { week } from './chron.js';
@@ -69,10 +70,11 @@ function spawn(s, tok, str, hint) {
 export { spawn };
 function reinforce(s) {
   const names = []; const now = G.rein.filter(r => r.s === s && r.t <= G.turn); G.rein = G.rein.filter(r => !now.includes(r));
-  for (const r of now) { if (!r.free && ((r.c === 'R' && G.ev.rom) || (r.c === 'I' && G.ev.ita) || (r.c === 'H' && G.ev.hun))) continue; const u = r.toe ? buildArrive(r) : spawn(s, r.k, r.str); if (u) names.push(u.n); else if (r.tries < 4 || !r.tries) { r.tries = (r.tries || 0) + 1; r.t = G.turn + 1; G.rein.push(r); } }
+  for (const r of now) { if (!r.free && ((r.c === 'R' && G.ev.rom) || (r.c === 'I' && G.ev.ita) || (r.c === 'H' && G.ev.hun))) continue; const u = r.toe ? buildArrive(r) : spawn(s, r.k, r.str); if (u && r.th) arrive(u, r); if (u) names.push(u.n); else if (r.tries < 4 || !r.tries) { r.tries = (r.tries || 0) + 1; r.t = G.turn + 1; G.rein.push(r); } }
   if (!G.box || conq()) for (const [a, b, sd, k, n, str] of RATES) if (sd === s && S.inYm(a, b)) { const lim = s ? (ym() < '4301' ? 440 : 330) : 230; const f = (G.human[s] ? [1.15, 1, .9][G.diff] : [.9, 1, 1.1][G.diff]) * Math.max(0, Math.min(1, (lim - S.divs(s).length) / 80)); const c = rng.round(n * f * (G.box ? .3 : 1)); for (let i = 0; i < c; i++) { const u = spawn(s, k, str); if (u) names.push(u.n); } }
   if (names.length) log('rein', s, `增援到达 ${names.length} 个单位：${names.slice(0, 6).join('、')}${names.length > 6 ? ' 等' : ''}`);
   for (const w of G.wd || []) if (w.t === G.turn && s === 0) for (const k of w.l) { const a = G.air.find(x => x.k === k); if (a) { G.air.splice(G.air.indexOf(a), 1); log('rein', 0, `${a.n}调往地中海战区`); continue; } const p = S.parseTok(k, 0, new Set(), ym()); const u = G.u.find(x => !x.dead && x.s === 0 && x.n === p.n); if (u && !u.iso) { log('rein', 0, `${u.n}调往西线`, u.h); removeUnit(u, 'wd'); } }
+  goHome(s, removeUnit);
 }
 /** 要地告急：敌军逼近时就地组建守备部队（每城一次） */
 const ALARM = { berlin: [0, 'vg44', 'vg44', 'vg44'], konigsberg: [0, 'vg44', 'vg44'], breslau: [0, 'vg44', 'vg44'], budapest: [0, 'vg44'], moscow: [1, 'sr41b', 'sr41b', 'sr41b'], leningrad: [1, 'sr41b', 'sr41b'], stalingrad: [1, 'sr41b', 'sr41b'], kiev: [1, 'sr41b'], odessa: [1, 'sr41b'] };
