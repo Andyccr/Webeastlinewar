@@ -75,7 +75,7 @@ export function supplyPhase(s) {
     }
     q.st = Math.max(0, q.st - need * Math.min(1, r));
     for (const u of us) {
-      const w = G.wx[M.zone[u.h]], d = D[u.h] / [1, 1.2, 2, 1.2, 1.45][w]; let f = r * (d <= 8 ? 1 : Math.max(.3, 1 - (d - 8) / 60)) * (.4 + .6 * tf) * [1, .97, .75, .93, .84][w];
+      const w = G.wx[M.zone[u.h]], d = D[u.h] / [1, 1.2, 2, 1.2, 1.45][w]; let f = r * (d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : 28))) * (.4 + .6 * tf) * [1, .97, .75, .93, .84][w];
       f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
     }
   }

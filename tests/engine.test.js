@@ -50,3 +50,8 @@ test('命令：拒绝越权、越界和非法参数', () => { start('barb'); con
 test('联机同步：差量还原后与房主一致', async () => {
   globalThis.location ??= { search: '' }; const Sy = await import('../js/net/sync.js'); start('road'); const f0 = Sy.full(); let host = S.G; const D = []; for (let i = 0; i < 5; i++) { for (const _ of A.aiTurn(S.G.side)) if (S.rng.f() < .05) { const d = Sy.diff(); if (d) D.push(JSON.stringify(d)); } T.endSide(); T.beginSide(); D.push(JSON.stringify(Sy.diff())); } assert.equal(Sy.diff(), null);
   const strip = t => { const o = JSON.parse(t); delete o.rs; return o; }, a = strip(Save.pack()); Sy.load(f0); for (const d of D) Sy.apply(JSON.parse(d)); assert.notEqual(S.G, host); assert.deepEqual(strip(Save.pack()), a); sane('客人'); });
+test('被围头一周还有大半机动力，之后减半以上；电脑会带被围部队突围', () => {
+  start('uran'); const avg = (u, k) => { u.iso = k; let t = 0; for (let i = 0; i < 60; i++) t += V.calcMP(u); return t / 60; };
+  const u = S.divs(0).find(u => S.toe(u).mob === 'foot' && u.sup > 60), a = avg(u, 0), b = avg(u, 2), c = avg(u, 3); u.iso = 0; assert.ok(b > a * .6 && b < a * .8, `${a} ${b}`); assert.ok(c < a * .55, `${a} ${c}`);
+  start('uran'); let out = 0, seen = 0; for (let i = 0; i < 24 && !S.G.over; i++) { const w = S.G.side === 0 ? S.divs(0).filter(u => u.iso === 2).map(u => [u, u.h]) : []; side(); for (const [u, h] of w) { seen++; if (!u.dead && u.h !== h) out++; } } assert.ok(seen > 0 && out > seen * .25, `${out}/${seen}`);
+});

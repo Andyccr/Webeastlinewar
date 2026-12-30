@@ -14,8 +14,8 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
-const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0 };
-export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, hm: .9, rsv: 1 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
+const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0 };
+export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 const mine = s => { const L = S.divs(s); return ONLY ? L.filter(u => ONLY.has(u.id)) : L; };
 export function posture(s) { if (FORCE) return FORCE; const p = posture0(s), w = W[s]; const early = p.ex < .2 && G.diff !== 2; return { att: p.att * w.att, ex: early ? p.ex : p.ex * w.ex, wd: p.wd * w.wd }; }
@@ -146,15 +146,15 @@ function targets(s, pf) {
 }
 const rc = { v: -1, m: new Map() };
 function reachC(u) { const k = u.id + '|' + u.h + '|' + Math.round(u.mp * 4); if (rc.v !== G.turn * 2 + G.side) { rc.v = G.turn * 2 + G.side; rc.m.clear(); } let r = rc.m.get(k); if (!r) { r = reach([u]); rc.m.set(k, r); } return r; }
-function planAttack(s, h, minR, pass) {
+function planAttack(s, h, minR, pass, grp) {
   const es = 1 - s, P0 = posture(s), N = nbs(h).filter(j => passable(j) && !S.enemyAt(j, s)); if (!N.length) return null;
   const w = G.wx[M.zone[h]]; const d = Math.max(.05, S.defCV(h, es)) * (combatAt(h, es).every(u => u.iso) ? .8 : 1); const wf = [1, .95, .72, .95, .85][w];
   minR *= ZN[h] ? W[s].zone : P0.ex > 1 ? 1 : W[s].off;
   const free = new Map(N.map(j => [j, STACK - stackPts(j)])); const C = []; const near = new Set(within(h, 9));
   for (const u of mine(s)) {
-    if (!good(u) || u.fat > (s ? 42 : 58) || !near.has(u.h) || u.sup < 25 || (isM(u) && u.fuel < 12) || (u.c === 'F' && M.lat[h] < 60.25) || (u.st === 1 && dist(u.h, h) > 1) || dist(u.h, h) * 2 > u.mp + 2) continue;
+    if (!good(u) || (grp ? !grp.has(u.id) || u.fat > 80 : u.fat > (s ? 42 : 58) || u.sup < 25) || !near.has(u.h) || (isM(u) && u.fuel < 12) || (u.c === 'F' && M.lat[h] < 60.25) || (u.st === 1 && dist(u.h, h) > 1) || dist(u.h, h) * 2 > u.mp + 2) continue;
     const dl = u.mp >= atkCost(u, true); let best = -1, bc = 1e9;
-    if (dirTo(u.h, h) >= 0 && u.mp >= atkCost(u, false)) { best = u.h; bc = 0; } else { if (X.zoc[es][u.h] && combatAt(u.h, s).length === 1 && !nbs(u.h).some(x => N.includes(x) && combatAt(x, s).length)) { let e = 0; for (const x of nbs(u.h)) e += S.combatAt(x, es).length; if (e > (P0.ex > 1 ? 2 : 0)) continue; } const R = reachC(u); for (const j of N) { const r = R.get(j); if (!r || free.get(j) < TOE[u.t].sz) continue; const rem = u.mp - r.c; if (rem < atkCost(u, false)) continue; const c = r.c + (riverPen(j, h) - 1) * -14; if (c < bc) { bc = c; best = j; } } }
+    if (dirTo(u.h, h) >= 0 && u.mp >= atkCost(u, false)) { best = u.h; bc = 0; } else { if (!grp && X.zoc[es][u.h] && combatAt(u.h, s).length === 1 && !nbs(u.h).some(x => N.includes(x) && combatAt(x, s).length)) { let e = 0; for (const x of nbs(u.h)) e += S.combatAt(x, es).length; if (e > (P0.ex > 1 ? 2 : 0)) continue; } const R = reachC(u); for (const j of N) { const r = R.get(j); if (!r || free.get(j) < TOE[u.t].sz) continue; const rem = u.mp - r.c; if (rem < atkCost(u, false)) continue; const c = r.c + (riverPen(j, h) - 1) * -14; if (c < bc) { bc = c; best = j; } } }
     if (best < 0) continue; const rem = u.mp - (best === u.h ? 0 : reachC(u).get(best).c); C.push({ u, m: isM(u) ? 1 : 0, j: best, v: cv(u, 'a') * riverMul({ h: best }, h), del: rem >= atkCost(u, true), c: bc });
   }
   if (!C.length) return null; const goal = d * minR / wf;
@@ -200,12 +200,33 @@ function* breakout(s) {
   const es = 1 - s, sd = X.supd?.[s]; const L = mine(s).filter(u => u.iso && good(u)); if (!L.length || !sd) return;
   const T = new Float32Array(M.N).fill(1e9); const Q = field(s, new Map([...depots(s)].map(([h]) => [h, 0]))).D; let f = [], k = 0; for (let i = 0; i < M.N; i++) if (Q[i] < 60) { T[i] = 0; f.push(i); }
   while (f.length) { k++; const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && T[j] > 1e8 && passable(j)) { T[j] = k; n.push(j); } } f = n; }
+  if (W[s].bo) yield* punch(s, L, T);
   const big = c => { const x = M.cityAt.get(c); return x && x.vp >= 8; };
   for (const u of L.sort((a, b) => T[a.h] - T[b.h])) {
-    if (T[u.h] > 12 || (big(u.h) && combatAt(u.h, s).length < 3)) continue;
+    if (T[u.h] > (W[s].bo ? 60 : 12) || (big(u.h) && combatAt(u.h, s).length < 3)) continue;
     // 先打开缺口
     const tg = nbs(u.h).filter(j => combatAt(j, es).length && T[j] < T[u.h]); for (const j of tg) { const us = combatAt(u.h, s).filter(v => canAttack(v, j, false)); if (us.length && estimate(us, j, false).r > 1.7) { const rep = attack(us, j, { delib: false }); if (rep) yield { k: 'battle', rep }; break; } }
     if (u.dead || u.h < 0) continue; const R = reach([u]); let b = -1, bs = T[u.h]; for (const [h, r] of R) if (canStack(h, [u]) && T[h] + r.c * .01 < bs) { bs = T[h] + r.c * .01; b = h; } if (b >= 0 && b !== u.h) { const f0 = u.h, r = moveStack([u], b, R); if (r) yield { k: 'move', u, f: f0, path: r.path }; }
+  }
+}
+/** 一个包围圈里的部队合力在离友军最近的方向上打开缺口 */
+function* punch(s, L, T) {
+  const es = 1 - s, left = new Set(L);
+  while (left.size) {
+    const g = [left.values().next().value]; left.delete(g[0]); for (const a of g) for (const b of left) if (dist(a.h, b.h) <= 3) { left.delete(b); g.push(b); }
+    const ids = new Set(g.map(u => u.id));
+    for (let k = 0; k < 5; k++) {
+      const c = new Set(); for (const u of g) if (!u.dead && u.h >= 0) for (const j of nbs(u.h)) if (combatAt(j, es).length && T[j] <= T[u.h]) c.add(j);
+      let hit = 0; for (const h of [...c].map(h => [T[h] * 1.5 + S.defCV(h, es) * .15, h]).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1])) {
+        const pl = planAttack(s, h, W[s].bo, 9, ids); if (!pl) continue;
+        for (const [u, j] of pl.moves) if (u.h !== j) { const R = reach([u]); if (R.has(j) && canStack(j, [u])) { const f = u.h, r = moveStack([u], j, R); if (r) yield { k: 'move', u, f, path: r.path }; } }
+        const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, h) >= 0 && canAttack(u, h, pl.delib)); if (!us.length || !combatAt(h, es).length || estimate(us, h, pl.delib).r < W[s].bo * .85) continue;
+        const rep = attack(us, h, { delib: pl.delib }); if (!rep) continue; hit = 1; yield { k: 'battle', rep };
+        if (rep.win && !combatAt(h, es).length) for (const u of us.filter(u => !u.dead && u.mp > 2).sort((a, b) => b.mp - a.mp).slice(0, 2)) { const R = reach([u]); if (R.has(h) && canStack(h, [u])) { const f = u.h, r = moveStack([u], h, R); if (r) yield { k: 'move', u, f, path: r.path }; } }
+        break;
+      }
+      if (!hit) break;
+    }
   }
 }
 /** 步兵跟进：填占敌方撤空的地带，保持正面连贯 */
