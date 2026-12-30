@@ -14,15 +14,15 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
-const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6 };
-export const W = [{ ...BASE, ex: 1, lim: .85, risk: 1.6, cut: 1.2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
+const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0 };
+export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, hm: .9, rsv: 1 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 const mine = s => { const L = S.divs(s); return ONLY ? L.filter(u => ONLY.has(u.id)) : L; };
 export function posture(s) { if (FORCE) return FORCE; const p = posture0(s), w = W[s]; const early = p.ex < .2 && G.diff !== 2; return { att: p.att * w.att, ex: early ? p.ex : p.ex * w.ex, wd: p.wd * w.wd }; }
 function posture0(s) {
   const y = ym(), w = G.wx[2]; let p;
   if (s === 0) p = y <= '4111' ? { att: 1.8, ex: 1.4, wd: 9 } : y <= '4203' ? { att: 2.6, ex: .15, wd: 3 } : y <= '4204' ? { att: 2.4, ex: .3, wd: 4 } : y <= '4210' ? { att: 1.85, ex: 1, wd: 6 } : y <= '4306' ? { att: 2.2, ex: .3, wd: 3 } : y <= '4308' ? { att: 2, ex: .3, wd: 2.6 } : { att: 2.3, ex: .15, wd: 2.2 };
-  else p = y <= '4109' ? { att: 3.4, ex: .15, wd: 7 } : y <= '4111' ? { att: 3.2, ex: .15, wd: 3 } : y <= '4203' ? { att: 2.7, ex: .15, wd: 5 } : y <= '4205' ? { att: 2.9, ex: .15, wd: 2.6 } : y <= '4210' ? { att: 2.9, ex: .15, wd: 2.2 } : y <= '4212' ? { att: 2.4, ex: .4, wd: 4 } : y <= '4308' ? { att: 2.9, ex: .2, wd: 5 } : y <= '4405' ? { att: 2.7, ex: .22, wd: 5 } : y <= '4412' ? { att: 2.5, ex: .5, wd: 5 } : { att: 2.2, ex: .6, wd: 5 };
+  else p = y <= '4109' ? { att: 3.4, ex: .15, wd: 7 } : y <= '4111' ? { att: 3.2, ex: .15, wd: 3 } : y <= '4203' ? { att: 2.7, ex: .15, wd: 5 } : y <= '4205' ? { att: 2.9, ex: .15, wd: 2.6 } : y <= '4210' ? { att: 2.9, ex: .15, wd: 2.2 } : y <= '4212' ? { att: 2.4, ex: .24, wd: 4 } : y <= '4308' ? { att: 2.9, ex: .2, wd: 5 } : y <= '4405' ? { att: 2.7, ex: .22, wd: 5 } : y <= '4412' ? { att: 2.5, ex: .5, wd: 5 } : { att: 2.2, ex: .6, wd: 5 };
   // 兵力对比明显不利时转入弹性防御，占优时更积极
   const q = balance(s); if (s === 0 && y > '4111') { if (q < .5) p = { ...p, att: 3, ex: .15, wd: 1.6 }; else if (q < .75) p = { ...p, att: Math.max(p.att, 2.8), ex: Math.min(p.ex, .19), wd: Math.min(p.wd, 1.9) }; else if (q < 1) p = { ...p, att: Math.max(p.att, 2.4), ex: Math.min(p.ex, .6), wd: Math.min(p.wd, 3.5) }; else if (q > 1.35 && y > '4210') p = { ...p, att: Math.min(p.att, 2), ex: Math.max(p.ex, .8), wd: 5 }; }
   if (s === 1 && y > '4405' && q > 2.4) p = { ...p, att: Math.min(p.att, 2.4), ex: Math.max(p.ex, .5) };
@@ -64,7 +64,7 @@ export function* aiTurn(s, opt = {}) {
   const assault = function* (from, to, minR) { for (let pass = from; pass < to; pass++) {
     const T = targets(s, pf); let any = 0;
     for (const t of T) {
-      const pl = planAttack(s, t.h, minR, pass); if (!pl) continue;
+      const pl = planAttack(s, t.h, t.deep > 0 ? minR * W[s].hm : minR, pass); if (!pl) continue;
       for (const [u, h, R] of pl.moves) if (u.h !== h) { const R2 = reach([u]); if (R2.has(h) && canStack(h, [u])) { const f = u.h; const mv = moveStack([u], h, R2); if (mv) yield { k: 'move', u, f, path: mv.path }; } }
       const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, t.h) >= 0 && canAttack(u, t.h, pl.delib)); if (!us.length || !combatAt(t.h, es).length) continue;
       const e = estimate(us, t.h, pl.delib); if (e.r < minR * .85) continue;
@@ -141,7 +141,7 @@ function river(h, s) { let v = 0, n = 0; for (let d = 0; d < 6; d++) { const j =
 function mark(Z, U, t) { for (const u of U) { const d = dist(u.h, t); for (const h of within(u.h, 3)) if (dist(h, t) <= d + 1) Z[h] = 1; } }
 function targets(s, pf) {
   const es = 1 - s, o = [], seen = new Set(), mo = influence1(s), rel = new Uint8Array(M.N); for (const u of S.divs(s)) if (u.iso) for (const h of within(u.h, 2)) rel[h] = Math.min(9, rel[h] + 2);
-  for (const u of S.divs(es)) { if (seen.has(u.h) || !S.active(u.h)) continue; seen.add(u.h); let own = 0; for (const j of nbs(u.h)) if (passable(j) && (G.own[j] === s || at(j).some(v => v.s === s) || X.zoc[s][j])) own++; if (!own) continue; if (ONLY && !within(u.h, 2).some(j => combatAt(j, s).some(v => ONLY.has(v.id)))) continue; const d = S.defCV(u.h, es); const c = M.cityAt.get(u.h); const iso = combatAt(u.h, es).every(v => v.iso); o.push({ h: u.h, sc: pf[u.h] * W[s].pull + ZN[u.h] * W[s].zs + (c ? c.vp * .5 : 0) + (iso ? 3 : 0) + rel[u.h] * W[s].rel + own * W[s].trap + combatAt(u.h, es).length * .7 + Math.min(6, mo[u.h] * 1.6) - d * .12 + rng.f() }); }
+  for (const u of S.divs(es)) { if (seen.has(u.h) || !S.active(u.h)) continue; seen.add(u.h); let own = 0; for (const j of nbs(u.h)) if (passable(j) && (G.own[j] === s || at(j).some(v => v.s === s) || X.zoc[s][j])) own++; if (!own) continue; if (ONLY && !within(u.h, 2).some(j => combatAt(j, s).some(v => ONLY.has(v.id)))) continue; const d = S.defCV(u.h, es); const c = M.cityAt.get(u.h); const iso = combatAt(u.h, es).every(v => v.iso); const deep = Math.max(0, salient(u.h, es) - .6); o.push({ h: u.h, deep, sc: deep * W[s].hunt + pf[u.h] * W[s].pull + ZN[u.h] * W[s].zs + (c ? c.vp * .5 : 0) + (iso ? 3 : 0) + rel[u.h] * W[s].rel + own * W[s].trap + combatAt(u.h, es).length * .7 + Math.min(6, mo[u.h] * 1.6) - d * .12 + rng.f() }); }
   return o.sort((a, b) => b.sc - a.sc);
 }
 const rc = { v: -1, m: new Map() };
@@ -240,7 +240,7 @@ function* line(s, P, pf) {
   const have = new Map(); const cover = h => { let v = have.get(h) || 0; for (const j of nbs(h)) v += (have.get(j) || 0) * .22; return v; };
   const U = S.divs(s).filter(u => u.st !== 3); const fixed = U.filter(u => !good(u) || TOE[u.t].stat || (ONLY && !ONLY.has(u.id))); for (const u of fixed) have.set(u.h, (have.get(u.h) || 0) + Math.max(.6, cv(u, 'd') * .5));
   const val = u => Math.max(.7, Math.min(4.5, cv(u, 'd') * (s ? .75 : .42)));
-  const reserve = (u) => isM(u) && P.ex > .5 && TOE[u.t].sym !== 'mot';
+  const reserve = (u) => isM(u) && (P.ex > .5 || W[s].rsv) && TOE[u.t].sym !== 'mot';
   const mv = U.filter(u => !fixed.includes(u)).sort((a, b) => (D[a.h] - D[b.h]) || (a.mp - b.mp)); const far = []; if (!ONLY || ONLY.rest) transfer(s, mv, need, eA, oD, D);
   for (const u of mv) {
     if (u.tr) { far.push(u); continue; }

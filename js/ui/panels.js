@@ -22,7 +22,7 @@ const I = {
 export const WINS = [['rep', '周报'], ['army', '集团军'], ['unit', '部队'], ['oob', '序列'], ['sup', '后勤'], ['air', '空军'], ['prod', '生产'], ['rein', '增援'], ['loss', '损失'], ['bat', '战斗'], ['vic', '胜负'], ['help', '手册'], ['sys', '系统']];
 export const LAY = [['', '地形图'], ['sup', '补给'], ['fort', '工事'], ['wx', '天气'], ['ter', '地形'], ['cv', '战力'], ['det', '敌情'], ['vp', '胜利点'], ['army', '集团军']];
 export function drawRail() { $('#rail').innerHTML = WINS.map(([k, n]) => `<button data-a="win:${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>${n}</button>`).join(''); }
-export function drawLayers() { $('#layers').innerHTML = LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}" title="快捷键 ${i + 1}">${n}</button>`).join(''); }
+export function drawLayers() { $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}" title="快捷键 ${i + 1}">${n}</button>`).join(''); }
 
 export function drawTop() {
   const d = S.dateOf(G.turn), e = new Date(+d + 6 * S.DAY), v = vp(), P = G.pool[V.me], ztxt = ['中欧', '北方', '中央', '南方', '黑海'];
@@ -43,12 +43,11 @@ function endBtn() {
 export function drawMode() {
   const el = $('#modebar'); if (V.busy || G.over) { el.innerHTML = G.over ? '<button class="pri" data-a="win:vic">查看战役结局</button>' : ''; el.hidden = !G.over; return; } el.hidden = false;
   const B = (k, n, key) => `<button data-a="mode:${k}" class="${V.mode === k ? 'on' : ''}">${n}<kbd>${key}</kbd></button>`; let h = B('move', '移动与进攻', 'M') + B('rail', '铁路运输', 'R') + B('air', '航空任务', 'A'), hint = '';
+  if (V.mode === 'target' || V.mode === 'repair') { el.innerHTML = `<span class="hint show">${V.mode === 'target' ? `${esc(S.U(V.tgt?.id)?.n || '')}：在地图上点选目标` : '点选要修通的铁路目标格'}</span><button data-a="modex">取消</button>`; return; }
   if (V.mode === 'air') { const a = G.air.find(x => x.id === V.air); h += '<i class="sep"></i>' + Object.entries(MISSION).map(([k, m]) => `<button data-a="mis:${k}" class="${V.mis === k ? 'on' : ''}" title="${m.d}">${m.n}</button>`).join('') + `<button data-a="mis:base" class="${V.mis === 'base' ? 'on' : ''}">转场</button>`; hint = a ? `${a.n}：点选目标格` : '点选一个航空队的机场'; }
-  else if (V.mode === 'repair') { h += '<i class="sep"></i>'; hint = '点选要修通的铁路目标格，按 Esc 取消'; }
-  else if (V.mode === 'target') { h += '<i class="sep"></i>'; hint = `${S.U(V.tgt?.id)?.n || ''}：点选目标，按 Esc 取消`; }
   else if (V.mode === 'rail') { const us = selUnits(); hint = us.length ? (V.rail?.size > 1 ? `需运力 ${us.reduce((a, u) => a + railCost(u), 0)}，点选蓝色范围内的目的地` : '该部队不在连通的铁路上') : '先选中要装车的部队'; }
   else { const n = S.divs(V.me).filter(u => u.mp >= 4 && !u.moved && u.st !== 3).length; hint = V.sel.length ? '点黄色范围移动，点红色格进攻' : `尚有 ${n} 个单位未行动`; }
-  h += `<i class="sep"></i><button data-a="next">下一单位<kbd>空格</kbd></button>${Net.R ? '' : `<button data-a="undo" ${V.undo?.length ? '' : 'disabled'}>撤销移动<kbd>Z</kbd></button>`}<button data-a="deleg" title="由参谋部安排其余部队的行动">参谋代行<kbd>T</kbd></button><span class="hint">${hint}</span>`; el.innerHTML = h;
+  h += `<i class="sep"></i><button data-a="next">下一单位<kbd>空格</kbd></button>${Net.R ? '' : `<button data-a="undo" ${V.undo?.length ? '' : 'disabled'}>撤销移动<kbd>Z</kbd></button>`}<button data-a="deleg" title="由参谋部安排其余部队的行动">参谋代行<kbd>T</kbd></button><span class="hint ${V.mode === 'move' ? '' : 'show'}">${hint}</span>`; el.innerHTML = h;
 }
 const meter = (n, v) => `<span style="--v:${Math.max(0, Math.min(100, v))}%;--c:${col(n === '疲劳' ? 100 - v * 1.3 : v)}">${n} ${Math.round(v)}<i></i></span>`;
 export const STN = ['', '整补中', '溃退', '未参战'];

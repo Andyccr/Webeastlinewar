@@ -128,6 +128,7 @@ on({
   airsel: ([id]) => { const a = G.air.find(x => x.id === +id); if (a?.s === V.me && guard()) { V.air = a.id; V.mode = 'air'; refresh(true); } },
   airgo: ([id], t, e) => { e.preventDefault(); closeAll(); const a = G.air.find(x => x.id === +id); V.air = a.id; V.mode = 'air'; V.hex = a.h; Map2.center(a.h, .9); refresh(true); },
   airopt: ([id, k], t) => V.do('airopt', [+id, k, t.checked ? 1 : 0]), airall: ([v]) => V.do('airall', [+v]),
+  laytog: () => $('#layers').classList.toggle('open'), modex: () => { V.mode = 'move'; V.tgt = null; refresh(true); },
   mis: ([k]) => { V.mis = k; drawMode(); },
   rrset: ([i]) => { V.rr = +i; closeAll(); V.mode = 'repair'; V.sel = []; refresh(); }, rrauto: ([i]) => V.do('rr', [+i, null]),
   deleg: () => deleg(), runarmy: id => runArmy(id), undone: () => { Net.done(false); netPhase(); },
@@ -142,7 +143,7 @@ on({
 });
 const showSys = act.win; act.win = p => { if (p[0] === 'sys') slots(); showSys(p); };
 async function slots() { W.setSlots(W.slotTable(await Save.list())); if (isOpen('sys')) draw(); }
-function setLayer(k) { V.layer = V.layer === k ? '' : k; drawLayers(); Map2.invalidate(); }
+function setLayer(k) { V.layer = V.layer === k ? '' : k; $('#layers').classList.remove('open'); drawLayers(); Map2.invalidate(); }
 function setMode(k) { if (!guard()) return; V.mode = V.mode === k && k !== 'move' ? 'move' : k; if (V.mode === 'air' && !V.air) { const a = G.air.filter(x => x.s === V.me).sort((a, b) => dist(a.h, V.hex < 0 ? a.h : V.hex) - dist(b.h, V.hex < 0 ? b.h : V.hex))[0]; V.air = a?.id || null; } refresh(true); }
 function undo() { const u = V.undo?.pop(); if (!u || !guard()) return; Save.restore(u.d); V.sel = u.sel; V.hex = u.hex; clearSprites(); refresh(); }
 let nx = 0; function next() { if (!guard()) return; const L = S.divs(V.me).filter(u => u.mp >= 4 && !u.moved && u.st === 0 && !TOE[u.t].stat).sort((a, b) => (X.fdist[V.me][a.h] > 1) - (X.fdist[V.me][b.h] > 1) || M.cy[a.h] - M.cy[b.h] || a.id - b.id); if (!L.length) return toast('所有部队都已行动'); nx = nx % L.length; const u = L[nx++]; V.mode = 'move'; pickHex(u.h); if (!Map2.inView(u.h) || Map2.view.z < 1) Map2.center(u.h, 1.6); }
@@ -238,7 +239,7 @@ async function netStage(id, resumed) {
   if (id !== run) return; Net.newTurn(); const s = G.side; if (!resumed && G.human[s]) { staffAir(s); isoCheck(s); } after(); autosave(); clearTimeout(pt); if (!Net.mates(s).length) { Net.phase({ k: 'ai', s, t: G.turn }); netPhase(); return aiPlay(id); }
   const lim = Net.R.cfg.timer * 6e4; Net.phase({ k: 'play', s, t: G.turn, end: lim ? Date.now() + lim : 0 }); netPhase(); if (lim) { const t = G.turn; const f = () => { if (id !== run || !Net.R || G.turn !== t || G.side !== s) return; if (Net.R.lock) pt = setTimeout(f, 1000); else { Net.say('本周时间到'); netNext(); } }; pt = setTimeout(f, lim); }
 }
-const netNext = () => { if (Net.R?.host && !Net.R.lock && !G.over) { clearTimeout(pt); finishSide(run); } };
+const netNext = () => { if (Net.R?.host && Net.R.ph?.k === 'play' && !Net.R.lock && !G.over) { clearTimeout(pt); finishSide(run); } };
 /** 房主代为执行某位玩家的参谋请求 */
 async function netExec(x, o) {
   const id = run, R = Net.R, ph = R.ph; if (R.lock && x.p !== R.me) { (R.q = R.q || []).push([x, o]); return; } if (R.lock || G.over || G.side !== x.s || ph.k !== 'play') return x.link?.send({ t: 'ev', e: { k: 'execdone' } }); R.lock = 1; const ids = Array.isArray(o.ids) ? o.ids.filter(Number.isInteger).slice(0, 80) : null;

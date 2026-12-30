@@ -31,7 +31,7 @@ function admit(l) {
   l.onmsg = m => {
     if (!R?.host) return; if (!x) {
       if (m.t !== 'hello') return; clearTimeout(t); if (m.v !== VER) { l.send({ t: 'no', m: '双方的游戏版本不同，请都刷新页面后再试' }); return setTimeout(() => l.close(), 800); }
-      x = R.players.find(y => y.token === m.token && y.p); if (x) { x.link?.close(); } else { if (R.players.length >= MAX) { l.send({ t: 'no', m: '房间已满' }); return setTimeout(() => l.close(), 800); } const n = [0, 1].map(s => mates(s).length); x = { p: Math.max(...R.players.map(y => y.p)) + 1, token: String(m.token).slice(0, 40), s: n[1] <= n[0] ? 1 : 0, done: false }; R.players.push(x); }
+      x = R.players.find(y => y.token === m.token && y.p); if (x) { const o = x.link; x.link = null; o?.close(); } else { if (R.players.length >= MAX) { l.send({ t: 'no', m: '房间已满' }); return setTimeout(() => l.close(), 800); } const n = [0, 1].map(s => mates(s).length), one = R.started && !n[0] !== !n[1] ? (n[1] ? 1 : 0) : -1; x = { p: Math.max(...R.players.map(y => y.p)) + 1, token: String(m.token).slice(0, 40), s: one >= 0 ? one : n[1] <= n[0] ? 1 : 0, done: false }; R.players.push(x); }
       x.n = clean(m.n, 12) || `玩家${x.p + 1}`; x.on = true; x.link = l; l.send({ t: 'hi', p: x.p }); l.send(pub()); if (R.started && G) l.send({ t: 'state', g: snap(), human: G.human }); say(`${x.n}${R.started ? '回到' : '进入'}房间`); sync(); if (R.started) H.phase?.(true); return;
     } try { serve(x, m); } catch (e) { console.error('命令处理失败', e); }
   };
@@ -43,7 +43,7 @@ function serve(x, m) {
   if (m.t === 'side' && !R.started && (m.s === 0 || m.s === 1)) { x.s = m.s; sync(); }
   else if (m.t === 'chat') say(clean(m.m, 200), x.p, !!m.team);
   else if (!R.started) return;
-  else if (m.t === 'cmd') { const r = R.lock ? { err: '参谋部正在执行命令，请稍候' } : run(m.k, m.a, { s: x.s, p: x.p }); flush(); x.link?.send({ t: 'ack', i: m.i, r }); if (!r.err) { if (m.k === 'attack') cast({ k: 'battle', h: r.rep.h, from: r.from, s: x.s, r: r.rep.r, win: r.rep.win }, x); H.patch?.(x); } }
+  else if (m.t === 'cmd') { const r = R.lock ? { err: '参谋部正在执行命令，请稍候' } : R.ph?.k !== 'play' ? { err: '现在不能下达命令' } : run(m.k, m.a, { s: x.s, p: x.p }); flush(); x.link?.send({ t: 'ack', i: m.i, r }); if (!r.err) { if (m.k === 'attack') cast({ k: 'battle', h: r.rep.h, from: r.from, s: x.s, r: r.rep.r, win: r.rep.win }, x); H.patch?.(x); } }
   else if (m.t === 'exec') H.exec?.(x, m); else if (m.t === 'done') { x.done = !!m.v; sync(); check(); }
 }
 /** 广播战斗等演示事件 */
@@ -53,7 +53,7 @@ export function phase(o) { R.ph = o; flush(); all({ t: 'phase', o: { ...o, left:
 export function begin() { R.started = true; for (const x of R.players) x.done = false; const g = Sync.full(); for (const x of R.players) x.link?.send({ t: 'state', g, human: G.human }); sync(); }
 export const newTurn = () => { for (const x of R.players) x.done = false; sync(); };
 /** 当前行动方的在线玩家全部完成后交接 */
-export function check() { if (!R?.host || !R.started || G?.over || R.lock) return; const L = mates(G.side).filter(x => x.on); if (L.length && L.every(x => x.done)) H.turn?.(); }
+export function check() { if (!R?.host || !R.started || G?.over || R.lock || R.ph?.k !== 'play') return; const L = mates(G.side).filter(x => x.on); if (L.length && L.every(x => x.done)) H.turn?.(); }
 /** 从北到南把集团军分给同阵营玩家 */
 export function deal(s) {
   const P = mates(s), A = armies(s), Q = rosters(s); if (P.length < 2) { for (const q of A) delete q.pl; return; }
