@@ -24,7 +24,7 @@ import { act, on, open, draw, esc, nf, wan, pc, N, D, bar, col, chart, toast, to
 import { games } from './save.js';
 import { replayBtn } from './replay.js';
 import { TABS, page, SY } from './help.js';
-import { logVis, STN, I } from './panels.js';
+import { logVis, STN, I, priBtns } from './panels.js';
 
 const st = {}; // 各窗口的临时选项
 const tabs = (id, L, cur) => `<div class="tabs">${L.map(([k, n]) => `<button class="${cur === k ? 'on' : ''}" data-a="tab:${id}:${k}">${n}</button>`).join('')}</div>`;
@@ -44,11 +44,12 @@ export function goals(s = me()) {
   const D = v.L.filter(x => x[2] === s && F && F[x[0].h] <= 8).map(([c, w]) => ({ c, w, d: F[c.h] })).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 5);
   return { r, left, a: v.a, L, D, best: s === 0 ? r === 0 : r === 4 };
 }
+const fallTxt = () => SCEN[G.sid].fall && !G.full ? `苏军在第 ${N(SCEN[G.sid].fall[0])} 周或更早攻克柏林并守住一周是决定性胜利，第 ${N(SCEN[G.sid].fall[1])} 周或更早是小胜，再晚是平局。` : '';
 function goalBox(s = me()) {
   const g = goals(s); if (!g) return ''; const btn = L => L.map(x => `<button class="sm" data-a="goto:${x.c.h}">${x.c.n} ${N(x.w)}</button>`).join('');
   const lv = SCEN[G.sid].lv, nm = s ? ['', '小败', '平局', '小胜', '决定性胜利'] : ['决定性胜利', '小胜', '平局', '小败', ''];
   const line = g.best ? s === 0 ? `已经是最好的结果，跌破 ${N(lv[0])} 分就会降级。` : `已经是最好的结果，轴心国到 ${N(lv[3])} 分就会降级。` : s === 0 ? `达到 ${[3, 2, 1, 0].filter(i => lv[i] > g.a).map(i => `${N(lv[i])} 分为${nm[i]}`).join('，')}。` : `压到 ${[1, 2, 3, 4].filter(i => lv[i - 1] <= g.a).map(i => `${N(lv[i - 1])} 分以下为${nm[i]}`).join('，')}。`;
-  return `<h3 class="sec" style="margin-top:0">本局目标</h3><div class="goal"><p>还剩 ${N(g.left)} 周，终局时按轴心国占有的胜利点判定，现在是 ${N(g.a)} 分。若此刻结束：<b>${LVN[g.r]}</b>。${line}</p>${g.L.length ? `<p><span class="mu">${s === 0 || g.a ? '值得争夺' : ''}</span>${btn(g.L)}</p>` : ''}${s === 1 || g.D.length ? `<p><span class="mu">需要守住</span>${btn(g.D) || '暂无受威胁的目标'}</p>` : ''}</div>`;
+  return `<h3 class="sec" style="margin-top:0">本局目标</h3><div class="goal"><p>还剩 ${N(g.left)} 周，终局时按轴心国占有的胜利点判定，现在是 ${N(g.a)} 分。若此刻结束：<b>${LVN[g.r]}</b>。${line}${fallTxt()}</p>${g.L.length ? `<p><span class="mu">${s === 0 || g.a ? '值得争夺' : ''}</span>${btn(g.L)}</p>` : ''}${s === 1 || g.D.length ? `<p><span class="mu">需要守住</span>${btn(g.D) || '暂无受威胁的目标'}</p>` : ''}</div>`;
 }
 /** 敌方最近一次行动中发起的进攻 */
 export function raids(s = me()) { const t = s === 0 ? G.turn - 1 : G.turn; return G.battles.filter(b => b.s !== s && b.t === t); }
@@ -105,7 +106,7 @@ function oob() {
 // ---------- 后勤 ----------
 function sup() {
   const s = me(), P = G.pool[s], R = G.rpt?.[s]?.sup, k = st.sup || 'dep'; let h = kv([['铁路货运（吨/周）', nf(P.freight || 0)], ['其中已使用', P.freight ? pc(P.freightUse / P.freight) : '0%'], ['卡车', wan(P.trucks)], ['卡车保障率', pc(P.truckF ?? 1), (P.truckF ?? 1) < .7 ? 'bad' : ''], ['送达率', R ? pc(R.del / Math.max(1, R.dem)) : '满额']]) + tabs('sup', [['dep', '补给站'], ['rr', '铁道部队']], k);
-  if (k === 'dep') { const L = sorted('d', Object.entries(G.dep[s]).map(([h, q]) => ({ h: +h, ...q })), (q, k) => k === 'n' ? placeName(q.h) : k === 'fd' ? X.fdist?.[s]?.[q.h] ?? 999 : q[k] || 0, 'dem'); h += `<table class="wide">${th('d', [['n', '位置'], ['st', '库存', 1], ['in', '到货', 1], ['dem', '需求', 1], ['rd', '铁路里程', 1], ['fd', '离前线', 1], ['p', '优先级']])}<tbody>${L.map(q => `<tr><td><button class="sm" data-a="goto:${q.h}">${esc(placeName(q.h))}</button><td class="r n">${nf(q.st)}<td class="r n">${nf(q.in || 0)}<td class="r n ${q.dem > (q.in || 0) + q.st ? 'bad' : ''}">${nf(q.dem || 0)}<td class="r n">${q.rd === -2 ? '<span class="bad">断绝</span>' : q.rd < 0 ? '海运' : Math.round(q.rd) * 25}<td class="r n">${(X.fdist?.[s]?.[q.h] ?? 0) * 25}<td><span class="row" style="gap:2px;flex-wrap:nowrap">${['停', '低', '中', '高', '急'].map((n, i) => `<button class="sm ${q.p === i ? 'on' : ''}" data-a="dpri:${q.h}:${i}">${n}</button>`).join('')}</span></tr>`).join('')}</tbody></table>`; }
+  if (k === 'dep') { const L = sorted('d', Object.entries(G.dep[s]).map(([h, q]) => ({ h: +h, ...q })), (q, k) => k === 'n' ? placeName(q.h) : k === 'fd' ? X.fdist?.[s]?.[q.h] ?? 999 : q[k] || 0, 'dem'); h += `<table class="wide">${th('d', [['n', '位置'], ['st', '库存', 1], ['in', '到货', 1], ['dem', '需求', 1], ['rd', '铁路里程', 1], ['fd', '离前线', 1], ['p', '优先级']])}<tbody>${L.map(q => `<tr><td><button class="sm" data-a="goto:${q.h}">${esc(placeName(q.h))}</button><td class="r n">${nf(q.st)}<td class="r n">${nf(q.in || 0)}<td class="r n ${q.dem > (q.in || 0) + q.st ? 'bad' : ''}">${nf(q.dem || 0)}<td class="r n">${q.rd === -2 ? '<span class="bad">断绝</span>' : q.rd < 0 ? '海运' : Math.round(q.rd) * 25}<td class="r n">${(X.fdist?.[s]?.[q.h] ?? 0) * 25}<td><span class="row" style="gap:2px;flex-wrap:nowrap">${priBtns(q, q.h)}</span></tr>`).join('')}</tbody></table>`; }
   else h += `<table class="wide"><thead><tr><th>部队<th class="r">每周能力<th>当前目标<th class="r">上周修复<th></tr></thead>${G.rr.map((r, i) => r.s !== s ? '' : `<tr><td>${esc(r.n)}<td class="r n">${r.p * 25} 公里<td>${r.to >= 0 && r.to != null ? `<button class="sm" data-a="goto:${r.to}">${esc(placeName(r.to))}</button>` : '自行选择'}<td class="r n">${(r.done || 0) * 25} 公里<td class="r"><button class="sm" data-a="rrset:${i}">在地图上指定</button> <button class="sm" data-a="rrauto:${i}">自动</button></tr>`).join('')}</table><p class="mu">此外，每周还有零散的抢修队在铁路网边缘作业。</p>`;
   return { t: '后勤', w: 960, h };
 }
@@ -195,7 +196,7 @@ function vic() {
   const foot = own ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}<button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>` : replayBtn(), t = own ? '战役结局' : '胜负态势'; if (st.vic === 'hist') return { t, w: 880, h: vicTabs() + annals(), f: foot };
   const L = v.L.sort((a, b) => b[1] - a[1]); let h = vicTabs(); if (own) { const R = LVN[own.r], win = own.r < 2 ? 0 : own.r > 2 ? 1 : -1; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${R}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(own.t))}</p>`; }
   h += kv([['轴心国胜利点', v.a, 'ax'], ['苏联胜利点', v.s, 'so'], ['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['剩余周数', Math.max(0, G.T - G.turn)]]);
-  h += G.full ? '<p>完整战役打到 1945 年 6 月。苏军占领柏林并守住一周，即告大胜。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，也立即大胜。否则按终局时战线离柏林的距离判定。</p>' : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国控制的胜利点判定。${G.box ? '轴心国提前占领几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
+  h += G.full ? '<p>完整战役打到 1945 年 6 月。苏军占领柏林并守住一周，即告大胜。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，也立即大胜。否则按终局时战线离柏林的距离判定。</p>' : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国控制的胜利点判定。${fallTxt()}${G.box ? '轴心国提前占领几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
   if (H.length) h += chart([{ n: '轴心国胜利点', c: '#e5ad43', v: H.map(x => x.v) }], H.map(x => S.iso(x.t).slice(2, 7)), 170);
   h += `<h3 class="sec">目标城市</h3><div class="two">${[0, 1].map(s => `<div><b class="${s ? 'so' : 'ax'}">${S.sname[s]}控制</b><p style="line-height:2">${L.filter(x => x[2] === s).map(x => `<button class="sm" data-a="goto:${x[0].h}" style="margin:1px">${x[0].n} ${N(x[1])}</button>`).join('')}</p></div>`).join('')}</div>`;
   h += epilogue();

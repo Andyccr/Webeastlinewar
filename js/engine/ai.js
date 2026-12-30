@@ -1,5 +1,5 @@
 // 电脑指挥官：态势评估 -> 突破 -> 纵深穿插与合围 -> 布线防御/后撤 -> 司令部与行政
-import { M, nbs, dist, within, dirTo } from './geo.js';
+import { M, TER, nbs, dist, within, dirTo } from './geo.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { SCEN } from '../data/scen.js';
 import * as S from './state.js';
@@ -14,7 +14,7 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
-const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0 };
+const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6 };
 export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 const mine = s => { const L = S.divs(s); return ONLY ? L.filter(u => ONLY.has(u.id)) : L; };
@@ -67,7 +67,7 @@ export function* aiTurn(s, opt = {}) {
       const pl = planAttack(s, t.h, t.deep > 0 ? minR * W[s].hm : minR, pass); if (!pl) continue;
       for (const [u, h, R] of pl.moves) if (u.h !== h) { const R2 = reach([u]); if (R2.has(h) && canStack(h, [u])) { const f = u.h; const mv = moveStack([u], h, R2); if (mv) yield { k: 'move', u, f, path: mv.path }; } }
       const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, t.h) >= 0 && canAttack(u, t.h, pl.delib)); if (!us.length || !combatAt(t.h, es).length) continue;
-      const e = estimate(us, t.h, pl.delib); if (e.r < minR * .85) continue;
+      const e = estimate(us, t.h, pl.delib); if (e.r < (W[s].pc ? needR(s, t.h, e.d, W[s].pc, pl.delib) * .93 : minR * .85)) continue;
       const rep = attack(us, t.h, { delib: pl.delib }); any++; n++; if (rep) yield { k: 'battle', rep };
       if (rep?.win && !combatAt(t.h, es).length) { // 前出占领
         const mv = us.filter(u => u.mp > 3 && !u.dead).sort((a, b) => b.mp - a.mp || cv(b, 'd') - cv(a, 'd')).slice(0, 2); for (const u of mv) { const R2 = reach([u]); if (R2.has(t.h) && canStack(t.h, [u]) && (isM(u) || enD[t.h] < 8 * cv(u, 'd') + 6)) { const f = u.h, r = moveStack([u], t.h, R2); if (r) yield { k: 'move', u, f, path: r.path }; if (!isM(u)) break; } }
@@ -146,6 +146,8 @@ function targets(s, pf) {
 }
 const rc = { v: -1, m: new Map() };
 function reachC(u) { const k = u.id + '|' + u.h + '|' + Math.round(u.mp * 4); if (rc.v !== G.turn * 2 + G.side) { rc.v = G.turn * 2 + G.side; rc.m.clear(); } let r = rc.m.get(k); if (!r) { r = reach([u]); rc.m.set(k, r); } return r; }
+/** 要有 p 的把握攻克 h，战前战力比至少要多少（由攻克把握的统计模型反推，见 js/ui/odds.js） */
+function needR(s, h, d, p, delib) { const y = ym(), late = Math.max(0, Math.min(1, ((y.slice(0, 2) - 41) * 12 + +y.slice(2) - 16) / 18)); return Math.exp((Math.log(p / (1 - p)) + 7.04 - .47 * Math.log(Math.max(.3, d * 2.5)) + (delib ? 1.25 : 0) - s * .28 - (combatAt(h, 1 - s).every(u => u.iso) ? 1.46 : 0) + .44 * (TER[M.ter[h]].def - 1) - .23 * G.fort[h] - late * (s ? .41 : -2.38)) / 6.88) * (s === 0 && G.turn === 1 && G.S1?.surprise ? .6 : 1); }
 function planAttack(s, h, minR, pass, grp) {
   const es = 1 - s, P0 = posture(s), N = nbs(h).filter(j => passable(j) && !S.enemyAt(j, s)); if (!N.length) return null;
   const w = G.wx[M.zone[h]]; const d = Math.max(.05, S.defCV(h, es)) * (combatAt(h, es).every(u => u.iso) ? .8 : 1); const wf = [1, .95, .72, .95, .85][w];
@@ -157,8 +159,9 @@ function planAttack(s, h, minR, pass, grp) {
     if (dirTo(u.h, h) >= 0 && u.mp >= atkCost(u, false)) { best = u.h; bc = 0; } else { if (!grp && X.zoc[es][u.h] && combatAt(u.h, s).length === 1 && !nbs(u.h).some(x => N.includes(x) && combatAt(x, s).length)) { let e = 0; for (const x of nbs(u.h)) e += S.combatAt(x, es).length; if (e > (P0.ex > 1 ? 2 : 0)) continue; } const R = reachC(u); for (const j of N) { const r = R.get(j); if (!r || free.get(j) < TOE[u.t].sz) continue; const rem = u.mp - r.c; if (rem < atkCost(u, false)) continue; const c = r.c + (riverPen(j, h) - 1) * -14; if (c < bc) { bc = c; best = j; } } }
     if (best < 0) continue; const rem = u.mp - (best === u.h ? 0 : reachC(u).get(best).c); C.push({ u, m: isM(u) ? 1 : 0, j: best, v: cv(u, 'a') * riverMul({ h: best }, h), del: rem >= atkCost(u, true), c: bc });
   }
-  if (!C.length) return null; const goal = d * minR / wf;
+  if (!C.length) return null; const pc = grp ? 0 : W[s].pc, d1 = S.defCV(h, es), goal0 = d * minR / wf;
   for (const [delib, mg] of P0.ex > .7 ? [[false, 1.2], [true, 1], [false, 1]] : [[true, 1], [false, 1]]) {
+    const goal = pc ? Math.max(goal0 * W[s].pm, d1 * needR(s, h, d1, pc, delib) / wf / S.coord(s)) : goal0;
     const pr = c => c.v - c.c * .08 + (c.c ? 0 : 1.2) - (c.m && P0.ex > .5 && pass < 2 ? 7 : 0); const L = C.filter(c => !delib || c.del).sort((a, b) => pr(b) - pr(a)); let v = 0; const mv = [], fr = new Map(free); const k = delib ? 1 : .72;
     for (const c of L) { if (c.j !== c.u.h) { const z = TOE[c.u.t].sz; if (fr.get(c.j) < z) continue; fr.set(c.j, fr.get(c.j) - z); } mv.push([c.u, c.j]); v += c.v * k; if (v >= goal * 1.25 * W[s].lim * mg || mv.length >= 9) break; }
     if (v >= goal * mg) return { moves: mv, delib };

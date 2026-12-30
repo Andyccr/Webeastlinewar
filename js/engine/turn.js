@@ -122,11 +122,13 @@ export function makePeace() { G.over = { r: armistice(), t: G.turn, how: 'peace'
 // ---------- 胜利点 ----------
 export function vp() { const g = SCEN[G.sid].goal; let a = 0, t = 0, L = []; for (const c of M.cities) { const v = g ? g[c.id] || 0 : c.vp; if (!v) continue; t += v; const o = G.own[c.h]; if (o === 0) a += v; L.push([c, v, o]); } return { a, s: t - a, t, L }; }
 export const LVN = ['轴心国决定性胜利', '轴心国小胜', '平局', '苏联小胜', '苏联决定性胜利'];
+/** 柏林陷落的结果；1945 年的剧本还要看攻克得多快 */
+const byFall = c => { const t = G.city.berlin.t || G.turn; return !c.fall || G.full || t <= c.fall[0] ? 4 : t <= c.fall[1] ? 3 : 2; };
 export function verdict(final) {
   if (conq()) return -1; const v = vp(), c = SCEN[G.sid];
-  if (!final) { if (!G.box) { if (G.own[M.city.berlin.h] === 1 && G.turn > (G.city.berlin.t || 0) + 1 && (G.side === 1)) return 4; if (G.own[M.city.moscow.h] === 0 && G.own[M.city.leningrad.h] === 0 && G.own[M.city.stalingrad.h] === 0) return 0; } if (G.box && c.goal && v.a >= v.t * .98) return 0; return -1; }
+  if (!final) { if (!G.box) { if (G.own[M.city.berlin.h] === 1 && G.turn > (G.city.berlin.t || 0) + 1 && (G.side === 1)) return byFall(c); if (G.own[M.city.moscow.h] === 0 && G.own[M.city.leningrad.h] === 0 && G.own[M.city.stalingrad.h] === 0) return 0; } if (G.box && c.goal && v.a >= v.t * .98) return 0; return -1; }
   if (G.full) { const d = dist(M.city.berlin.h, X.front[1].slice().sort((a, b) => dist(a, M.city.berlin.h) - dist(b, M.city.berlin.h))[0]); return v.a > 330 ? 0 : d > 22 ? 1 : d > 10 ? 2 : 3; }
-  for (let i = 0; i < 4; i++) if (v.a >= c.lv[i]) return i; return 4;
+  if (c.fall && G.own[M.city.berlin.h] === 1) return byFall(c); for (let i = 0; i < 4; i++) if (v.a >= c.lv[i]) return i; return 4;
 }
 function snapshot() { const v = vp(); const g = s => { const d = S.divs(s); return { n: d.length, men: d.reduce((a, u) => a + S.men(u), 0), tk: d.reduce((a, u) => a + S.tanks(u), 0), cv: Math.round(d.reduce((a, u) => a + S.cv(u), 0)), air: G.air.filter(a => a.s === s).reduce((a, x) => a + x.w.reduce((p, w) => p + w.n, 0), 0), loss: Math.round(G.loss[s].men), ltk: Math.round(G.loss[s].tk) }; }; G.hist.push({ t: G.turn, v: v.a, ...(conq() ? { w: G.ev.w.map(Math.round) } : {}), wx: G.wx.slice(), a: g(0), b: g(1), ...week() }); }
 

@@ -11,16 +11,23 @@ import { armyOf, order } from './army.js';
 import { captured, oil } from './conquest.js';
 
 const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
+/** 城市是否成了孤城：连着的己方土地不到 12 格 */
+export function pocket(h, s) { const f = [h], k = new Set(f); for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j < 0 || k.has(j) || !passable(j) || G.own[j] !== s || S.enemyAt(j, s)) continue; k.add(j); f.push(j); if (f.length >= 12) return false; } return true; }
+/** 孤立港口靠海运维持，第五周起逐周减少，最低三成。列宁格勒另有拉多加湖航线，不受影响 */
+export const seaF = h => Math.max(.3, 1 - .07 * Math.max(0, (G.sg?.[M.cityAt.get(h)?.id] || 0) - 4));
+function sieges(s) { const o = { ...G.sg }; for (const c of M.cities) if (c.f.includes('p') && G.own[c.h] === s) { if (!G.box && !(s === 1 && c.id === 'leningrad') && pocket(c.h, s)) o[c.id] = (o[c.id] || 0) + 1; else delete o[c.id]; } G.sg = o; }
 /** 与补给源连通的铁路格 -> 距离 */
 export function network(s) {
   const o = new Map(); let f = [];
-  for (const c of M.cities) if (c.f.includes('s') && G.own[c.h] === s && (M.cty[c.h] === 'S') === (s === 1) && G.rail[c.h] <= 0 && S.active(c.h)) { o.set(c.h, 0); f.push(c.h); }
+  for (const c of M.cities) if (c.f.includes('s') && G.own[c.h] === s && (M.cty[c.h] === 'S') === (s === 1) && G.rail[c.h] <= 0 && S.active(c.h) && (G.box || !pocket(c.h, s))) { o.set(c.h, 0); f.push(c.h); }
   if (G.box) for (let i = 0; i < M.N; i++) if (M.rail[i] && X.act[i] && G.own[i] === s && G.rail[i] <= 0 && !o.has(i) && nbs(i).some(j => !X.act[j] && M.rail[j] && G.own0[j] === s)) { o.set(i, 0); f.push(i); }
   const H = new Heap(); for (const x of f) H.push(0, x);
   while (H.size) { const x = H.pop(), k = H.lastK; if (k > o.get(x)) continue; for (let d = 0; d < 6; d++) if (M.rail[x] >> d & 1) { const j = M.nb[x * 6 + d]; if (!passable(j) || G.own[j] !== s || G.rail[j] >= .6 || S.enemyAt(j, s)) continue; const c = k + 1 + (G.rail[j] > 0 ? 4 : 0); if (c < (o.get(j) ?? 1e9)) { o.set(j, c); H.push(c, j); } } }
   X['net' + s] = { n: o, t: G.turn, k: G.side };
   return o;
 }
+/** 没有手动定过优先级的补给站，每周按需求自动调整 */
+export const autoP = q => !q.m && (q.au || q.p === 2);
 export const PRI = [0, .5, 1, 1.6, 2.4];
 export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 15000 + (c ? Math.min(12, c.pop) * 2000 : 0); if (rd === -1) b = c.id === 'leningrad' ? 13000 : 6500; else b *= Math.max(.35, 1 - rd / 210); return b; }
 /** 全部补给站：[h, 铁路距离|-1 海运] */
@@ -64,6 +71,7 @@ export function neck(s) {
 }
 /** 每回合补给分配 */
 export function supplyPhase(s) {
+  sieges(s);
   const net = network(s), dp = depots(s, net), P = G.pool[s], y = ym(), rep = { dep: 0, del: 0, dem: 0, iso: 0, low: 0, trucks: 0 };
   // 总运量
   const base = (s ? (y < '4201' ? 150e3 : y < '4301' ? 175e3 : y < '4401' ? 230e3 : 300e3) : (y < '4201' ? 185e3 : y < '4301' ? 200e3 : y < '4401' ? 200e3 : 180e3)) * (G.box ? .5 : 1) * (.55 + .45 * indCap(s));
@@ -75,7 +83,7 @@ export function supplyPhase(s) {
   const L = S.live(s), by = new Map(); let ton = 0;
   for (const u of L) { u.dem = demand(u) * (1 + (u.st === 1 ? .2 : 0)); const d = D[u.h]; if (d > 1e8) { u.f = 0; u.iso = (u.iso || 0) + 1; if (u.t !== 'hq') rep.iso++; continue; } u.iso = 0; const o = O[u.h]; (by.get(o) || by.set(o, []).get(o)).push(u); G.dep[s][o].dem += u.dem; ton += u.dem * (1 + d / 12); rep.dem += u.dem; }
   let want = 0; const inn = [];
-  for (const [h, rd] of dp) { const q = G.dep[s][h], cap = depotCap(h, s, rd); const near = (X.fdist?.[s]?.[h] ?? 5) <= 14 ? 1 : .2; const w = Math.max(0, Math.min(cap * Math.max(.5, PRI[q.p]), q.dem * 1.05 + (cap * PRI[q.p] * .8 * near - q.st) * .35)); inn.push([q, w]); want += w; }
+  for (const [h, rd] of dp) { const q = G.dep[s][h], cap = depotCap(h, s, rd); if (autoP(q)) { q.p = q.dem > cap * 2.2 ? 3 : 2; q.au = 1; } const near = (X.fdist?.[s]?.[h] ?? 5) <= 14 ? 1 : .2; const w = Math.max(0, Math.min(cap * Math.max(.5, PRI[q.p]), q.dem * 1.05 + (cap * PRI[q.p] * .8 * near - q.st) * .35)); inn.push([q, w]); want += w; }
   const k = Math.min(1, base / Math.max(1, want)); for (const [q, w] of inn) { q.in = w * k; q.st += q.in; rep.dep += q.in; }
   P.freight = base; P.freightUse = want * k;
   const tn = ton * .55; const tf = Math.min(1, Math.pow(P.trucks / Math.max(1, tn), .5)); rep.trucks = tf; P.truckF = tf;
@@ -85,7 +93,7 @@ export function supplyPhase(s) {
       const alt = [...src.keys()].filter(h => h !== o && dist(h, o) <= 7 && G.dep[s][h].st > 400).sort((a, b) => dist(a, o) - dist(b, o)).slice(0, 3);
       for (const h of alt) { const q2 = G.dep[s][h], own = (by.get(h) || []).reduce((a, u) => a + u.dem, 0); const sp = Math.max(0, q2.st - own) * .8; const t = Math.min(sp, need * (1 - r)); q2.st -= t; r += t / need * .85; if (r >= 1) break; }
     }
-    q.st = Math.max(0, q.st - need * Math.min(1, r));
+    q.st = Math.max(0, q.st - need * Math.min(1, r)); if (q.rd < 0) r = Math.min(1, r) * seaF(+o);
     for (const u of us) {
       const w = G.wx[M.zone[u.h]], d = D[u.h] / [1, 1.2, 2, 1.2, 1.45][w]; let f = r * (d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : 28))) * (.4 + .6 * tf) * [1, .97, .75, .93, .84][w];
       f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
@@ -94,7 +102,7 @@ export function supplyPhase(s) {
   const ol = P.oil = oil(s);
   for (const u of L) {
     if (u.t === 'hq') continue; const f = u.f || 0; u.sup = cl(u.sup - 37 + 80 * f); u.amm = cl(u.amm - 4 + 58 * f); u.fuel = cl(u.fuel + 72 * f * ol - 2);
-    if (u.iso >= 1) { const c = M.cityAt.get(u.h); if (c?.pop >= 5) { u.sup = Math.max(u.sup, 32); u.amm = Math.max(u.amm, 25); } }
+    if (u.iso >= 1) { const c = M.cityAt.get(u.h); if (c?.pop >= 5) { const k = 3 * Math.max(0, u.iso - 6); u.sup = Math.max(u.sup, 32 - k); u.amm = Math.max(u.amm, 25 - k); } }
     if (u.sup < 15) { attrit(u, u.iso ? Math.min(.11, .02 + .02 * u.iso) : .007, 0, u.iso ? 1.6 : 1); u.mor = Math.max(15, u.mor - (u.iso ? 2 : 0)); }
   }
   // 卡车损耗与补充
