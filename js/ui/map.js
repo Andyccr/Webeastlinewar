@@ -9,9 +9,10 @@ import { vp } from '../engine/turn.js';
 import { armies, armyOf, rosters, order, center as mid, prep, ORD } from '../engine/army.js';
 import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
+import { targets, chances, grade, GCOL, rt } from './odds.js';
 
 const FONT = '"Sef Serif","Songti SC","Noto Serif CJK SC","SimSun",serif', NUM = '"Barlow Condensed","Arial Narrow",sans-serif';
-let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low = {}, fx = [], raf = 0, dB = true, dA = true, zonePix, snowC, mudC, wxKey = '', supC = null, chgC = null;
+let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low = {}, fx = [], raf = 0, dB = true, dA = true, zonePix, snowC, mudC, wxKey = '', supC = null, chgC = null, oddC = null;
 /** 全图缩略底图，供战史回放使用 */
 export const lowMap = snow => low[snow ? 'w' : 's'];
 export const view = { x: 1300, y: 1000, z: .6 };
@@ -46,7 +47,7 @@ export function center(h, z) { const x0 = view.x, y0 = view.y, z0 = view.z, x1 =
 export const inView = h => { const x = sx(M.cx[h]), y = sy(M.cy[h]); return x > 60 && x < W - 60 && y > 80 && y < H - 60; };
 /** 重绘：a 仅兵牌与覆盖层 */
 export function dirty(light) { if (!light) dB = true; dA = true; if (!raf) raf = requestAnimationFrame(frame); }
-export function invalidate() { supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
+export function invalidate() { V.odds = null; oddC = null; supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
 
 function frame() {
   raf = 0; if (!G || !W) return; if (dB) { drawBase(); dB = false; }
@@ -123,6 +124,7 @@ function drawLayer(c, L, me) {
   if (k === 'army') { const A = new Map(); for (const u of S.divs(me)) { const q = armyOf(u); if (q) A.set(u.h, `hsla(${q.id * 137.5 % 360},62%,58%,.5)`); } fill(i => A.get(i)); }
   else if (k === 'sup') { supC = supC || supplyMap(me).D; fill(i => !M.land[i] || G.own[i] !== me ? null : supC[i] > 1e8 ? 'rgba(20,16,30,.62)' : heat(Math.round(Math.min(1, supC[i] / 46) * 10) / 10)); }
   else if (k === 'chg') { chgC = chgC || [weekAgo()]; const o = chgC[0]; if (o) fill(i => !M.land[i] || o[i] === G.own[i] ? null : G.own[i] === me ? 'rgba(255,205,70,.62)' : 'rgba(214,40,24,.66)'); }
+  else if (k === 'odd') { oddC = oddC || chances(); fill(i => { const r = oddC.get(i); return r == null ? null : ['rgba(206,44,24,.5)', 'rgba(240,180,40,.62)', 'rgba(120,190,60,.68)', 'rgba(40,190,90,.78)'][grade(r)]; }); }
   else if (k === 'wx') fill(i => M.land[i] ? ['rgba(214,180,80,.28)', 'rgba(110,140,90,.36)', 'rgba(96,62,30,.55)', 'rgba(200,220,235,.42)', 'rgba(120,160,215,.58)'][G.wx[M.zone[i]]] : null);
   else if (k === 'fort') fill(i => G.fort[i] >= 1 && (G.own[i] === me || det(i) >= 2) ? `rgba(196,120,30,${(.18 + Math.floor(G.fort[i]) * .15).toFixed(2)})` : null);
   else if (k === 'ter') fill(i => [null, 'rgba(226,206,140,.6)', 'rgba(150,176,96,.65)', 'rgba(52,96,52,.72)', 'rgba(164,130,86,.66)', 'rgba(108,84,70,.8)', 'rgba(84,140,136,.68)', 'rgba(180,90,70,.7)', 'rgba(150,50,40,.8)', null][M.ter[i]]);
@@ -187,6 +189,9 @@ function drawTop() {
   // 路径预览
   if (V.path?.length > 1 && !V.busy) { c.beginPath(); V.path.forEach((h, i) => i ? c.lineTo(sx(M.cx[h]), sy(M.cy[h])) : c.moveTo(sx(M.cx[h]), sy(M.cy[h]))); c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = 'rgba(20,18,10,.75)'; c.lineWidth = Math.max(4, hw * .13); c.stroke(); c.strokeStyle = '#ffd76a'; c.lineWidth = Math.max(2, hw * .065); c.stroke(); const e = V.path.at(-1); if (V.pathC != null) chip(c, sx(M.cx[e]), sy(M.cy[e]) - Math.max(16, hw * .55), V.pathC); }
   if (V.mode === 'air' && V.air) { const a = G.air.find(x => x.id === V.air); if (a) { const rg = Math.max(...a.w.map(w => AIR[w.m].rg)); c.beginPath(); c.arc(sx(M.cx[a.h]), sy(M.cy[a.h]), rg * 25 * view.z, 0, 7); c.strokeStyle = 'rgba(255,215,106,.9)'; c.setLineDash([9, 6]); c.lineWidth = 2; c.stroke(); c.setLineDash([]); c.fillStyle = 'rgba(255,215,106,.05)'; c.fill(); } }
+  // 胜算标签
+  if (hw > 17 && !V.busy && V.mode === 'move') { const T = targets(); if (V.layer === 'odd') for (const [h, r] of oddC = oddC || chances()) if (!T.has(h)) oddTag(c, h, hw, [[rt(r), GCOL[grade(r)]]]);
+    for (const [h, o] of T) { const L = [], a = o.sel, b = o.all; if (a) L.push([rt(a.r), GCOL[grade(a.r)]]); else L.push(['机动不足', '#c9c4b0']); if (b && hw > 30 && (!a || b.n > a.n && b.r > a.r * 1.12)) L.push(['合力 ' + rt(b.r), GCOL[grade(b.r)]]); oddTag(c, h, hw, L); } }
   if (V.marks) for (const [h, t] of V.marks) chip(c, sx(M.cx[h]), sy(M.cy[h]) - hw * .5, t);
 }
 /** 集团军：任务箭头、所选部队的集团军范围、分界图层的名牌 */
@@ -197,11 +202,16 @@ function drawArmies(c, hw) {
     const L = R.get(q.id); if (!L) continue; const o = order(q), a = mid(L), t = q === cur && V.mode === 'target' ? V.hover : q.ao?.h ?? -1; if (V.opt.plan || q === cur) if (t >= 0 && t !== a) arrow(c, sx(M.cx[a]), sy(M.cy[a]), sx(M.cx[t]), sy(M.cy[t]), Math.max(3, Math.min(16, hw * .2)), o === 'mov' ? '#4f8fb8' : V.me ? '#c23a22' : '#46606a', q === cur ? .95 : .6);
     if (lay || q === cur && hw > 10) tags.push([a, `${q.n} ${ORD[o].n} ${Math.round(prep(q))}`]);
   }
-  const B = []; for (const [h, t] of tags) { const x = sx(M.cx[h]); let y = sy(M.cy[h]) - Math.max(14, hw * .6); for (let n = 0; n < 4 && B.some(b => Math.abs(b[0] - x) < 130 && Math.abs(b[1] - y) < 21); n++) y -= 22; B.push([x, y]); chip(c, x, y, t); }
+  const B = [...targets().keys()].map(h => [sx(M.cx[h]), sy(M.cy[h]) + hw * .2]); for (const [h, t] of tags) { const x = sx(M.cx[h]); let y = sy(M.cy[h]) - Math.max(14, hw * .6); for (let n = 0; n < 8 && B.some(b => Math.abs(b[0] - x) < 130 && Math.abs(b[1] - y) < 21 + (b.length > 2 ? 0 : 8)); n++) y -= 22; B.push([x, y, 1]); chip(c, x, y, t); }
 }
 function arrow(c, x0, y0, x1, y1, w, col, al) {
   const L = Math.hypot(x1 - x0, y1 - y0); if (L < 8) return; const ux = (x1 - x0) / L, uy = (y1 - y0) / L, mx = (x0 + x1) / 2 - uy * L * .1, my = (y0 + y1) / 2 + ux * L * .1, tx = x1 - mx, ty = y1 - my, T = Math.hypot(tx, ty), ax = tx / T, ay = ty / T, hl = Math.min(L * .4, w * 2.6), bx0 = x1 - ax * hl, by0 = y1 - ay * hl;
   c.globalAlpha = al; c.beginPath(); c.moveTo(x0 - uy * w * .75, y0 + ux * w * .75); c.quadraticCurveTo(mx - uy * w * .5, my + ux * w * .5, bx0 - ay * w * .4, by0 + ax * w * .4); c.lineTo(bx0 - ay * w * 1.15, by0 + ax * w * 1.15); c.lineTo(x1, y1); c.lineTo(bx0 + ay * w * 1.15, by0 - ax * w * 1.15); c.lineTo(bx0 + ay * w * .4, by0 - ax * w * .4); c.quadraticCurveTo(mx + uy * w * .5, my - ux * w * .5, x0 + uy * w * .75, y0 - ux * w * .75); c.closePath(); c.fillStyle = col; c.fill(); c.strokeStyle = 'rgba(248,240,214,.9)'; c.lineWidth = 1.3; c.stroke(); c.globalAlpha = 1;
+}
+/** 敌格下缘的胜算标签，合力胜算另起一行 */
+function oddTag(c, h, hw, L) {
+  const fs = Math.max(11, Math.min(15, hw * .3)), x = sx(M.cx[h]); let y = sy(M.cy[h]) + hw * .42 - (L.length - 1) * fs * 1.25; if (x < -60 || x > W + 60 || y < -40 || y > H + 40) return; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const [t, col] of L) { c.font = `600 ${fs}px ${NUM},"PingFang SC","Microsoft YaHei",sans-serif`; const w = c.measureText(t).width + 9, g = fs * 1.25; c.fillStyle = 'rgba(18,20,14,.92)'; c.fillRect(x - w / 2, y - g / 2, w, g); c.fillStyle = col; c.fillText(t, x, y + 1); y += g; }
 }
 function chip(c, x, y, t) { c.font = `600 14px ${NUM},"PingFang SC","Microsoft YaHei",sans-serif`; const w = c.measureText(t).width + 12; c.fillStyle = 'rgba(20,22,16,.92)'; c.fillRect(x - w / 2, y - 10, w, 20); c.fillStyle = '#ffd76a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y + 1); }
 

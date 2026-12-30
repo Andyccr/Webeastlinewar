@@ -1,4 +1,5 @@
 // 各指挥窗口
+import { ratio } from './odds.js';
 import { heroes, honorText } from '../engine/deeds.js';
 import { M, TER, dist, nbs, placeName, dirTo } from '../engine/geo.js';
 import { TOE, BUILD } from '../data/toe.js';
@@ -143,7 +144,6 @@ function bat() {
   const tb = tabs('bat', [['log', '战斗记录'], ['hero', '功勋部队']], st.bat || 'log'); if (st.bat === 'hero') { const H = heroes(me()); return { t: '战斗', w: 940, h: tb + (H.length ? `<p class="mu">按歼敌、占领和守住要地的功绩排列。一场战斗的战果由参战部队平分。</p>${heroTab(H)}` : '<p class="mu">还没有部队立下功绩。</p>') }; }
   const L = G.battles.slice(-150).reverse(); return { t: '战斗', w: 940, h: tb + (L.length ? `<table class="wide"><thead><tr><th>日期<th>地点<th>进攻方<th>方式<th class="r">战力比<th>结果<th class="r">攻方损失<th class="r">守方损失</tr></thead>${L.map(r => `<tr data-a="batrep:${r.id}"><td class="n">${S.iso(r.t).slice(2)}<td>${esc(r.pl)}<td class="${r.s ? 'so' : 'ax'}">${S.sname[r.s]}<td>${r.delib ? '准备进攻' : '仓促进攻'}<td class="r n">${ratio(r.r)}<td>${r.win ? '攻克' : '守住'}<td class="r n">${nf(r.aL.men)}<td class="r n">${nf(r.dL.men)}</tr>`).join('')}</table>` : '<p class="mu">还没有发生战斗。</p>') };
 }
-export const ratio = r => r >= 1 ? `${Math.min(99, r).toFixed(1)} : 1` : `1 : ${Math.min(99, 1 / Math.max(.01, r)).toFixed(1)}`;
 export function batrep(r) {
   const ds = 1 - r.s, fog = G.fow; const ls = (o, L0, i) => `<table>${[['人员', L0.men, o.men], ['火炮', L0.gun, o.gun], ['坦克', L0.tk, o.tk]].map(([n, a, b]) => a ? `<tr><td>${n}<td class="r n">${nf(a)}<td class="r n bad">−${nf(b)}</tr>` : '').join('')}</table>`;
   const el = o => Object.entries(o).filter(([e, v]) => e !== 'sup' && v[0] > 0).sort((a, b) => b[1][0] * EQ[b[0]].cv - a[1][0] * EQ[a[0]].cv).map(([e, v]) => `<tr><td>${EQ[e].n}<td class="r n">${nf(v[0])}<td class="r n am">${nf(v[1])}<td class="r n bad">${nf(v[2])}</tr>`).join(''); const su = L => L.length ? `<p class="mu" style="margin:6px 0">配属：${L.map(([k, n]) => `${SU[k].n}×${n}`).join('，')}</p>` : ''; const ar = g => g ? `<p class="mu" style="margin:6px 0">航空：出动 ${g.n} 架次，损失 ${g.la} 架</p>` : '';
@@ -236,4 +236,4 @@ on({ pl: ([k, v], t) => { plan[k] = v == null ? t.checked : v === '1'; draw(); }
 const W = { rep, army: armyWin, unit, oob, sup, air, prod, rein, loss, bat, vic, help, sys };
 export const show = k => open(k, W[k]);
 export const helpAt = k => { st.help = k; show('help'); };
-export { topWin, close, I, depotCap };
+export { topWin, close, I, depotCap, ratio };

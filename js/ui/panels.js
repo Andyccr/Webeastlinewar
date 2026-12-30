@@ -13,6 +13,7 @@ import { V, det, selUnits, blur } from './view.js';
 import { badge } from './counter.js';
 import { armyOf, isArmy, orderText, prep } from '../engine/army.js';
 import * as Net from '../net/room.js';
+import { targets, ratio } from './odds.js';
 import { $, esc, wan, nf, pc, N, bar, col } from './ui.js';
 
 const I = {
@@ -20,9 +21,9 @@ const I = {
   rep: 'M5 3h9l4 4v14H5zM14 3v4h4M8 12h7M8 16h7', unit: 'M3 6h18v12H3zM3 6l18 12M21 6L3 18', oob: 'M9 3h6v4H9zM3 17h6v4H3zM15 17h6v4h-6zM12 7v5M6 17v-5h12v5', sup: 'M2 7h11v9H2zM13 10h5l3 3v3h-8M6 19a2 2 0 100-4 2 2 0 000 4M17 19a2 2 0 100-4 2 2 0 000 4', air: 'M12 2l1.500 7L22 13v2l-8.500-2-.5 5 3 2v1.500L12 21l-4 .5V20l3-2-.5-5L2 15v-2l8.500-4z', prod: 'M3 21V10l6 4v-4l6 4V4h5v17zM7 18h2M12 18h2', rein: 'M4 12h12M11 6l6 6-6 6M20 4v16', loss: 'M12 3a7 7 0 00-4 12.500V19h8v-3.500A7 7 0 0012 3M9.500 10.500h.01M14.500 10.500h.01M10.500 19v2M13.500 19v2', bat: 'M4 4l12 12M20 4L8 16M4 20l4-4M20 20l-4-4M3 15l6 6M21 15l-6 6', vic: 'M6 3h12v6a6 6 0 01-12 0zM6 5H3v2a3 3 0 003 3M18 5h3v2a3 3 0 01-3 3M12 15v4M8 21h8', help: 'M4 4h7a2 2 0 012 2v15a2 2 0 00-2-2H4zM20 4h-5a2 2 0 00-2 2v15a2 2 0 012-2h5z', sys: 'M4 7h10M18 7h2M4 12h3M11 12h9M4 17h10M18 17h2M14 5v4M7 10v4M14 15v4',
 };
 export const WINS = [['rep', '周报'], ['army', '集团军'], ['unit', '部队'], ['oob', '序列'], ['sup', '后勤'], ['air', '空军'], ['prod', '生产'], ['rein', '增援'], ['loss', '损失'], ['bat', '战斗'], ['vic', '胜负'], ['help', '手册'], ['sys', '系统']];
-export const LAY = [['', '地形图'], ['sup', '补给'], ['fort', '工事'], ['wx', '天气'], ['ter', '地形'], ['cv', '战力'], ['det', '敌情'], ['vp', '胜利点'], ['army', '集团军'], ['chg', '战线变化']];
+export const LAY = [['', '地形图'], ['sup', '补给'], ['fort', '工事'], ['wx', '天气'], ['ter', '地形'], ['cv', '战力'], ['det', '敌情'], ['vp', '胜利点'], ['army', '集团军'], ['chg', '战线变化'], ['odd', '胜算']];
 export function drawRail() { $('#rail').innerHTML = WINS.map(([k, n]) => `<button data-a="win:${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>${n}</button>`).join(''); }
-export function drawLayers() { $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}" title="快捷键 ${(i + 1) % 10}">${n}</button>`).join(''); }
+export function drawLayers() { $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}" ${i < 10 ? `title="快捷键 ${(i + 1) % 10}"` : k === 'odd' ? 'title="快捷键 O"' : ''}>${n}</button>`).join(''); }
 
 export function drawTop() {
   const d = S.dateOf(G.turn), e = new Date(+d + 6 * S.DAY), v = vp(), P = G.pool[V.me], ztxt = ['中欧', '北方', '中央', '南方', '黑海'];
@@ -85,6 +86,7 @@ export function recentLog(n) { const L = G.log.filter(l => l.t >= G.turn - 1 && 
 export function tipHtml(h) {
   const d = det(h), A = S.at(h), own = G.own[h] === V.me, T = TER[M.ter[h]]; if (!M.land[h]) return ''; let s = `<h4>${esc(placeName(h))}</h4><span class="mu">${T.n}，${WXN[G.wx[M.zone[h]]]}${G.fort[h] >= 1 && (own || d >= 2) ? `，工事 ${Math.floor(G.fort[h])} 级` : ''}</span>`;
   const L = A.filter(u => u.s === V.me || d >= 1); if (L.length) { const e = L[0].s !== V.me; if (e && d < 2) s += '<br>发现敌军活动'; else s += '<br>' + L.filter(u => u.t !== 'hq').slice(0, 5).map(u => `<span class="${u.s ? 'so' : 'ax'}">${esc(e && d < 3 ? TOE[u.t].n : u.n)}</span>${!e || d >= 3 ? ` ${N(blur(S.cv(u, 'd'), u, e ? d : 4).toFixed(1))}` : ''}`).join('<br>') + (L.some(u => u.t === 'hq') ? '<br>' + L.filter(u => u.t === 'hq').map(u => esc(u.n)).join('、') : ''); }
+  const o = targets().get(h); if (o) s += `<br><span class="am">${o.sel ? `选中部队 ${ratio(o.sel.r)}` : '选中部队机动不足'}${o.all && o.all.n > (o.sel?.n || 0) ? `，周围 ${o.all.n} 个单位合力 ${ratio(o.all.r)}` : ''}</span>`;
   return s;
 }
 export { I, bar, depotCap, PRI, railReach, X };
