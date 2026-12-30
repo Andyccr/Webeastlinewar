@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { loadMap, M, dist, nbs, within } from '../js/engine/geo.js';
 loadMap(JSON.parse(fs.readFileSync(new URL('../assets/map.json', import.meta.url))));
-const S = await import('../js/engine/state.js'), T = await import('../js/engine/turn.js'), A = await import('../js/engine/ai.js'), V = await import('../js/engine/move.js'), C = await import('../js/engine/combat.js'), Save = await import('../js/ui/save.js');
+const S = await import('../js/engine/state.js'), T = await import('../js/engine/turn.js'), Sup = await import('../js/engine/supply.js'), A = await import('../js/engine/ai.js'), V = await import('../js/engine/move.js'), C = await import('../js/engine/combat.js'), Save = await import('../js/ui/save.js');
 const { SCEN } = await import('../js/data/scen.js'), { TOE, BUILD } = await import('../js/data/toe.js'), { EQ } = await import('../js/data/equip.js');
 const X = S.X; const start = (sid, o = {}) => { S.newGame(sid, { seed: 7, human: [false, false], ...o }); T.beginSide(); return S.G; };
 const side = () => { for (const _ of A.aiTurn(S.G.side)); T.endSide(); if (!S.G.over) T.beginSide(); };
@@ -55,3 +55,9 @@ test('被围头一周还有大半机动力，之后减半以上；电脑会带�
   const u = S.divs(0).find(u => S.toe(u).mob === 'foot' && u.sup > 60), a = avg(u, 0), b = avg(u, 2), c = avg(u, 3); u.iso = 0; assert.ok(b > a * .6 && b < a * .8, `${a} ${b}`); assert.ok(c < a * .55, `${a} ${c}`);
   start('uran'); let out = 0, seen = 0; for (let i = 0; i < 24 && !S.G.over; i++) { const w = S.G.side === 0 ? S.divs(0).filter(u => u.iso === 2).map(u => [u, u.h]) : []; side(); for (const [u, h] of w) { seen++; if (!u.dead && u.h !== h) out++; } } assert.ok(seen > 0 && out > seen * .25, `${out}/${seen}`);
 });
+test('合力突围：只动点名的被围部队，读档后也有效；后路预警数值合理', () => {
+  start('barb'); let g = []; for (let i = 0; i < 12 && g.length < 6; i++) { side(); if (S.G.side === 1) g = S.divs(1).filter(u => u.iso && u.mp > 4); } assert.ok(g.length > 5); Save.restore(Save.pack()); X.supd = null;
+  const ids = g.map(u => u.id), was = new Map(S.divs(1).map(u => [u.id, u.h])); let n = 0; for (const _ of A.breakoutBy(1, ids)) n++; assert.ok(n > 0); for (const u of S.divs(1)) if (!ids.includes(u.id)) assert.equal(u.h, was.get(u.id)); sane('突围');
+  T.fdist(0); const E = Sup.neck(0); assert.ok(S.divs(0).some(u => E[u.h] >= 0) && E.every((v, h) => v < 0 || S.G.own[h] === 0));
+});
+test('被围周数：玩家回合中途刷新不会多算', () => { start('barb'); for (let i = 0; i < 3; i++) side(); while (S.G.side !== 1) side(); const L = S.divs(1).filter(u => u.iso); assert.ok(L.length); const a = L.map(u => u.iso); Sup.isoCheck(1, 1); Sup.isoCheck(1, 1); assert.deepEqual(L.map(u => u.iso), a); });

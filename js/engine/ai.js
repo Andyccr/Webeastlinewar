@@ -6,7 +6,7 @@ import * as S from './state.js';
 import { G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
 import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
-import { depots, field, network } from './supply.js';
+import { depots, field, network, supplyMap } from './supply.js';
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
 import { rosters, order, prep, center, troops } from './army.js';
@@ -195,22 +195,27 @@ function* jab(u, P, es, pf) {
   if (u.mp < 7 || u.dead) return; let b = -1, bs = 0; for (const j of nbs(u.h)) if (combatAt(j, es).length) { const us = combatAt(u.h, u.s).filter(v => canAttack(v, j, false) && isM(v)); if (!us.length) continue; const e = estimate(us, j, false).r; if (e > P.att * 1.15) { const sc = pf[j] * 5 + Math.min(6, e) * .3 + 1; if (sc > bs) { bs = sc; b = j; } } }
   if (b < 0) return; const us = combatAt(u.h, u.s).filter(v => canAttack(v, b, false) && isM(v)); const rep = attack(us, b, { delib: false }); if (rep) { for (const v of us) v.go = rep.win ? 1 : 0; yield { k: 'battle', rep }; }
 }
+/** 玩家点名让一个包围圈里的部队突围 */
+export function* breakoutBy(s, ids, ok = () => true) {
+  fdist(s); fdist(1 - s); rc.v = -1; rc.m.clear(); (X.supd = X.supd || [null, null])[s] = supplyMap(s).D; // 读档后可能还没有算过补给
+  try { ONLY = new Set(S.divs(s).filter(u => u.iso && ids.includes(u.id) && ok(u)).map(u => u.id)); if (ONLY.size) yield* breakout(s, 1); } finally { ONLY = null; }
+}
 /** 被围部队向最近的有补给地带突围 */
-function* breakout(s) {
+function* breakout(s, ask = 0) {
   const es = 1 - s, sd = X.supd?.[s]; const L = mine(s).filter(u => u.iso && good(u)); if (!L.length || !sd) return;
   const T = new Float32Array(M.N).fill(1e9); const Q = field(s, new Map([...depots(s)].map(([h]) => [h, 0]))).D; let f = [], k = 0; for (let i = 0; i < M.N; i++) if (Q[i] < 60) { T[i] = 0; f.push(i); }
   while (f.length) { k++; const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && T[j] > 1e8 && passable(j)) { T[j] = k; n.push(j); } } f = n; }
-  if (W[s].bo) yield* punch(s, L, T);
+  const bo = W[s].bo || (ask ? 2 : 0); if (bo) yield* punch(s, L, T, bo);
   const big = c => { const x = M.cityAt.get(c); return x && x.vp >= 8; };
   for (const u of L.sort((a, b) => T[a.h] - T[b.h])) {
-    if (T[u.h] > (W[s].bo ? 60 : 12) || (big(u.h) && combatAt(u.h, s).length < 3)) continue;
+    if (T[u.h] > (bo ? 60 : 12) || (!ask && big(u.h) && combatAt(u.h, s).length < 3)) continue;
     // 先打开缺口
     const tg = nbs(u.h).filter(j => combatAt(j, es).length && T[j] < T[u.h]); for (const j of tg) { const us = combatAt(u.h, s).filter(v => canAttack(v, j, false)); if (us.length && estimate(us, j, false).r > 1.7) { const rep = attack(us, j, { delib: false }); if (rep) yield { k: 'battle', rep }; break; } }
     if (u.dead || u.h < 0) continue; const R = reach([u]); let b = -1, bs = T[u.h]; for (const [h, r] of R) if (canStack(h, [u]) && T[h] + r.c * .01 < bs) { bs = T[h] + r.c * .01; b = h; } if (b >= 0 && b !== u.h) { const f0 = u.h, r = moveStack([u], b, R); if (r) yield { k: 'move', u, f: f0, path: r.path }; }
   }
 }
 /** 一个包围圈里的部队合力在离友军最近的方向上打开缺口 */
-function* punch(s, L, T) {
+function* punch(s, L, T, bo) {
   const es = 1 - s, left = new Set(L);
   while (left.size) {
     const g = [left.values().next().value]; left.delete(g[0]); for (const a of g) for (const b of left) if (dist(a.h, b.h) <= 3) { left.delete(b); g.push(b); }
@@ -218,9 +223,9 @@ function* punch(s, L, T) {
     for (let k = 0; k < 5; k++) {
       const c = new Set(); for (const u of g) if (!u.dead && u.h >= 0) for (const j of nbs(u.h)) if (combatAt(j, es).length && T[j] <= T[u.h]) c.add(j);
       let hit = 0; for (const h of [...c].map(h => [T[h] * 1.5 + S.defCV(h, es) * .15, h]).sort((a, b) => a[0] - b[0]).slice(0, 8).map(x => x[1])) {
-        const pl = planAttack(s, h, W[s].bo, 9, ids); if (!pl) continue;
+        const pl = planAttack(s, h, bo, 9, ids); if (!pl) continue;
         for (const [u, j] of pl.moves) if (u.h !== j) { const R = reach([u]); if (R.has(j) && canStack(j, [u])) { const f = u.h, r = moveStack([u], j, R); if (r) yield { k: 'move', u, f, path: r.path }; } }
-        const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, h) >= 0 && canAttack(u, h, pl.delib)); if (!us.length || !combatAt(h, es).length || estimate(us, h, pl.delib).r < W[s].bo * .85) continue;
+        const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, h) >= 0 && canAttack(u, h, pl.delib)); if (!us.length || !combatAt(h, es).length || estimate(us, h, pl.delib).r < bo * .85) continue;
         const rep = attack(us, h, { delib: pl.delib }); if (!rep) continue; hit = 1; yield { k: 'battle', rep };
         if (rep.win && !combatAt(h, es).length) for (const u of us.filter(u => !u.dead && u.mp > 2).sort((a, b) => b.mp - a.mp).slice(0, 2)) { const R = reach([u]); if (R.has(h) && canStack(h, [u])) { const f = u.h, r = moveStack([u], h, R); if (r) yield { k: 'move', u, f, path: r.path }; } }
         break;

@@ -6,7 +6,7 @@ import { SCEN } from '../data/scen.js';
 import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { estimate, canAttack, atkCost, riverMul } from '../engine/combat.js';
-import { depotCap, prodRates, popCap } from '../engine/supply.js';
+import { depotCap, prodRates, popCap, neck } from '../engine/supply.js';
 import { total, indCap } from '../engine/air.js';
 import { vp, LVN, leaderCost } from '../engine/turn.js';
 import { conq, will, keyCities, oil, captured, FALL } from '../engine/conquest.js';
@@ -33,7 +33,8 @@ const me = () => V.me;
 /** 本周最值得处理的事，每条可点击定位 */
 export function brief(s = me()) {
   const o = [], es = 1 - s, F = X.fdist?.[s], own = S.divs(s), grp = L => { const g = []; for (const u of L) { const q = g.find(z => dist(z[0].h, u.h) <= 4); q ? q.push(u) : g.push([u]); } return g.sort((a, b) => b.length - a.length); };
-  for (const g of grp(own.filter(u => u.iso)).slice(0, 3)) o.push([3, `${placeName(g[0].h)}附近 ${g.length} 个单位被围${Math.max(...g.map(u => u.iso)) > 2 ? '，已接近断粮' : ''}`, g[0].h]);
+  for (const g of grp(own.filter(u => u.iso)).slice(0, 3)) o.push([3, `${placeName(g[0].h)}附近 ${g.length} 个单位被围${Math.max(...g.map(u => u.iso)) > 2 ? '，已接近断粮' : ''}`, g[0].h, '', g.map(u => u.id)]);
+  if (F && G.turn > 1) { const E = neck(s); for (const g of grp(own.filter(u => !u.iso && E[u.h] >= 7)).filter(g => g.length > 1).slice(0, 2)) { const u = g.reduce((a, b) => E[b.h] > E[a.h] ? b : a); o.push([2, `${placeName(u.h)}附近 ${g.length} 个单位后路很窄，随时可能被切断`, u.h]); } }
   for (const g of grp(S.divs(es).filter(u => u.iso && det(u.h) >= 2)).slice(0, 3)) if (g.length > 1) o.push([2, `${placeName(g[0].h)}附近的 ${g.length} 个敌军单位已被切断，可以围歼`, g[0].h]);
   const K = conq() ? keyCities(s).sort((a, b) => b[1] - a[1]) : vp().L.filter(x => x[2] === s).map(x => [x[0], x[1]]).sort((a, b) => b[1] - a[1]);
   let n = 0; for (const [c, w] of K.slice(0, 24)) if (n < 3 && G.own[c.h] === s && F && F[c.h] <= 3 && S.active(c.h)) { const d = S.combatAt(c.h, s).length; if (d < 2) { n++; o.push([d ? 1 : 3, `${c.n}距前线 ${Math.max(1, F[c.h]) * 25} 公里，${d ? '只有一个单位' : '没有部队'}驻守`, c.h]); } }
@@ -49,7 +50,7 @@ function rep() {
   const loss = (x, k) => x ? x[k].loss : 0; const w = [loss(a, k) - loss(b, k), loss(a, o) - loss(b, o)]; const cur = S.divs(s);
   return { t: `${D(S.dateOf(G.turn))}　周报`, w: 860, h: `${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周我方损失', a ? wan(w[0]) : '无', 'bad'], ['上周敌方损失（估计）', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
   ${conq() && G.ev.w ? `<div class="two" style="margin-bottom:12px">${[0, 1].map(z => { const p = h.at(-2)?.w?.[z], d = p == null ? 0 : Math.round(G.ev.w[z]) - p; return `<div class="${z ? 'so' : 'ax'}"><b>${S.sname[z]}战争意志 ${N(Math.round(G.ev.w[z]))}</b>${d ? ` <span class="${d < 0 ? 'bad' : 'ok'}">${d > 0 ? '+' : ''}${d}</span>` : ''}<div class="wbar s${z}"><i style="width:${G.ev.w[z]}%"></i><em style="left:${FALL}%"></em></div></div>`; }).join('')}</div>` : ''}
-  ${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a]) => `<button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>`).join('')}</div>` : '')(brief())}
+  ${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a, out]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>${out ? `<button class="pri" data-a="breakout:${out.join(':')}">合力突围</button>` : ''}</span>`).join('')}</div>` : '')(brief())}
   <div class="two"><div><h3 class="sec" style="margin-top:0">后勤</h3><table><tbody>
   <tr><td>送达补给<td class="r n">${R.sup ? pc(R.sup.del / Math.max(1, R.sup.dem)) : '满额'}</tr><tr><td>补给不足的部队<td class="r n ${R.sup?.low ? 'bad' : ''}">${R.sup?.low || 0}</tr><tr><td>被围的部队<td class="r n ${R.sup?.iso ? 'bad' : ''}">${cur.filter(u => u.iso).length}</tr><tr><td>修复铁路<td class="r n">${(R.rail || 0) * 25} 公里</tr><tr><td>补充兵员<td class="r n">${wan(R.rep?.men || 0)}</tr><tr><td>人力储备<td class="r n">${wan(P.men)}</tr></tbody></table></div>
   <div><h3 class="sec" style="margin-top:0">天气</h3><table><tbody>${['中欧', '北方', '中央', '南方', '黑海与高加索'].map((z, i) => `<tr><td>${z}<td class="r">${WXN[G.wx[i]]}</tr>`).join('')}</tbody></table></div></div>

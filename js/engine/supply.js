@@ -45,10 +45,22 @@ export function field(s, src) {
   return { D, O };
 }
 export function supplyMap(s) { const dp = depots(s); return field(s, new Map([...dp].map(([h, d]) => [h, 0]))); }
-export function isoCheck(s) {
+/** keep：只刷新是否被围，不增加已被围的周数（回合中途使用） */
+export function isoCheck(s, keep) {
   const { D } = supplyMap(s); X.supd = X.supd || [null, null]; X.supd[s] = D;
-  for (const u of S.live(s)) { const cut = D[u.h] > 1e8; if (cut) u.iso = (u.iso || 0) + (u.isoT === G.turn ? 0 : 1); else u.iso = 0; u.isoT = G.turn; }
+  for (const u of S.live(s)) { const cut = D[u.h] > 1e8; if (cut && keep && u.iso) continue; if (cut) u.iso = (u.iso || 0) + (u.isoT === G.turn ? 0 : 1); else u.iso = 0; u.isoT = G.turn; }
   return D;
+}
+/** 后路狭窄程度：从与补给站相连的安全纵深出发，沿己方控制区要走多少格。突出部的瓶颈越窄、陷得越深，数值越大；-1 为不相连 */
+export function neck(s) {
+  const D = X.fdist[s], E = new Int16Array(M.N).fill(-1); let f = [];
+  const own = j => j >= 0 && E[j] < 0 && G.own[j] === s && passable(j);
+  const dp = [...depots(s)].filter(([h, d]) => d >= 0 && D[h] >= 3 && D[h] < 999); if (!dp.length) return E;
+  // 只认离补给源近的后方，免得把突出部里的补给站当成安全地带
+  const lim = Math.max(...dp.map(x => D[x[0]])) >= 8 ? 8 : 4; for (const [h] of dp) if (D[h] >= lim) { E[h] = 0; f.push(h); }
+  const all = f.slice(); while (f.length) { const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (own(j) && D[j] >= 3) { E[j] = 0; n.push(j); all.push(j); } } f = n; }
+  f = all; let k = 0; while (f.length) { k++; const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (own(j)) { E[j] = k; n.push(j); } } f = n; }
+  return E;
 }
 /** 每回合补给分配 */
 export function supplyPhase(s) {
