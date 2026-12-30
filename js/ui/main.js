@@ -135,6 +135,7 @@ on({
   airsel: ([id]) => { const a = G.air.find(x => x.id === +id); if (a?.s === V.me && guard()) { V.air = a.id; V.mode = 'air'; refresh(true); } },
   airgo: ([id], t, e) => { e.preventDefault(); closeAll(); const a = G.air.find(x => x.id === +id); V.air = a.id; V.mode = 'air'; V.hex = a.h; Map2.center(a.h, .9); refresh(true); },
   airopt: ([id, k], t) => V.do('airopt', [+id, k, t.checked ? 1 : 0]), airall: ([v]) => V.do('airall', [+v]),
+  laymore: () => { V.opt.lay ^= 1; saveOpt(); $('#layers').classList.toggle('all', !!V.opt.lay); }, actmore: () => { V.more = !V.more; refresh(true); },
   laytog: () => $('#layers').classList.toggle('open'), modex: () => { V.mode = 'move'; V.tgt = null; refresh(true); },
   mis: ([k]) => { V.mis = k; drawMode(); },
   rrset: ([i]) => { V.rr = +i; closeAll(); V.mode = 'repair'; V.sel = []; refresh(); }, rrauto: ([i]) => V.do('rr', [+i, null]),

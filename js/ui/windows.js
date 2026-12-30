@@ -71,14 +71,17 @@ export function brief(s = me()) {
 // ---------- 周报 ----------
 function rep() {
   const s = me(), R = G.rpt?.[s] || {}, h = G.hist, a = h.at(-1), b = h.at(-2), k = s ? 'b' : 'a', o = s ? 'a' : 'b'; const P = G.pool[s]; const L = G.log.filter(l => l.t >= G.turn - 1 && logVis(l)).slice(-80).reverse();
+  const tb = st.rep || 'key', nr = raids(s).length, foot = `${replayBtn()}<button class="pri" data-a="close">开始部署</button>`, bar3 = tabs('rep', [['key', '要点'], ['foe', `敌方进攻 ${nr}`], ['log', '后勤与大事']], tb), title = `${D(S.dateOf(G.turn))}　周报`;
+  if (tb === 'foe') return { t: title, w: 860, h: bar3 + (raidBox(s) || '<p class="mu">上周敌方没有进攻。</p>'), f: foot };
   const loss = (x, k) => x ? x[k].loss : 0; const w = [loss(a, k) - loss(b, k), loss(a, o) - loss(b, o)]; const cur = S.divs(s);
-  return { t: `${D(S.dateOf(G.turn))}　周报`, w: 860, h: `${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周我方损失', a ? wan(w[0]) : '无', 'bad'], ['上周敌方损失（估计）', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
+  if (tb === 'key') return { t: title, w: 860, h: `${bar3}${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周我方损失', a ? wan(w[0]) : '无', 'bad'], ['上周敌方损失（估计）', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
   ${conq() && G.ev.w ? `<div class="two" style="margin-bottom:12px">${[0, 1].map(z => { const p = h.at(-2)?.w?.[z], d = p == null ? 0 : Math.round(G.ev.w[z]) - p; return `<div class="${z ? 'so' : 'ax'}"><b>${S.sname[z]}战争意志 ${N(Math.round(G.ev.w[z]))}</b>${d ? ` <span class="${d < 0 ? 'bad' : 'ok'}">${d > 0 ? '+' : ''}${d}</span>` : ''}<div class="wbar s${z}"><i style="width:${G.ev.w[z]}%"></i><em style="left:${FALL}%"></em></div></div>`; }).join('')}</div>` : ''}
-  ${goalBox()}${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a, out]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>${out ? `<button class="pri" data-a="breakout:${out.join(':')}">合力突围</button>` : ''}</span>`).join('')}</div>` : '')(brief())}${raidBox()}
+  ${goalBox()}${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a, out]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>${out ? `<button class="pri" data-a="breakout:${out.join(':')}">合力突围</button>` : ''}</span>`).join('')}</div>` : '')(brief())}`, f: foot };
+  return { t: title, w: 860, h: `${bar3}
   <div class="two"><div><h3 class="sec" style="margin-top:0">后勤</h3><table><tbody>
   <tr><td>送达补给<td class="r n">${R.sup ? pc(R.sup.del / Math.max(1, R.sup.dem)) : '满额'}</tr><tr><td>补给不足的部队<td class="r n ${R.sup?.low ? 'bad' : ''}">${R.sup?.low || 0}</tr><tr><td>被围的部队<td class="r n ${R.sup?.iso ? 'bad' : ''}">${cur.filter(u => u.iso).length}</tr><tr><td>修复铁路<td class="r n">${(R.rail || 0) * 25} 公里</tr><tr><td>补充兵员<td class="r n">${wan(R.rep?.men || 0)}</tr><tr><td>人力储备<td class="r n">${wan(P.men)}</tr></tbody></table></div>
   <div><h3 class="sec" style="margin-top:0">天气</h3><table><tbody>${['中欧', '北方', '中央', '南方', '黑海与高加索'].map((z, i) => `<tr><td>${z}<td class="r">${WXN[G.wx[i]]}</tr>`).join('')}</tbody></table></div></div>
-  <h3 class="sec">大事记</h3><div class="logbox" style="padding:0">${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">上周平静。</p>'}</div>`, f: `${replayBtn()}<button class="pri" data-a="close">开始部署</button>` };
+  <h3 class="sec">大事记</h3><div class="logbox" style="padding:0">${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">上周平静。</p>'}</div>`, f: foot };
 }
 // ---------- 部队总表 ----------
 const flt = { all: ['全部', () => 1], arm: ['装甲机械化', u => ['arm', 'mech', 'mot'].includes(TOE[u.t].sym)], inf: ['步兵', u => ['inf', 'lt', 'mtn', 'abn', 'sec'].includes(TOE[u.t].sym)], idle: ['未行动', u => !u.moved && u.mp >= 4], low: ['缺补给', u => u.sup < 35], iso: ['被围', u => u.iso], weak: ['满员低于一半', u => S.pct(u) < .5], ref: ['整补中', u => u.st === 1], mar: ['行军中', u => u.mt != null], hold: ['待命', u => u.hd] };
@@ -203,7 +206,7 @@ function hqd(u, own) {
   const k = st.hq || 'sub'; h += tabs('hq', [['sub', `下属 ${K.length}`], ['su', '支援部队'], ['ld', '更换指挥官']], k);
   if (k === 'sub') h += `<table>${K.map(x => { const far = dist(x.h, u.h) > S.cmdRange(u); return `<tr data-a="${x.t === 'hq' ? 'dossier' : 'gounit'}:${x.id}"><td style="width:38px">${badge(x, 28)}<td>${esc(x.n)}<td class="mu">${x.t === 'hq' ? esc(S.leaderOf(x)?.n || '') : `满员 ${pc(S.pct(x))}`}<td class="r n">${x.t === 'hq' ? '' : `${S.cv(x, 'a').toFixed(1)} / ${S.cv(x, 'd').toFixed(1)}`}<td class="r n ${far ? 'bad' : ''}">${dist(x.h, u.h) * 25} 公里</tr>`; }).join('') || '<tr><td class="mu">没有直接下属。</tr>'}</table>`;
   else if (k === 'su') { const y = S.ym(), tot = Object.values(u.su || {}).reduce((a, b) => a + b, 0); h += `<p class="mu">支援营团会在指挥范围内的战斗中自动投入。上限 12 个，每种最多 4 个。现有 ${N(Math.floor(P.ap))} 行政点，军备 ${N(wan(P.arm))}。</p><table><thead><tr><th>部队<th class="r">现有<th class="r">军备<th></tr></thead>${Object.entries(SU).filter(([, v]) => v.s === u.s && (!v.from || v.from <= y)).map(([e, v]) => `<tr><td>${v.n}<td class="r n">${u.su?.[e] || 0}<td class="r n">${v.c * 10}<td class="r"><button class="sm" data-a="addsu:${u.id}:${e}" ${tot >= 12 || (u.su?.[e] || 0) >= 4 || P.ap < 2 || P.arm < v.c * 10 ? 'disabled' : ''}>配属（2 行政点）</button></tr>`).join('')}</table>`; }
-  else { const L = cands(u).slice(0, 60); h += `<table><thead><tr><th>姓名${RT.map(x => `<th class="r">${x[1]}`).join('')}<th class="r">行政点<th></tr></thead>${L.map((x, i) => `<tr><td>${esc(x.n)}${RT.map(([k]) => `<td class="r n ${x[k] >= 7 ? 'ok' : ''}">${x[k]}`).join('')}<td class="r n">${leaderCost(u, x)}<td class="r"><button class="sm" data-a="doLd:${u.id}:${i}" ${P.ap < leaderCost(u, x) ? 'disabled' : ''}>任命</button></tr>`).join('') || '<tr><td class="mu">没有合适的人选。</tr>'}</table>`; }
+  else { const L = cands(u).slice(0, 60); h += `<table class="wide"><thead><tr><th>姓名${RT.map(x => `<th class="r">${x[1]}`).join('')}<th class="r">行政点<th></tr></thead>${L.map((x, i) => `<tr><td>${esc(x.n)}${RT.map(([k]) => `<td class="r n ${x[k] >= 7 ? 'ok' : ''}">${x[k]}`).join('')}<td class="r n">${leaderCost(u, x)}<td class="r"><button class="sm" data-a="doLd:${u.id}:${i}" ${P.ap < leaderCost(u, x) ? 'disabled' : ''}>任命</button></tr>`).join('') || '<tr><td class="mu">没有合适的人选。</tr>'}</table>`; }
   return { t: esc(u.n), w: 820, h, f: `<button class="pri" data-a="gounit:${u.id}">在地图上选中</button>` };
 }
 on({
@@ -234,6 +237,6 @@ function attackWin() {
 on({ pl: ([k, v], t) => { plan[k] = v == null ? t.checked : v === '1'; draw(); }, plu: ([id], t) => { t.checked ? plan.ids.add(+id) : plan.ids.delete(+id); draw(); } });
 
 const W = { rep, army: armyWin, unit, oob, sup, air, prod, rein, loss, bat, vic, help, sys };
-export const show = k => open(k, W[k]);
+export const show = k => { if (k === 'rep') st.rep = 'key'; open(k, W[k]); };
 export const helpAt = k => { st.help = k; show('help'); };
 export { topWin, close, I, depotCap, ratio };
