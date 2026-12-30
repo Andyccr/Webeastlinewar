@@ -1,4 +1,5 @@
 // 各指挥窗口
+import { heroes, honorText } from '../engine/deeds.js';
 import { M, TER, dist, nbs, placeName, dirTo } from '../engine/geo.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { EQ, CATN, AIR, ROLEN, SU } from '../data/equip.js';
@@ -131,8 +132,16 @@ function loss() {
   return { t: '损失与兵力', w: 900, h };
 }
 // ---------- 战斗记录与战报 ----------
+const heroRow = u => `<tr ${u.dead ? '' : `data-a="dossier:${u.id}"`}><td style="width:38px">${badge(u, 28)}<td>${esc(u.n)}${u.dead ? ' <span class="bad">已覆灭</span>' : ''}${u.hon ? `<br><small class="mu">${u.hon.slice(-3).reverse().map(x => esc(honorText(x))).join('、')}</small>` : ''}<td class="r n">${u.w} / ${u.l}<td class="r n">${wan(u.ks?.[0] || 0)}<td class="r n">${nf(u.ks?.[1] || 0)}<td class="r n">${u.ks?.[2] || 0}</tr>`;
+const heroTab = L => `<table class="wide"><thead><tr><th><th>番号<th class="r">胜 / 负<th class="r">毙伤俘<th class="r">击毁坦克<th class="r">参与歼灭</tr></thead><tbody>${L.map(u => heroRow(u)).join('')}</tbody></table>`;
+/** 终局画面：双方的功勋部队与规模最大的战斗 */
+function epilogue() {
+  if (!G.over) return ''; const big = G.battles.slice().sort((a, b) => b.aL.men + b.dL.men - a.aL.men - a.dL.men)[0];
+  return `<h3 class="sec">功勋部队</h3>${[0, 1].map(s => { const L = heroes(s, 5); return L.length ? `<b class="${s ? 'so' : 'ax'}">${S.sname[s]}</b>${heroTab(L)}` : ''; }).join('')}${big ? `<p>近期损失最重的一仗：<button class="sm" data-a="batrep:${big.id}">${esc(big.pl)}之战</button>，${D(S.dateOf(big.t))}，双方共损失 ${N(wan(big.aL.men + big.dL.men))} 人。</p>` : ''}`;
+}
 function bat() {
-  const L = G.battles.slice(-150).reverse(); return { t: '战斗记录', w: 940, h: L.length ? `<table class="wide"><thead><tr><th>日期<th>地点<th>进攻方<th>方式<th class="r">战力比<th>结果<th class="r">攻方损失<th class="r">守方损失</tr></thead>${L.map(r => `<tr data-a="batrep:${r.id}"><td class="n">${S.iso(r.t).slice(2)}<td>${esc(r.pl)}<td class="${r.s ? 'so' : 'ax'}">${S.sname[r.s]}<td>${r.delib ? '准备进攻' : '仓促进攻'}<td class="r n">${ratio(r.r)}<td>${r.win ? '攻克' : '守住'}<td class="r n">${nf(r.aL.men)}<td class="r n">${nf(r.dL.men)}</tr>`).join('')}</table>` : '<p class="mu">还没有发生战斗。</p>' };
+  const tb = tabs('bat', [['log', '战斗记录'], ['hero', '功勋部队']], st.bat || 'log'); if (st.bat === 'hero') { const H = heroes(me()); return { t: '战斗', w: 940, h: tb + (H.length ? `<p class="mu">按歼敌、占领和守住要地的功绩排列。一场战斗的战果由参战部队平分。</p>${heroTab(H)}` : '<p class="mu">还没有部队立下功绩。</p>') }; }
+  const L = G.battles.slice(-150).reverse(); return { t: '战斗', w: 940, h: tb + (L.length ? `<table class="wide"><thead><tr><th>日期<th>地点<th>进攻方<th>方式<th class="r">战力比<th>结果<th class="r">攻方损失<th class="r">守方损失</tr></thead>${L.map(r => `<tr data-a="batrep:${r.id}"><td class="n">${S.iso(r.t).slice(2)}<td>${esc(r.pl)}<td class="${r.s ? 'so' : 'ax'}">${S.sname[r.s]}<td>${r.delib ? '准备进攻' : '仓促进攻'}<td class="r n">${ratio(r.r)}<td>${r.win ? '攻克' : '守住'}<td class="r n">${nf(r.aL.men)}<td class="r n">${nf(r.dL.men)}</tr>`).join('')}</table>` : '<p class="mu">还没有发生战斗。</p>') };
 }
 export const ratio = r => r >= 1 ? `${Math.min(99, r).toFixed(1)} : 1` : `1 : ${Math.min(99, 1 / Math.max(.01, r)).toFixed(1)}`;
 export function batrep(r) {
@@ -150,6 +159,7 @@ function vicConq() {
   h += `<p>没有周数限制。战争意志降到 ${FALL} 以下并持续两周，该方投降。下面的数字是每项失利造成的扣减，收复城市可以挽回。</p><div class="two">${side(0)}${side(1)}</div>`;
   if (H.length > 1) h += '<h3 class="sec">意志变化</h3>' + chart([{ n: '轴心国', c: '#93a39f', v: H.map(x => x.w[0]) }, { n: '苏联', c: '#d9694d', v: H.map(x => x.w[1]) }], H.map(x => S.iso(x.t).slice(2, 7)), 170);
   h += kv([['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['轴心国坦克损失', nf(G.loss[0].tk)], ['苏联坦克损失', nf(G.loss[1].tk)]]);
+  h += epilogue();
   return { t: o ? '战争结局' : '战争意志', w: 900, h, f: o ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}${o.how === 'peace' ? '<button data-a="goconq">撕毁停战，继续征服</button>' : ''}<button class="pri" data-a="close">查看地图</button>` : `${replayBtn()}<button data-a="peace">提议停战</button>` };
 }
 function vic() {
@@ -160,6 +170,7 @@ function vic() {
   h += G.full ? '<p>完整战役打到 1945 年 6 月。苏军占领柏林并守住一周，即告大胜。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，也立即大胜。否则按终局时战线离柏林的距离判定。</p>' : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国控制的胜利点判定。${G.box ? '轴心国提前占领几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
   if (H.length) h += chart([{ n: '轴心国胜利点', c: '#e5ad43', v: H.map(x => x.v) }], H.map(x => S.iso(x.t).slice(2, 7)), 170);
   h += `<h3 class="sec">目标城市</h3><div class="two">${[0, 1].map(s => `<div><b class="${s ? 'so' : 'ax'}">${S.sname[s]}控制</b><p style="line-height:2">${L.filter(x => x[2] === s).map(x => `<button class="sm" data-a="goto:${x[0].h}" style="margin:1px">${x[0].n} ${N(x[1])}</button>`).join('')}</p></div>`).join('')}</div>`;
+  h += epilogue();
   return { t: own ? '战役结局' : '胜负态势', w: 880, h, f: own ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}<button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>` : replayBtn() };
 }
 // ---------- 手册、系统 ----------
@@ -180,6 +191,10 @@ export function dossier(id) {
   if (own) { h += `<div class="two"><table>${[['满员率', S.pct(u) * 100], ['补给', u.sup], ['油料', u.fuel], ['弹药', u.amm]].map(([n, v]) => `<tr><td>${n}<td>${bar(v, col(v))}${N(Math.round(v))}</tr>`).join('')}</table><table><tr><td>疲劳<td>${bar(u.fat, col(100 - u.fat * 1.3))}${N(Math.round(u.fat))}</tr><tr><td>战绩<td class="n">${u.w} 胜 ${u.l} 负</tr><tr><td>状态<td>${STN[u.st] || '正常'}${u.iso ? `，<span class="bad">已被围 ${u.iso} 周</span>` : ''}</tr><tr><td>上级<td>${q ? `<button class="sm" data-a="dossier:${q.id}">${esc(q.n)}</button>` : '无'} ${st.re === u.id ? '' : `<button class="sm" data-a="rehq:${u.id}">改隶</button>`}</tr></table></div>`;
     if (st.re === u.id) { const L = G.u.filter(x => x.t === 'hq' && x.s === u.s && !x.dead && x.h >= 0 && x.lv <= 2 && x.id !== u.hq).map(x => [dist(x.h, u.h), x]).sort((a, b) => a[0] - b[0]).slice(0, 8); h += `<h3 class="sec">改隶（1 行政点）</h3><table>${L.map(([k, x]) => `<tr><td>${esc(x.n)}<td class="mu">${esc(S.leaderOf(x)?.n || '')}<td class="r n ${k > S.cmdRange(x) ? 'bad' : ''}">${k * 25} 公里<td class="r"><button class="sm" data-a="doRe:${u.id}:${x.id}">改隶</button></tr>`).join('')}</table>`; } }
   if (d >= 3) h += `<h3 class="sec">${T.n}编制</h3><table><thead><tr><th>装备<th>类别<th class="r">现有<th class="r">编制<th></tr></thead>${E.sort((a, b) => EQ[a].cat < EQ[b].cat ? -1 : 1).map(e => { const n = b(u.el[e] || 0), t = T.el[e] || 0; return `<tr><td>${EQ[e].n}<td class="mu">${CATN[EQ[e].cat]}<td class="r n">${nf(n)}<td class="r n">${t || '代用'}<td>${bar(t ? n / t * 100 : 100, t ? col(n / t * 100) : '#4f86c6')}</tr>`; }).join('')}</table>`;
+  if (own) {
+    const k = u.ks || [0, 0, 0], B = G.battles.filter(b => b.au.some(x => x[0] === u.id) || b.du.some(x => x[0] === u.id)).slice(-6).reverse();
+    h += `<h3 class="sec">战史</h3>${u.w + u.l ? `<p>参战 ${N(u.w + u.l)} 次，毙伤俘 ${N(wan(k[0]))} 人，击毁坦克 ${N(nf(k[1]))} 辆，参与歼灭 ${N(k[2])} 个单位。</p>` : '<p class="mu">还没有参加过战斗。</p>'}${u.hon?.length ? `<div class="mods" style="justify-content:flex-start">${u.hon.slice().reverse().map(x => `<span>${S.iso(x[0]).slice(2)}　${esc(honorText(x))}</span>`).join('')}</div>` : ''}${B.length ? `<table>${B.map(b => { const at = b.au.some(x => x[0] === u.id), ok = at === b.win; return `<tr data-a="batrep:${b.id}"><td class="n">${S.iso(b.t).slice(2)}<td>${at ? '进攻' : '防守'}${esc(b.pl)}<td class="r ${ok ? 'ok' : 'bad'}">${at ? b.win ? '攻克' : '受阻' : b.win ? '失守' : '守住'}<td class="r n">${ratio(b.r)}</tr>`; }).join('')}</table>` : ''}`;
+  }
   return { t: esc(d >= 3 ? u.n : '敌军部队'), w: 800, h, f: own ? `<button data-a="ref1:${u.id}">${u.st === 1 ? '停止整补' : '开始整补'}</button><button class="pri" data-a="gounit:${u.id}">在地图上选中</button>` : '' };
 }
 const RT = [['ini', '主动'], ['adm', '行政'], ['mech', '机械化'], ['inf', '步兵'], ['mor', '士气'], ['pol', '政治']];

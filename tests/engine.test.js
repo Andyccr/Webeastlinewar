@@ -72,3 +72,9 @@ test('战史：逐周记录能还原每周战线，旧存档缺记录也不出�
   const F = H.frames(); assert.equal(F.length, O.length); assert.ok(F.length >= 4); assert.deepEqual(F.at(-1).own, O.at(-1)); assert.ok(F.some(f => f.d.length > 20 && f.f.length)); assert.deepEqual(H.weekAgo(), F.at(-2).own);
   Save.restore(Save.pack()); assert.deepEqual(H.frames(), F); for (const x of S.G.hist) { delete x.d; delete x.f; } assert.equal(H.weekAgo(), null); assert.equal(H.frames().length, 1); side(); side(); const L = H.frames(); assert.equal(L.length, 2); assert.ok(L[1].late); assert.deepEqual(L[1].own, S.G.own); assert.deepEqual(H.weekAgo(), S.G.own);
 });
+test('部队战绩：战果按参战部队平分，占领守住要地留名，合编后不丢', async () => {
+  const D = await import('../js/engine/deeds.js'); start('barb'); let cut = 0; for (let i = 0; i < 6; i++) { const n = S.G.battles.length; side(); if (S.G.battles.length < n) cut = 1; }
+  const sum = s => S.G.u.filter(u => u.s === s).reduce((a, u) => a + (u.ks?.[0] || 0), 0), hit = s => S.G.battles.reduce((a, b) => a + (b.s === s ? b.dL.men : b.aL.men), 0); if (!cut) for (const s of [0, 1]) assert.ok(Math.abs(sum(s) - hit(s)) < S.G.battles.length * 5 + 1);
+  assert.ok(sum(0) > 1e4); const H = D.heroes(0); assert.ok(H.length === 20 && D.merit(H[0]) >= D.merit(H[19])); assert.ok(S.G.u.some(u => u.hon?.some(x => x[1] === 'c'))); for (const u of S.G.u) for (const x of u.hon || []) { assert.ok(u.hon.length <= 10); assert.ok(!/undefined/.test(D.honorText(x))); }
+  const a = { w: 2, l: 1, ks: [10, 1, 0], hon: [[3, 'c', 5, 1]] }, b = { w: 1, l: 0 }, q = {}; D.pool(q, [a, b]); assert.deepEqual([q.w, q.l, q.ks, q.hon.length], [3, 1, [10, 1, 0], 1]);
+});

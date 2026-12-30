@@ -216,6 +216,8 @@ function drawFx() {
   }
 }
 export const play = f => new Promise(ok => { f.t0 = performance.now(); f.end = () => { if (f.k === 'move') hidden.delete(f.u.id); ok(); }; if (f.k === 'move') hidden.add(f.u.id); f.r = Math.random() * 6; fx.push(f); dirty(true); setTimeout(() => { if (fx.includes(f)) { fx.splice(fx.indexOf(f), 1); f.end(); } }, f.dur + 400); });
+/** 立即结束正在播放的动画，等它的代码照常继续 */
+export const endFx = () => { const L = fx; fx = []; for (const f of L) f.end?.(); dirty(true); };
 export const clearFx = () => { fx = []; hidden = new Set(); };
 
 // ---------- 缩略图 ----------

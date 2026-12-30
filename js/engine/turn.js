@@ -1,4 +1,5 @@
 // 回合流程、天气、事件、增援、胜负
+import { honor, pool } from './deeds.js';
 import { week } from './chron.js';
 import { M, TER, nbs, dist, within } from './geo.js';
 import { TOE } from '../data/toe.js';
@@ -152,7 +153,7 @@ export function beginSide() {
     const tr = s ? (ym() < '4301' ? 42 : 52) : 66; if (u.exp < tr && !u.moved) u.exp += u.st === 1 ? 1.4 : .6;
     if (u.st === 2) { if (S.leadRoll(u, 'mor') || rng.p(.35)) { setSt(u, 1); } }
     else if (u.st === 1 && !G.human[s] && S.pct(u) > .78) u.st = 0;
-    if (s === 1 && u.w >= 9 && !u.g && ym() >= '4109' && ['sr41b', 'sr42', 'sr43'].includes(u.t) && rng.p(.25)) { u.g = 1; const n = 1 + G.u.filter(v => v.g && v.s === 1 && /近卫步兵师/.test(v.n)).length; const o = u.n; u.n = `近卫第${n}步兵师`; u.ab = String(n); u.mor += 8; log('event', 1, `${o}获授近卫称号，改编为${u.n}`, u.h); }
+    if (s === 1 && u.w >= 9 && !u.g && ym() >= '4109' && ['sr41b', 'sr42', 'sr43'].includes(u.t) && rng.p(.25)) { u.g = 1; const n = 1 + G.u.filter(v => v.g && v.s === 1 && /近卫步兵师/.test(v.n)).length; const o = u.n; u.n = `近卫第${n}步兵师`; u.ab = String(n); u.mor += 8; honor(u, 'g', u.h); log('event', 1, `${o}获授近卫称号，改编为${u.n}`, u.h); }
     // 前线对峙消耗：炮击、狙击、巡逻与疾病
     if (X.zoc[1 - s][u.h] && G.turn > 1) attrit(u, (s ? (ym() < '4301' ? .015 : .014) : .0045) * (z === 4 ? 1.3 : 1) * (1 - .1 * Math.min(4, G.fort[u.h])), 0, .5);
     u.mpm = u.mp = calcMP(u); u.moved = 0;
@@ -175,6 +176,6 @@ export function changeLeader(hq, l) { const P = G.pool[hq.s], c = leaderCost(hq,
 export const leaderCost = (hq, l) => { const o = X.lead.get(hq.ld); return Math.max(2, (o?.pol || 4) + hq.lv * 2 - 2 + (l.hq ? 4 : 0)); };
 export function reassign(u, hq) { const P = G.pool[u.s], c = u.t === 'hq' ? 4 : 1; if (P.ap < c) return '行政点不足'; if (u.id === hq.id || S.chain(hq).includes(u)) return '不能隶属于自己的下级'; if (u.t === 'hq' && hq.lv <= u.lv) return '上级司令部级别过低'; P.ap -= c; u.hq = hq.id; return null; }
 export function mergeCorps(us) { // 三个苏军步兵师合编为步兵军
-  const [a] = us; if (us.length !== 3 || !us.every(u => u.s === 1 && ['sr42', 'sr43', 'sg43'].includes(u.t) && u.h === a.h)) return '需要同一格内三个步兵师'; if (ym() < '4211') return '1942年11月后才能合编步兵军'; const gd = us.filter(u => u.g).length >= 2; const n = 1 + rng.i(130); const u = { ...a, id: G.nid++, n: `${gd ? '近卫' : ''}第${n}步兵军`, ab: String(n), t: gd ? 'gc43' : 'rc43', g: gd ? 1 : 0, el: {} }; for (const v of us) for (const e in v.el) u.el[e] = (u.el[e] || 0) + v.el[e]; for (const k of ['mor', 'exp', 'fat', 'sup', 'fuel', 'amm']) u[k] = us.reduce((x, v) => x + v[k], 0) / 3; u.mp = Math.min(...us.map(v => v.mp)); const h = a.h; us.forEach(v => removeUnit(v, 'merge')); u.h = -1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u;
+  const [a] = us; if (us.length !== 3 || !us.every(u => u.s === 1 && ['sr42', 'sr43', 'sg43'].includes(u.t) && u.h === a.h)) return '需要同一格内三个步兵师'; if (ym() < '4211') return '1942年11月后才能合编步兵军'; const gd = us.filter(u => u.g).length >= 2; const n = 1 + rng.i(130); const u = { ...a, id: G.nid++, n: `${gd ? '近卫' : ''}第${n}步兵军`, ab: String(n), t: gd ? 'gc43' : 'rc43', g: gd ? 1 : 0, el: {} }; for (const v of us) for (const e in v.el) u.el[e] = (u.el[e] || 0) + v.el[e]; for (const k of ['mor', 'exp', 'fat', 'sup', 'fuel', 'amm']) u[k] = us.reduce((x, v) => x + v[k], 0) / 3; u.mp = Math.min(...us.map(v => v.mp)); const h = a.h; pool(u, us); us.forEach(v => removeUnit(v, 'merge')); u.h = -1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u;
 }
 export { SU, dist };

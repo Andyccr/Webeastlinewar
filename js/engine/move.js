@@ -1,4 +1,5 @@
 // 移动、控制区、铁路运输、孤立判定
+import { tookCity } from './deeds.js';
 import { M, TER, Heap, nbs, dist } from './geo.js';
 import { TOE } from '../data/toe.js';
 import * as S from './state.js';
@@ -87,7 +88,7 @@ export function moveStack(us, to, R = reach(us)) {
   const r = R.get(to); if (!r || !canStack(to, us)) return null;
   const path = pathTo(R, to), s = us[0].s; let took = 0;
   const mot = us.some(u => TOE[u.t].mob === 'mot');
-  for (let i = 1; i < path.length; i++) { const h = path[i]; if (us.some(u => u.t !== 'hq')) if (capture(h, s)) took++; }
+  for (let i = 1; i < path.length; i++) { const h = path[i]; if (us.some(u => u.t !== 'hq')) if (capture(h, s)) { took++; tookCity(us, h); } }
   for (const u of us) { place(u, to); u.mp = Math.max(0, u.mp - r.c); if (u.t !== 'hq') { if (TOE[u.t].mob === 'mot') u.fuel = Math.max(0, u.fuel - r.c * 1.25); u.fat = Math.min(100, u.fat + r.c * (mot ? .22 : .55)); u.moved = 1; } }
   return { path, took, cost: r.c };
 }

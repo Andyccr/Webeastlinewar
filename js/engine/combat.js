@@ -1,4 +1,5 @@
 // 分段火力战斗：航空 -> 远程炮击 -> 支援火力 -> 直瞄 -> 突击，逐类装备结算
+import { credit, heldCity } from './deeds.js';
 import { M, TER, nbs, dist, dirTo, placeName } from './geo.js';
 import { EQ, SU } from '../data/equip.js';
 import { TOE } from '../data/toe.js';
@@ -132,6 +133,7 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   } else { for (const u of us) { u.l++; if (rng.p(.3)) u.mor = Math.max(15, u.mor - 1); const l = leaderOf(hqOf(u) || {}); if (l) l.lose++; } for (const u of df) { u.w++; if (u.mor < S.natMor(u.c) + 10 && rng.p(.35)) u.mor++; } }
   const cap = s => s ? (S.ym() < '4301' ? 62 : 80) : 88;
   for (const u of [...us, ...df]) if (!u.dead && u.exp < cap(u.s)) u.exp = Math.min(cap(u.s), u.exp + rng.r(.2, 1.1));
+  credit(us, rep.dL.men, rep.dL.tk, rep.ret.filter(x => x[2] === '投降' || x[2] === '溃灭').length); credit(df, rep.aL.men, rep.aL.tk); if (!win) heldCity(df, h);
   G.battles.push(rep); if (G.battles.length > 400) G.battles.splice(0, 100);
   const hs = G.stats['b' + s] = G.stats['b' + s] || [0, 0]; hs[win ? 0 : 1]++;
   return rep;

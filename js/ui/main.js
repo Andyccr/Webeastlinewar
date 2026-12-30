@@ -164,7 +164,7 @@ function airOrder(h) {
 
 // ---------- 点击地图 ----------
 function click(h, right) {
-  if (h < 0 || V.busy && !Net.R) return; if (V.busy) { V.hex = h; V.sel = []; return refresh(true); } if (G.over) { V.hex = h; return refresh(true); } const mine = S.at(h).some(u => u.s === V.me), foe = S.combatAt(h, 1 - V.me).length && det(h) >= 1;
+  if (h < 0 || V.busy && !Net.R && !PB.pause) return; if (V.busy) { V.hex = h; V.sel = []; return refresh(true); } if (G.over) { V.hex = h; return refresh(true); } const mine = S.at(h).some(u => u.s === V.me), foe = S.combatAt(h, 1 - V.me).length && det(h) >= 1;
   if (V.mode === 'repair') { const r = G.rr[V.rr]; V.do('rr', [V.rr, h]).then(q => { if (!q.err) { V.mode = 'move'; toast(`${r.n}将修向${placeName(h)}`); refresh(true); } }); return; }
   if (V.mode === 'target') { const t = V.tgt; V.do('order', [t.id, t.o, h]).then(q => { if (!q.err) { V.mode = 'move'; toast(`${S.U(t.id).n}的目标定为${placeName(h)}`); refresh(true); act.army([t.id]); } }); return; }
   if (V.mode === 'air') return airOrder(h);
@@ -191,6 +191,7 @@ function bindInput() {
   const mi = $('#mini'); let md = false; mi.addEventListener('pointerdown', e => { md = true; mi.setPointerCapture(e.pointerId); Map2.miniAt(e.clientX, e.clientY); }); mi.addEventListener('pointermove', e => md && Map2.miniAt(e.clientX, e.clientY)); mi.addEventListener('pointerup', () => { md = false; });
   addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); return W.show('help'); } if (isOpen()) { if (e.key === 'Escape' && !W.topWin().modal) close(); return; } if ($('#game').hidden || e.target.matches?.('input,select,textarea') || $('.curtain')) return;
+    if (PB.on && V.opt.speed && !PB.skip && !e.ctrlKey && !e.metaKey && (e.key === ' ' || e.key === 'Escape')) { e.preventDefault(); return act[e.key === ' ' ? 'pbpause' : 'pbskip'](); }
     const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') return endTurn(); if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return undo(); } if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === ' ' && e.target.matches?.('button,[role=button]')) return;
     const pn = { arrowleft: [90, 0], arrowright: [-90, 0], arrowup: [0, 90], arrowdown: [0, -90], w: [0, 90], s: [0, -90], d: [-90, 0] }[k]; if (pn) { e.preventDefault(); return Map2.pan(...pn); }
     if (k === 'j') act.win(['army']); else if (k === ' ') { e.preventDefault(); next(); } else if (k === 'm') setMode('move'); else if (k === 'r') setMode('rail'); else if (k === 'a') setMode('air'); else if (k === 'z') undo(); else if (k === 't') deleg(); else if (k === 'f') Map2.fit(); else if (k === 'g') { V.opt.grid ^= 1; saveOpt(); Map2.invalidate(); } else if (k === 'n') { V.opt.names ^= 1; saveOpt(); Map2.invalidate(); } else if (k === '+' || k === '=') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, 1.25); else if (k === '-') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, .8); else if (k >= '0' && k <= '9') setLayer(LAY[(+k + 9) % 10][0]);
@@ -230,13 +231,24 @@ async function aiPlay(id) {
   await playAI(id, G.side, aiTurn(G.side), `${S.sname[G.side]}行动中`); if (id !== run) return;
   $('#banner').hidden = true; endSide(); if (G.over) return finish(); beginSide(); after(); if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
 }
+// 观看对方行动：暂停、换速度、跳过。只影响演示，不影响战局
+const PB = { on: false, pause: false, skip: false, i: 0 };
+function pbDraw() { const el = $('#pbc'); if (!el) return; const sp = V.opt.speed; el.innerHTML = PB.skip ? '' : `${Net.R ? '' : `<button data-a="pbpause">${PB.pause ? '继续' : '暂停'}</button>`}${sp ? `<button data-a="pbspd">${sp === 2 ? '加快' : '放慢'}</button>` : ''}<button data-a="pbskip">跳过</button>`; }
+on({
+  pbpause: () => { if (!PB.on || Net.R) return; PB.pause = !PB.pause; if (!PB.pause) { V.hex = -1; V.sel = []; refresh(true); } pbDraw(); },
+  pbspd: () => { V.opt.speed = V.opt.speed === 2 ? 1 : 2; saveOpt(); PB.pause = false; Map2.endFx(); pbDraw(); }, pbskip: () => { if (!PB.on) return; PB.skip = true; PB.pause = false; Map2.endFx(); pbDraw(); },
+});
 async function playAI(id, s, it, who) {
-  V.busy = true; V.sel = []; clearReveal(); refresh(); const b = $('#banner'); b.className = 's' + s; b.hidden = false; let nb = 0, nw = 0; const say = t => { b.innerHTML = `${who} <span>${t}</span>`; }; say('正在研究战场'); await wait(60); if (id !== run) return;
+  const me = ++PB.i; PB.on = true; PB.pause = PB.skip = false; try { await playSide(id, s, it, who); } finally { if (me === PB.i) { PB.on = PB.pause = false; } }
+}
+async function playSide(id, s, it, who) {
+  V.busy = true; V.sel = []; clearReveal(); refresh(); const b = $('#banner'); b.className = 's' + s; b.hidden = false; let nb = 0, nw = 0; b.innerHTML = `${who} <span id="pbt"></span><span id="pbc" class="pbc"></span>`; const say = t => { const e = $('#pbt'); if (e) e.textContent = t; }; if (V.opt.speed) pbDraw(); say('正在研究战场'); await wait(60); if (id !== run) return;
   let t0 = performance.now(), tf = t0, key = 0; const net = !!Net.R;
   for (;;) {
-    let r; try { r = it.next(); } catch (e) { console.error('电脑回合出错', e); break; } if (r.done) break; const e = r.value, sp = net ? Math.min(1, V.opt.speed) : V.opt.speed;
+    let r; try { r = it.next(); } catch (e) { console.error('电脑回合出错', e); break; } if (r.done) break; const e = r.value, sp = PB.skip ? 0 : net ? Math.min(1, V.opt.speed) : V.opt.speed;
     if (e.k === 'battle') { nb++; if (net) { if (performance.now() - tf > 250) { Net.flush(); tf = performance.now(); } Net.cast({ k: 'battle', h: e.rep.h, from: e.rep.from, s, r: e.rep.r, win: e.rep.win }); } if (e.rep.win) nw++; setReveal(e.rep.h); say(`进攻 ${nb} 次，突破 ${nw} 次`); if (sp > 0) { const big = sp === 2 || e.rep.win; if (big && !Map2.inView(e.rep.h) && sp === 2) { Map2.center(e.rep.h); await wait(260); } if (big && Map2.inView(e.rep.h)) { if (key++ % 3 === 0) sfx('battle'); Map2.invalidate(); await Map2.play({ k: 'boom', h: e.rep.h, from: e.rep.from, s, dur: sp === 2 ? 620 : 260, txt: `${W.ratio(e.rep.r)} ${e.rep.win ? '失守' : '守住'}` }); } } }
     else if (e.k === 'move' && sp === 2 && e.path.length > 1 && Map2.inView(e.path.at(-1)) && det(e.path.at(-1)) >= 2) { await Map2.play({ k: 'move', u: e.u, path: e.path, d: det(e.path.at(-1)), dur: 150 }); }
+    if (PB.pause) { Map2.invalidate(); while (PB.pause && id === run) await wait(60); }
     if (id !== run) return; if (performance.now() - t0 > 40) { Map2.invalidate(); if (net && performance.now() - tf > 350) { Net.flush(); tf = performance.now(); } await wait(0); if (id !== run) return; t0 = performance.now(); }
   }
 }
