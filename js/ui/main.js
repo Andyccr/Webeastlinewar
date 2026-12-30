@@ -232,7 +232,7 @@ function endTurn() {
   confirmBox('结束本周', (q ? `有 ${q} 个集团军的任务还没有执行完。` : n ? `前线还有 ${n} 个单位没有行动。` : '') + (team ? '等己方所有玩家都完成后，主动权才会交给对方。' : '没有移动的部队会构筑工事、恢复疲劳。确定把主动权交给对方吗？'), go, '结束本周', 'pri', q ? ['先执行任务', async () => { if (await staff({ ids: null }, '参谋部执行任务中')) go(); }] : n >= 10 ? ['先交给参谋部', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }] : null);
 }
 const who = () => ({ s: V.me, p: Net.R ? Net.R.me : null });
-async function finishSide(id) {
+async function finishSide(id) { $('#toasts').replaceChildren();
   V.sel = []; V.mode = 'move'; V.undo = []; V.busy = true; endSide(); if (G.over) return finish(); beginSide(); after();
   if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
 }

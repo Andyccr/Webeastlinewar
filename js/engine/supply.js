@@ -28,6 +28,8 @@ export function network(s) {
 }
 /** 没有手动定过优先级的补给站，每周按需求自动调整 */
 export const autoP = q => !q.m && (q.au || q.p === 2);
+/** 运力不够分时的权重：手动定为高或急的补给站先拿到物资 */
+export const heft = q => autoP(q) ? 1 : PRI[q.p];
 export const PRI = [0, .5, 1, 1.6, 2.4];
 export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 15000 + (c ? Math.min(12, c.pop) * 2000 : 0); if (rd === -1) b = c.id === 'leningrad' ? 13000 : 6500; else b *= Math.max(.35, 1 - rd / 210); return b; }
 /** 全部补给站：[h, 铁路距离|-1 海运] */
@@ -72,9 +74,9 @@ export function neck(s) {
 /** 每回合补给分配 */
 export function supplyPhase(s) {
   sieges(s);
-  const net = network(s), dp = depots(s, net), P = G.pool[s], y = ym(), rep = { dep: 0, del: 0, dem: 0, iso: 0, low: 0, trucks: 0 };
+  const net = network(s), dp = depots(s, net), P = G.pool[s], y = ym(), rep = { dep: 0, del: 0, dem: 0, iso: 0, low: 0, trucks: 0, why: { r: 0, q: 0, d: 0, t: 0, w: 0 } }; // why：各原因造成的缺口（吨）
   // 总运量
-  const base = (s ? (y < '4201' ? 150e3 : y < '4301' ? 175e3 : y < '4401' ? 230e3 : 300e3) : (y < '4201' ? 185e3 : y < '4301' ? 200e3 : y < '4401' ? 200e3 : 180e3)) * (G.box ? .5 : 1) * (.55 + .45 * indCap(s));
+  const base = (s ? (y < '4201' ? 150e3 : y < '4301' ? 175e3 : y < '4401' ? 218e3 : 280e3) : (y < '4201' ? 185e3 : y < '4301' ? 200e3 : y < '4401' ? 200e3 : 180e3)) * (G.box ? .5 : 1) * (.55 + .45 * indCap(s));
   // 需求：每个单位由最近（卡车路程）的补给站负责
   for (const [h, rd] of dp) { const q = G.dep[s][h] || (G.dep[s][h] = { st: rd < 0 ? 2000 : 1500, p: 2 }); q.rd = rd; q.dem = 0; }
   for (const h in G.dep[s]) if (!dp.has(+h)) { const q = G.dep[s][h]; q.rd = -2; q.dem = 0; q.in = 0; q.st *= .5; if (q.st < 80) delete G.dep[s][h]; }
@@ -82,10 +84,12 @@ export function supplyPhase(s) {
   X.supd = X.supd || [null, null]; X.supd[s] = D; X.supo = X.supo || [null, null]; X.supo[s] = O;
   const L = S.live(s), by = new Map(); let ton = 0;
   for (const u of L) { u.dem = demand(u) * (1 + (u.st === 1 ? .2 : 0)); const d = D[u.h]; if (d > 1e8) { u.f = 0; u.iso = (u.iso || 0) + 1; if (u.t !== 'hq') rep.iso++; continue; } u.iso = 0; const o = O[u.h]; (by.get(o) || by.set(o, []).get(o)).push(u); G.dep[s][o].dem += u.dem; ton += u.dem * (1 + d / 12); rep.dem += u.dem; }
-  let want = 0; const inn = [];
-  for (const [h, rd] of dp) { const q = G.dep[s][h], cap = depotCap(h, s, rd); if (autoP(q)) { q.p = q.dem > cap * 2.2 ? 3 : 2; q.au = 1; } const near = (X.fdist?.[s]?.[h] ?? 5) <= 14 ? 1 : .2; const w = Math.max(0, Math.min(cap * Math.max(.5, PRI[q.p]), q.dem * 1.05 + (cap * PRI[q.p] * .8 * near - q.st) * .35)); inn.push([q, w]); want += w; }
-  const k = Math.min(1, base / Math.max(1, want)); for (const [q, w] of inn) { q.in = w * k; q.st += q.in; rep.dep += q.in; }
-  P.freight = base; P.freightUse = want * k;
+  let want = 0, need1 = 0; const inn = [];
+  for (const [h, rd] of dp) { const q = G.dep[s][h], cap = depotCap(h, s, rd); if (autoP(q)) { q.p = q.dem > cap * 2.2 ? 3 : 2; q.au = 1; } const near = (X.fdist?.[s]?.[h] ?? 5) <= 14 ? 1 : .2; const w = Math.max(0, Math.min(cap * Math.max(.5, PRI[q.p]), q.dem * 1.05 + (cap * PRI[q.p] * .8 * near - q.st) * .35)); const w1 = Math.min(w, Math.max(0, q.dem * 1.05 - q.st) * (q.p ? 1 : 0)); inn.push([q, w, w1]); want += w; need1 += w1; }
+  // 运力先满足当周需求，剩下的才用来囤积
+  let k1 = base / Math.max(1, need1); if (k1 < 1) { let a = 0, b = 20; for (let i = 0; i < 24; i++) { k1 = (a + b) / 2; let t = 0; for (const [q, , w1] of inn) t += w1 * Math.min(1, k1 * heft(q)); if (t > base) b = k1; else a = k1; } k1 = a; } else k1 = 1e3;
+  const k2 = Math.min(1, Math.max(0, base - need1) / Math.max(1, want - need1)); for (const [q, w, w1] of inn) { q.in = w1 * Math.min(1, k1 * heft(q)) + (w - w1) * k2; q.st += q.in; rep.dep += q.in; }
+  P.freight = base; P.freightUse = rep.dep; P.fk = [k1, k2];
   const tn = ton * .55; const tf = Math.min(1, Math.pow(P.trucks / Math.max(1, tn), .5)); rep.trucks = tf; P.truckF = tf;
   for (const [o, us] of by) {
     const q = G.dep[s][o]; const need = us.reduce((a, u) => a + u.dem, 0); let r = Math.min(1, q.st / need);
@@ -96,6 +100,7 @@ export function supplyPhase(s) {
     q.st = Math.max(0, q.st - need * Math.min(1, r)); if (q.rd < 0) r = Math.min(1, r) * seaF(+o);
     for (const u of us) {
       const w = G.wx[M.zone[u.h]], d = D[u.h] / [1, 1.2, 2, 1.2, 1.45][w]; let f = r * (d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : 28))) * (.4 + .6 * tf) * [1, .97, .75, .93, .84][w];
+      if (u.t !== 'hq') { const a = Math.min(1, r), b = d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : 28)), d1 = D[u.h] <= 8 ? 1 : Math.max(.2, 1 - (D[u.h] - 8) / (y < '4211' ? 60 : 28)), t = .4 + .6 * tf, W = rep.why; W[k1 < 1e3 ? 'r' : 'q'] += u.dem * (1 - a); W.d += u.dem * a * (1 - d1); W.t += u.dem * a * d1 * (1 - t); W.w += Math.max(0, u.dem * (a * d1 * t - a * b * t * [1, .97, .75, .93, .84][w])); }
       f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
     }
   }
