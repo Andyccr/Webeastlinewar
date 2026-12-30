@@ -92,9 +92,15 @@ export function subs(id) { return G.u.filter(u => u.hq === id && !u.dead); }
 /** 指挥检定：沿指挥链逐级尝试，返回成功次数的系数 */
 export function leadRoll(u, k, R = rng) {
   let q = u.t === 'hq' ? u : hqOf(u), p = 1, n = 0;
-  while (q && n < 4) { const l = leaderOf(q); if (l) { const far = q.h < 0 || u.h < 0 ? 0 : dist(u.h, q.h); const pen = far > cmdRange(q) ? .5 : 1; if (R.p(l[k] / 10 * p * pen)) return true; } p *= .5; n++; q = hqOf(q); }
+  while (q && n < 4) { const l = leaderOf(q); if (l) { const far = q.h < 0 || u.h < 0 ? 0 : dist(u.h, q.h); const pen = (far > cmdRange(q) ? .5 : 1) * loadPen(q); if (R.p(l[k] / 10 * p * pen)) return true; } p *= .5; n++; q = hqOf(q); }
   return false;
 }
+/** 一个司令部最多能顺畅指挥几个直属师旅：军 6 个，轴心国集团军 12 个，苏军集团军 14 个 */
+export const cmdCap = q => q.lv === 1 ? 6 : q.lv === 2 ? q.s ? 14 : 12 : 999;
+/** 各司令部直属师旅数记在 q.nd，每周开始和改隶时更新 */
+export function countSubs() { for (const u of G.u) if (u.t === 'hq') u.nd = 0; for (const u of G.u) if (u.t !== 'hq' && !u.dead && u.h >= 0) { const q = hqOf(u); if (q) q.nd = (q.nd || 0) + 1; } }
+/** 超出指挥能力后，指挥官的各项检定按比例变难 */
+export const loadPen = q => Math.min(1, cmdCap(q) / (q.nd || 1));
 export const cmdRange = q => [0, 5, 9, 24, 99][q.lv];
 export const sname = ['轴心国', '苏联'];
 
@@ -268,7 +274,7 @@ export const nl = () => ({ men: 0, cap: 0, tk: 0, gun: 0, air: 0, div: 0 });
 const defSU = (s, y) => s ? (y < '4111' ? 'sap:1 gun:1' : y < '4301' ? 'sap:1 gun:1 kat:1 iptap:1' : 'sap:2 gun:2 kat:2 iptap:1') : 'pio:2 hart:1';
 export function mkHQ(s, n, c, lv, up, ld) {
   const l = mkLeader(s, ld, lv >= 3 ? 4 : lv === 2 ? 3 : 2);
-  const u = { id: G.nid++, n, ab: '', s, c, t: 'hq', lv, h: -1, hq: up, el: {}, su: {}, mor: 70, exp: 70, fat: 0, sup: 100, fuel: 100, amm: 100, mp: 0, mpm: 0, st: 0, iso: 0, ld: l.id };
+  const u = { id: G.nid++, n, ab: '', s, c, t: 'hq', lv, h: -1, hq: up, el: {}, su: {}, mor: 70, exp: 70, fat: 0, sup: 100, fuel: 100, amm: 100, mp: 0, mpm: 0, st: 0, iso: 0, ld: l.id, nd: 0 };
   l.hq = u.id; G.u.push(u); X.byId.set(u.id, u); return u;
 }
 export function log(k, s, m, h = -1) { G.log.push({ t: G.turn, sd: G.side, k, s, m, h }); if (G.log.length > 1500) G.log.splice(0, 300); }

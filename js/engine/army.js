@@ -24,15 +24,6 @@ export const order = q => q?.ao?.o || 'free';
 export const prep = q => q?.prep || 0;
 
 /** 战役准备带来的进攻倍率：最多加两成二，非进攻任务只发挥一半 */
-/** 超出上级指挥范围的部队，以及附近合适的新上级：[[部队, 司令部]]。ok 限定可以调动的单位 */
-export function strays(s, ok = () => true) {
-  const Q = G.u.filter(q => q.t === 'hq' && q.s === s && !q.dead && q.h >= 0 && ok(q)), n = new Map(), o = []; for (const u of S.divs(s)) n.set(u.hq, (n.get(u.hq) || 0) + 1);
-  for (const u of S.divs(s)) {
-    const q = S.hqOf(u); if (q && !q.dead && q.h >= 0 && dist(q.h, u.h) <= S.cmdRange(q) || !ok(u)) continue; const lv = q?.lv || (s ? 2 : 1); let b = null, bs = 1e9;
-    for (const x of Q) { if (x === q || x.lv !== lv || !(x.c === u.c || u.c !== 'F' && x.c === 'G')) continue; const d = dist(x.h, u.h); if (d > S.cmdRange(x)) continue; const v = d + (n.get(x.id) || 0) * .5; if (v < bs) { bs = v; b = x; } }
-    if (b) { o.push([u, b]); n.set(b.id, (n.get(b.id) || 0) + 1); n.set(u.hq, (n.get(u.hq) || 1) - 1); }
-  } return o;
-}
 export function prepMul(us) { let t = 0; for (const u of us) { const q = armyOf(u); if (q) t += prep(q) * (order(q) === 'att' ? 1 : .5); } return 1 + .22 * t / Math.max(1, us.length) / 100; }
 export function spend(us, delib) { for (const q of new Set(us.map(armyOf))) if (q) q.prep = Math.max(0, prep(q) - (delib ? 5 : 3)); }
 const GAIN = { free: 7, att: 8, def: 7, hold: 6, mov: 3, res: 15 };
@@ -56,14 +47,38 @@ export const COST = { make: 12, merge: 6 };
 export function makeArmy(s, us) {
   us = us.filter(u => u.s === s && u.t !== 'hq' && !u.dead && u.h >= 0); if (us.length < 2) return { err: '至少选两个师旅' }; const P = G.pool[s]; if (P.ap < COST.make) return { err: `行政点不足（需 ${COST.make}）` };
   const used = new Set(G.u.filter(u => u.s === s && u.t === 'hq').map(u => u.n)); let k = s ? 70 : 20; while (used.has(`第${k}集团军`)) k++; const old = armyOf(us[0]), up = old ? old.hq : G.u.find(u => u.t === 'hq' && u.s === s && !u.dead && u.lv >= 3)?.id || 0;
-  P.ap -= COST.make; const q = S.mkHQ(s, `第${k}集团军`, s ? 'S' : 'G', 2, up, null); q.prep = 0; const c = center(us), h = S.findSpot(c, s, 0, 12); place(q, h >= 0 ? h : c); for (const u of us) u.hq = q.id; log('hq', s, `${q.n}组建，下辖 ${us.length} 个师旅`, q.h); return { q };
+  P.ap -= COST.make; const q = S.mkHQ(s, `第${k}集团军`, s ? 'S' : 'G', 2, up, null); q.prep = 0; const c = center(us), h = S.findSpot(c, s, 0, 12); place(q, h >= 0 ? h : c); for (const u of us) u.hq = q.id; S.countSubs(); log('hq', s, `${q.n}组建，下辖 ${us.length} 个师旅`, q.h); return { q };
 }
 /** 把师旅整批调入另一个集团军，每三个单位 1 行政点 */
-export function joinArmy(q, us) { us = us.filter(u => u.s === q.s && u.t !== 'hq' && armyOf(u) !== q); if (!us.length) return '没有需要调动的部队'; const c = Math.ceil(us.length / 3), P = G.pool[q.s]; if (P.ap < c) return `行政点不足（需 ${c}）`; P.ap -= c; for (const u of us) u.hq = q.id; return null; }
+export function joinArmy(q, us) { us = us.filter(u => u.s === q.s && u.t !== 'hq' && armyOf(u) !== q); if (!us.length) return '没有需要调动的部队'; const c = Math.ceil(us.length / 3), P = G.pool[q.s]; if (P.ap < c) return `行政点不足（需 ${c}）`; P.ap -= c; for (const u of us) u.hq = q.id; S.countSubs(); return null; }
 /** 撤销集团军，部队与军部并入另一个集团军 */
-export function mergeArmy(a, b) { if (!isArmy(a) || !isArmy(b) || a === b || a.s !== b.s) return '请选择另一个集团军'; const P = G.pool[a.s]; if (P.ap < COST.merge) return `行政点不足（需 ${COST.merge}）`; P.ap -= COST.merge; for (const u of S.subs(a.id)) u.hq = b.id; for (const k in a.su || {}) b.su[k] = Math.min(4, (b.su[k] || 0) + a.su[k]); const l = X.lead.get(a.ld); if (l) l.hq = 0; S.removeUnit(a, 'merge'); log('hq', b.s, `${a.n}撤销，部队并入${b.n}`, b.h); return null; }
+export function mergeArmy(a, b) { if (!isArmy(a) || !isArmy(b) || a === b || a.s !== b.s) return '请选择另一个集团军'; const P = G.pool[a.s]; if (P.ap < COST.merge) return `行政点不足（需 ${COST.merge}）`; P.ap -= COST.merge; for (const u of S.subs(a.id)) u.hq = b.id; for (const k in a.su || {}) b.su[k] = Math.min(4, (b.su[k] || 0) + a.su[k]); const l = X.lead.get(a.ld); if (l) l.hq = 0; S.removeUnit(a, 'merge'); S.countSubs(); log('hq', b.s, `${a.n}撤销，部队并入${b.n}`, b.h); return null; }
 /** 汇总，供窗口与电脑使用 */
 export function summary(q, L = troops(q)) {
   const D = X.fdist?.[q.s]; let en = 0; const seen = new Set(); for (const u of L) for (const h of within(u.h, 2)) if (!seen.has(h)) { seen.add(h); for (const e of S.combatAt(h, 1 - q.s)) en += S.cv(e, 'd'); }
   return { q, L, n: L.length, men: L.reduce((a, u) => a + S.men(u), 0), tk: L.reduce((a, u) => a + S.tanks(u), 0), a: L.reduce((a, u) => a + S.cv(u, 'a'), 0), d: L.reduce((a, u) => a + S.cv(u, 'd'), 0), en, sup: L.reduce((a, u) => a + u.sup, 0) / Math.max(1, L.length), iso: L.filter(u => u.iso).length, front: L.filter(u => (D?.[u.h] ?? 9) <= 1).length, far: L.filter(u => dist(u.h, q.h) > S.cmdRange(q) + 5).length, mot: L.filter(u => TOE[u.t].mob === 'mot').length };
+}
+/** 理顺指挥关系的方案：[[部队, 新司令部, 空司令部要移到的格子]]。先处理离上级太远的，再给下辖过多的司令部减负，附近没有余力时启用空闲的司令部。ok 限定可以调动的单位，slack 放宽距离 */
+export function strays(s, ok = () => true, slack = 1) {
+  const Q = G.u.filter(q => q.t === 'hq' && q.s === s && !q.dead && q.h >= 0 && ok(q)), n = new Map(), o = [], D = S.divs(s), fit = (x, u) => x.c === u.c || u.c !== 'F' && x.c === 'G', num = q => n.get(q.id) || 0;
+  for (const u of D) n.set(u.hq, (n.get(u.hq) || 0) + 1); const done = new Set(), put = (u, x, h) => { const e = o.find(z => z[0] === u); if (e) e[1] = x, e[2] = h; else o.push([u, x, h]); n.set(x.id, num(x) + 1); const q = done.has(u) ? null : S.hqOf(u); if (q) n.set(q.id, num(q) - 1); done.add(u); };
+  for (const u of D) {
+    const q = S.hqOf(u); if (q && !q.dead && q.h >= 0 && dist(q.h, u.h) <= S.cmdRange(q) * slack + (slack > 1 ? 1 : 0) || !ok(u)) continue; const lv = q?.lv || (s ? 2 : 1); let b = null, bs = 1e9;
+    for (const x of Q) { if (x === q || x.lv !== lv || !fit(x, u)) continue; const d = dist(x.h, u.h); if (d > S.cmdRange(x)) continue; const v = d + num(x) * .5 + (num(x) >= S.cmdCap(x) ? 15 : 0); if (v < bs) { bs = v; b = x; } }
+    if (b) put(u, b);
+  }
+  // 减负
+  for (const q of Q.filter(q => q.lv < 3 && num(q) > S.cmdCap(q)).sort((a, b) => num(b) - num(a))) {
+    const cap = S.cmdCap(q); let L = D.filter(u => S.hqOf(u) === q && !done.has(u) && ok(u)); const V = Q.filter(x => x !== q && x.lv < 3 && num(x) > 0 && dist(x.h, q.h) <= 26);
+    while (num(q) > cap && L.length) { let b = null, bs = 1e9; for (const x of V) { if (num(x) >= S.cmdCap(x) * .85) continue; for (const u of L) { if (!fit(x, u)) continue; const d = dist(x.h, u.h); if (d > S.cmdRange(x)) continue; const v = d - dist(q.h, u.h) * .7 + num(x) * .2; if (v < bs) { bs = v; b = [u, x]; } } } if (!b) break; put(...b); L = L.filter(u => u !== b[0]); }
+    while (num(q) > cap && L.length > 2) {
+      const far = L.reduce((a, u) => dist(u.h, q.h) > dist(a.h, q.h) ? u : a), x = Q.filter(x => x.lv < 3 && num(x) === 0 && fit(x, far)).sort((a, b) => b.lv - a.lv || dist(a.h, far.h) - dist(b.h, far.h))[0]; if (!x) break;
+      const g = L.filter(u => fit(x, u) && dist(u.h, far.h) <= S.cmdRange(x)).sort((a, b) => dist(a.h, far.h) - dist(b.h, far.h)).slice(0, Math.max(2, Math.min(Math.round(S.cmdCap(x) * .8), num(q) - cap))); const h = S.findSpot(center(g), s, 0, 6); if (h < 0) break;
+      for (const u of g) put(u, x, h); L = L.filter(u => !g.includes(u)); if (g.length < 2) break;
+    }
+  } return o;
+}
+/** 照方案改隶，每个单位花 cost 行政点，点数用完为止。返回改隶数 */
+export function regroup(s, L, cost = 1) {
+  const P = G.pool[s]; let n = 0; for (const [u, q, h] of L) { if (P.ap < Math.max(1, cost)) break; if (h != null && !S.subs(q.id).some(v => v.h >= 0)) place(q, h); u.hq = q.id; P.ap -= cost; n++; } if (n) S.countSubs(); return n;
 }

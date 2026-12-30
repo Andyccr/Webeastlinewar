@@ -56,7 +56,7 @@ export function neediestHQ(s, c) { // 选下级最少的集团军
   const L = G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.lv === 2 && u.h >= 0 && (c === 'G' || c === 'S' ? u.c === c : true) && !/后方|守军|后备|东南/.test(u.n)); if (!L.length) return null;
   const n = new Map(L.map(q => [q.id, 0])); for (const u of S.divs(s)) { let q = S.hqOf(u); while (q && q.lv < 2) q = S.hqOf(q); if (q && n.has(q.id)) n.set(q.id, n.get(q.id) + S.cv(u)); }
   const D = X.fdist[s]; const thr = q => { let e = 0; for (const h of X.front[s]) if (dist(h, q.h) <= 6) for (const j of nbs(h)) if (G.own[j] !== s) e += S.combatAt(j, 1 - s).length; return e; };
-  return L.map(q => [n.get(q.id) / (6 + thr(q)) + rng.f() * .25, q]).sort((a, b) => a[0] - b[0])[0][1];
+  return L.map(q => [n.get(q.id) / (6 + thr(q)) + rng.f() * .25 + 4 * Math.max(0, (q.nd || 0) / S.cmdCap(q) - .8), q]).sort((a, b) => a[0] - b[0])[0][1];
 }
 function spawn(s, tok, str, hint) {
   const used = new Set(G.used); for (const u of G.u) if (!u.dead) { used.add(u.s + u.n); } const p = S.parseTok(tok, s, used, ym());
@@ -139,7 +139,7 @@ export function beginSide() {
   if (conq() && !G.ev.p0) initConquest();
   if (s === 0 || G.turn === 1) events();
   for (const u of S.live(s)) S.setRt(u, 0);
-  if (G.turn > 1) weekly(s);
+  S.countSubs(); if (G.turn > 1) weekly(s);
   fdist(0); fdist(1);
   const m0 = G.loss[s].men;
   if (!(G.turn === 1)) {
@@ -156,7 +156,7 @@ export function beginSide() {
     const tr = s ? (ym() < '4301' ? 42 : 52) : 66; if (u.exp < tr && !u.moved) u.exp += u.st === 1 ? 1.4 : .6;
     if (u.st === 2) { if (S.leadRoll(u, 'mor') || rng.p(.35)) { setSt(u, 1); } }
     else if (u.st === 1 && !G.human[s] && S.pct(u) > .78) u.st = 0;
-    if (s === 1 && u.w >= 9 && !u.g && ym() >= '4109' && ['sr41b', 'sr42', 'sr43'].includes(u.t) && rng.p(.25)) { u.g = 1; const n = 1 + G.u.filter(v => v.g && v.s === 1 && /近卫步兵师/.test(v.n)).length; const o = u.n; u.n = `近卫第${n}步兵师`; u.ab = String(n); u.mor += 8; honor(u, 'g', u.h); log('event', 1, `${o}获授近卫称号，改编为${u.n}`, u.h); }
+    if (s === 1 && u.w >= 9 && !u.g && ym() >= '4109' && ['sr41b', 'sr42', 'sr43'].includes(u.t) && rng.p(.25)) { u.g = 1; const n = 1 + G.u.reduce((a, v) => Math.max(a, v.s === 1 ? +(/^近卫第(\d+)步兵师$/.exec(v.n)?.[1] || 0) : 0), 0); const o = u.n; u.n = `近卫第${n}步兵师`; u.ab = String(n); u.mor += 8; honor(u, 'g', u.h); log('event', 1, `${o}获授近卫称号，改编为${u.n}`, u.h); }
     // 前线对峙消耗：炮击、狙击、巡逻与疾病
     if (X.zoc[1 - s][u.h] && G.turn > 1) attrit(u, (s ? (ym() < '4301' ? .015 : .014) : .0045) * (z === 4 ? 1.3 : 1) * (1 - .1 * Math.min(4, G.fort[u.h])), 0, .5);
     u.mpm = u.mp = calcMP(u); u.moved = 0;
@@ -178,7 +178,7 @@ export function endSide() {
 export function buildUnit(s, toe, cost, at) { const P = G.pool[s]; if (P.ap < cost) return '行政点不足'; const T = TOE[toe]; let n = 400 + rng.i(500); while (G.u.some(u => u.n.includes('第' + n))) n++; if (T.sz !== 2 || T.lv === 'XXX' || T.lv === 'X' || T.lv === 'II') n = 100 + rng.i(180); P.ap -= cost; const name = `第${n}${T.n.replace(/^\d+(年\d+月)?型/, '').replace(/（.*?）/, '')}`; G.rein.push({ t: G.turn + 3, s, c: s ? 'S' : 'G', toe, n: name, ab: String(n), at, free: 1 }); return null; }
 export function changeLeader(hq, l) { const P = G.pool[hq.s], c = leaderCost(hq, l); if (P.ap < c) return '行政点不足'; P.ap -= c; const o = X.lead.get(hq.ld); if (o) o.hq = 0; if (l.hq) { const q = X.byId.get(l.hq); if (q) { q.ld = o?.id || 0; if (o) o.hq = q.id; } } hq.ld = l.id; l.hq = hq.id; return null; }
 export const leaderCost = (hq, l) => { const o = X.lead.get(hq.ld); return Math.max(2, (o?.pol || 4) + hq.lv * 2 - 2 + (l.hq ? 4 : 0)); };
-export function reassign(u, hq) { const P = G.pool[u.s], c = u.t === 'hq' ? 4 : 1; if (P.ap < c) return '行政点不足'; if (u.id === hq.id || S.chain(hq).includes(u)) return '不能隶属于自己的下级'; if (u.t === 'hq' && hq.lv <= u.lv) return '上级司令部级别过低'; P.ap -= c; u.hq = hq.id; return null; }
+export function reassign(u, hq) { const P = G.pool[u.s], c = u.t === 'hq' ? 4 : 1; if (P.ap < c) return '行政点不足'; if (u.id === hq.id || S.chain(hq).includes(u)) return '不能隶属于自己的下级'; if (u.t === 'hq' && hq.lv <= u.lv) return '上级司令部级别过低'; P.ap -= c; u.hq = hq.id; S.countSubs(); return null; }
 export function mergeCorps(us) { // 三个苏军步兵师合编为步兵军
   const [a] = us; if (us.length !== 3 || !us.every(u => u.s === 1 && ['sr42', 'sr43', 'sg43'].includes(u.t) && u.h === a.h)) return '需要同一格内三个步兵师'; if (ym() < '4211') return '1942年11月后才能合编步兵军'; const gd = us.filter(u => u.g).length >= 2; const n = 1 + rng.i(130); const u = { ...a, id: G.nid++, n: `${gd ? '近卫' : ''}第${n}步兵军`, ab: String(n), t: gd ? 'gc43' : 'rc43', g: gd ? 1 : 0, el: {} }; for (const v of us) for (const e in v.el) u.el[e] = (u.el[e] || 0) + v.el[e]; for (const k of ['mor', 'exp', 'fat', 'sup', 'fuel', 'amm']) u[k] = us.reduce((x, v) => x + v[k], 0) / 3; u.mp = Math.min(...us.map(v => v.mp)); const h = a.h; pool(u, us); us.forEach(v => removeUnit(v, 'merge')); u.h = -1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u;
 }

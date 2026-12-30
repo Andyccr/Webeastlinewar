@@ -12,7 +12,7 @@ import { mission, MISSION } from './air.js';
 import { isoCheck } from './supply.js';
 import { fdist, evacuate, mergeCorps, changeLeader, leaderCost, reassign, buildUnit } from './turn.js';
 import { suggest } from './ai.js';
-import { armyOf, isArmy, setOrder, makeArmy, joinArmy, mergeArmy, strays } from './army.js';
+import { armyOf, isArmy, setOrder, makeArmy, joinArmy, mergeArmy, strays, regroup } from './army.js';
 
 /** w = {s 阵营, p 玩家编号；单机为 null}。集团军分给某位队友后，只有他能指挥 */
 export const may = (u, w) => { if (!u || u.dead || u.s !== w.s) return false; if (w.p == null) return true; const q = u.t === 'hq' && u.lv > 2 ? null : armyOf(u); return !q || q.pl == null || q.pl === w.p; };
@@ -51,7 +51,7 @@ const C = {
   airall([v], w) { for (const a of G.air) if (a.s === w.s) a.auto = v ? 1 : 0; return {}; },
   rr([i, h], w) { const r = G.rr[i]; if (!r || r.s !== w.s) return E('无效的铁道部队'); if (h != null && (!hx(h) || !M.rail[h] || G.own[h] !== w.s)) return E('请选我方控制区内有铁路的格子'); r.to = h ?? null; return { n: r.n }; },
   reassign([a, b], w) { const u = S.U(a), q = S.U(b); if (!may(u, w)) return E(NOT); if (!q || q.t !== 'hq' || q.dead || q.s !== w.s) return E('无效的司令部'); const e = reassign(u, q); return e ? E(e) : {}; },
-  tidy(_, w) { let n = 0; for (const [u, q] of strays(w.s, x => may(x, w))) { if (reassign(u, q)) break; n++; } return n ? { n } : E('没有需要改隶的部队，或者行政点不足'); },
+  tidy(_, w) { const n = regroup(w.s, strays(w.s, x => may(x, w))); return n ? { n } : E('没有需要改隶的部队，或者行政点不足'); },
   leader([id, n], w) { const u = S.U(id); if (!may(u, w) || u.t !== 'hq') return E(NOT); const c = cands(u).find(l => l.n === n); if (!c) return E('人选已不可用'); if (G.pool[w.s].ap < leaderCost(u, c)) return E('行政点不足'); const l = c.id ? c : S.mkLeader(u.s, c.n, c.r), e = changeLeader(u, l); return e ? E(e) : { n: l.n }; },
   addsu([id, k], w) { const u = S.U(id), P = G.pool[w.s], T = Object.hasOwn(SU, k) ? SU[k] : null; if (!may(u, w) || u.t !== 'hq' || !T || T.s !== w.s) return E(NOT); const tot = Object.values(u.su || {}).reduce((a, b) => a + b, 0); if (tot >= 12 || (u.su?.[k] || 0) >= 4 || P.ap < 2 || P.arm < T.c * 10) return E('行政点、军备或名额不足'); P.ap -= 2; P.arm -= T.c * 10; u.su = u.su || {}; u.su[k] = (u.su[k] || 0) + 1; return {}; },
   build([t], w) { const b = BUILD[w.s].find(x => x[0] === t && S.inYm(x[2], x[3])); if (!b || G.box) return E('现在不能组建这种部队'); const e = buildUnit(w.s, t, b[1]); return e ? E(e) : {}; },

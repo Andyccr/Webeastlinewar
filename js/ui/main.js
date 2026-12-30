@@ -262,7 +262,7 @@ on({ style: ([i]) => { V.opt.style = +i; saveOpt(); const e = document.querySele
 /** 把超出指挥范围的部队改隶到附近的司令部 */
 act.tidy = () => {
   if (!guard()) return; const L = strays(V.me, u => may(u, who())), ap = Math.floor(G.pool[V.me].ap), n = Math.min(L.length, ap); if (!L.length) return toast('没有需要改隶的部队'); if (!n) return toast('行政点不足', 1);
-  confirmBox('就近改隶', `${L.length} 个单位离上级司令部太远，用不上司令部的支援部队，指挥官的帮助也减半。把${n < L.length ? `其中 ${n} 个` : '它们'}改隶到附近同级的司令部，共用 ${n} 行政点（现有 ${ap}）。集团军的编组会随之变化。`, async () => { closeAll(); const r = await V.do('tidy', []); if (!r.err) toast(`${r.n} 个单位已改隶`); }, '改隶');
+  confirmBox('就近改隶', `${L.length} 个单位离上级司令部太远，或者上级指挥的单位过多，指挥官照顾不过来。把${n < L.length ? `其中 ${n} 个` : '它们'}改隶到附近有余力的司令部，共用 ${n} 行政点（现有 ${ap}）。空闲的司令部会移到前线接手，集团军的编组会随之变化。`, async () => { closeAll(); const r = await V.do('tidy', []); if (!r.err) toast(`${r.n} 个单位已改隶`); }, '改隶');
 };
 function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。<br><span id="stylepick" style="display:block;margin-top:10px">' + stylePick() + '</span>', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
 async function aiPlay(id) {

@@ -10,7 +10,7 @@ import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
 import { depots, field, network, supplyMap, isoCheck } from './supply.js';
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
-import { rosters, order, prep, center, troops } from './army.js';
+import { rosters, order, prep, center, troops, strays, regroup, makeArmy } from './army.js';
 import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from './turn.js';
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
@@ -293,7 +293,7 @@ function* line(s, P, pf) {
   const net = network(s); let rr = 0; for (const u of far.sort((a, b) => (b.tr ? 1 : 0) - (a.tr ? 1 : 0))) {
     if (!gaps.length) break; let bi = 0, bs = -1e9; for (let i = 0; i < Math.min(gaps.length, 60); i++) { const sc = gaps[i][0] * 6 - dist(gaps[i][1], u.h) * (isM(u) ? .25 : .5); if (sc > bs) { bs = sc; bi = i; } } if (u.tr) { let q = 1e9; for (let i = 0; i < gaps.length; i++) { const z = dist(gaps[i][1], u.tr.h) - gaps[i][0] * .8; if (z < q) { q = z; bi = i; } } } const tg = gaps[bi][1]; gaps[bi][0] -= val(u); const d = dist(tg, u.h);
     if (d > 9 && rr < 60 && G.pool[s].railcap > railCost(u) && u.mp >= u.mpm * .5) { const net = railReach(u.h, s); if (net.size > 5) { let b = -1, bd = d - 5; for (const h of net.keys()) { const q = dist(h, tg); if (q < bd && D[h] >= 2 && canStack(h, [u])) { bd = q; b = h; } } if (b >= 0) { const f = u.h; const r = railMove([u], b); if (r.ok) { rr++; yield { k: 'rail', u, f, to: b }; continue; } } } }
-    const R = reach([u]); let b = -1, bd = d; for (const [h, r] of R) { if (!canStack(h, [u])) continue; const q = (d > 14 && net.has(h) ? Math.min(dist(h, tg), 5) : dist(h, tg)) + (X.zoc[es][h] ? 1 : 0) + r.c * .01 + (D[h] < 1 && !need.has(h) ? 2 : 0); if (q < bd) { bd = q; b = h; } } if (b >= 0 && b !== u.h) { const f = u.h, r = moveStack([u], b, R); if (r) yield { k: 'move', u, f, path: r.path }; }
+    /* 已经在铁路边却没排上车：走路去，不在原地等 */ const onRail = net.has(u.h), R = reach([u]); let b = -1, bd = d; for (const [h, r] of R) { if (!canStack(h, [u])) continue; const q = (d > 14 && !onRail && net.has(h) ? Math.min(dist(h, tg), 5) : dist(h, tg)) + (X.zoc[es][h] ? 1 : 0) + r.c * .01 + (D[h] < 1 && !need.has(h) ? 2 : 0); if (q < bd) { bd = q; b = h; } } if (b >= 0 && b !== u.h) { const f = u.h, r = moveStack([u], b, R); if (r) yield { k: 'move', u, f, path: r.path }; }
   }
 }
 /** 留预备队：从叠放的部队里抽出一支，退到紧挨前线的后方，机动力留足一半以上 */
@@ -330,9 +330,9 @@ export function hqMoves(s, tidy = true) {
     for (const h of R.keys()) { if (X.zoc[1 - s][h]) continue; const d = Math.hypot(M.cx[h] - x, M.cy[h] - y) / 25; const c = M.cityAt.get(h); const sc = d + Math.abs(Math.min(D[h], 20) - wd) * 1.4 + (D[h] < Math.min(2, wd) ? 5 : 0) - (c ? .8 : 0) - (M.rail[h] ? .3 : 0); if (sc < bs) { bs = sc; b = h; } } if (b !== q.h) place(q, b);
   }
   if (!tidy) return;
-  // 理顺隶属
-  const Q = G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.h >= 0); const cnt = new Map(); for (const u of S.divs(s)) cnt.set(u.hq, (cnt.get(u.hq) || 0) + 1);
-  for (const u of S.divs(s)) { const q = S.hqOf(u); const rg = q ? S.cmdRange(q) : 0; if (q && !q.dead && dist(q.h, u.h) <= rg * 1.3 + 1) continue; const lv = q?.lv || (s ? 2 : 1); const c = Q.filter(x => x.lv === lv && (x.c === u.c || (u.c !== 'F' && x.c === 'G')) && dist(x.h, u.h) <= S.cmdRange(x) + 1).sort((a, b) => dist(a.h, u.h) + (cnt.get(a.id) || 0) * .5 - dist(b.h, u.h) - (cnt.get(b.id) || 0) * .5)[0]; if (c && G.pool[s].ap >= 1 && c !== q) { u.hq = c.id; G.pool[s].ap -= .5; cnt.set(c.id, (cnt.get(c.id) || 0) + 1); } }
+  // 理顺隶属；还是有集团军不堪重负时，组建新的集团军
+  regroup(s, strays(s, undefined, 1.3), .5); if (G.box) return;
+  for (let k = 0; k < 2; k++) { const q = G.u.filter(q => q.t === 'hq' && q.s === s && !q.dead && q.lv === 2 && q.nd > S.cmdCap(q) * 1.4).sort((a, b) => b.nd - a.nd)[0]; if (!q || G.pool[s].ap < 14) break; const L = S.divs(s).filter(u => u.hq === q.id), far = L.reduce((a, u) => dist(u.h, q.h) > dist(a.h, q.h) ? u : a); if (makeArmy(s, L.sort((a, b) => dist(a.h, far.h) - dist(b.h, far.h)).slice(0, Math.min(10, q.nd - S.cmdCap(q)))).err) break; }
 }
 function admin(s) {
   const P = G.pool[s], y = ym(), D = X.fdist[s];

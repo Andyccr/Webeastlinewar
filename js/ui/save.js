@@ -2,7 +2,7 @@
 import { G, setG, rng } from '../engine/state.js';
 import { fdist } from '../engine/turn.js';
 import { network, supplyMap } from '../engine/supply.js';
-import { X } from '../engine/state.js';
+import { X, countSubs } from '../engine/state.js';
 
 export function pack(g = G) { return JSON.stringify({ ...g, rs: rng.s, own: [...g.own].join(''), own0: [...g.own0].join(''), fort: [...g.fort].map(r2), rail: [...g.rail].map(r2) }); }
 const r2 = x => Math.round(x * 100) / 100;
@@ -12,7 +12,7 @@ export function unpack(t) {
 }
 /** 装入状态并重建派生数据 */
 export function restore(t) { const g = typeof t === 'string' ? unpack(t) : t; setG(g); rng.s = g.rs; derive(); }
-export function derive() { fdist(0); fdist(1); X.supd = [null, null]; for (const s of [0, 1]) { network(s); X.supd[s] = supplyMap(s).D; } }
+export function derive() { if (G.u.some(u => u.t === 'hq' && u.nd == null)) countSubs(); fdist(0); fdist(1); X.supd = [null, null]; for (const s of [0, 1]) { network(s); X.supd[s] = supplyMap(s).D; } }
 
 // s 存进度，m 存摘要，列存档时不必读出全部进度
 let con = null; // 保持连接，关闭网页的瞬间才来得及写入
