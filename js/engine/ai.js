@@ -89,8 +89,10 @@ export function* aiTurn(s, opt = {}) {
   return n;
 }
 /** 参谋部执行集团军任务。qs 为集团军列表；rest 时顺带安排没有固定任务的部队 */
-export function* runArmies(s, qs, { rest = false, ok = () => true } = {}) {
-  const P0 = posture0(s), done = new Set();
+/** 参谋部的进攻风格：谨慎、标准、大胆。pc 为至少要有的攻克把握 */
+export const STYLE = [{ pc: .7, pm: .8 }, null, { pc: .15, pm: .5 }];
+export function* runArmies(s, qs, { rest = false, ok = () => true, style = 1 } = {}) {
+  const P0 = posture0(s), done = new Set(), w0 = { pc: W[s].pc, pm: W[s].pm }; Object.assign(W[s], STYLE[style] || {});
   try {
     for (const q of qs) {
       const o = order(q), L = troops(q).filter(ok); if (o === 'free' || !L.length) continue; for (const u of L) done.add(u.id); ONLY = new Set(L.map(u => u.id)); GOAL = -1;
@@ -99,7 +101,7 @@ export function* runArmies(s, qs, { rest = false, ok = () => true } = {}) {
       yield* aiTurn(s, { air: false });
     }
     FORCE = null; GOAL = -1; if (rest) { const L = S.divs(s).filter(u => !done.has(u.id) && ok(u)); if (L.length) { ONLY = new Set(L.map(u => u.id)); ONLY.rest = 1; yield* aiTurn(s, { air: false }); } }
-  } finally { ONLY = FORCE = null; GOAL = -1; }
+  } finally { ONLY = FORCE = null; GOAL = -1; Object.assign(W[s], w0); }
   hqMoves(s, false);
 }
 /** 机动：先上铁路，其余行军，避开敌军控制区 */

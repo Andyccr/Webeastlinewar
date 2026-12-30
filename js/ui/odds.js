@@ -31,7 +31,7 @@ export function chances() {
 }
 /** 我方防线各格的险情：h → 敌我战力比，按侦察到的敌情推算 */
 export const risks = () => V.risk ||= G.over ? new Map() : dangers(V.me, h => det(h), blur);
-/** 分档经电脑对局核对：下周被攻破的大约各占 2%、16%、39%、63% */
+/** 分档经电脑对局核对：下周被攻破的大约各占 2%、19%、40%、70% */
 export const peril = r => r < 1.5 ? 0 : r < 2.6 ? 1 : r < 5 ? 2 : 3;
 export const PNAME = ['稳固', '需留意', '危险', '很危险'];
 /** 与进攻窗口的文字分档一致 */

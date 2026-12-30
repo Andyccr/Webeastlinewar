@@ -14,7 +14,7 @@ const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
 /** 城市是否成了孤城：连着的己方土地不到 12 格 */
 export function pocket(h, s) { const f = [h], k = new Set(f); for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j < 0 || k.has(j) || !passable(j) || G.own[j] !== s || S.enemyAt(j, s)) continue; k.add(j); f.push(j); if (f.length >= 12) return false; } return true; }
 /** 孤立港口靠海运维持，第五周起逐周减少，最低三成。列宁格勒另有拉多加湖航线，不受影响 */
-export const seaF = h => Math.max(.3, 1 - .07 * Math.max(0, (G.sg?.[M.cityAt.get(h)?.id] || 0) - 4));
+export const seaF = (h, add = 0) => { const w = G.sg?.[M.cityAt.get(h)?.id]; return w ? Math.max(.3, 1 - .07 * Math.max(0, w + add - 4)) : 1; };
 function sieges(s) { const o = { ...G.sg }; for (const c of M.cities) if (c.f.includes('p') && G.own[c.h] === s) { if (!G.box && !(s === 1 && c.id === 'leningrad') && pocket(c.h, s)) o[c.id] = (o[c.id] || 0) + 1; else delete o[c.id]; } G.sg = o; }
 /** 与补给源连通的铁路格 -> 距离 */
 export function network(s) {

@@ -2,15 +2,15 @@
 import { M, nbs } from './geo.js';
 import * as S from './state.js';
 import { G, X, ym } from './state.js';
-import { depots, field, neck, depotCap, PRI } from './supply.js';
+import { depots, field, neck, depotCap, PRI, autoP, seaF } from './supply.js';
 
 /** 当前局面下各格到补给站的路程与归属 */
 export const lines = s => field(s, new Map([...depots(s)].map(([h, rd]) => [h, rd < 0 ? 3 : 0])));
 /** 停在 h 的部队下周的补给满足率，-1 为后路断绝。与 supply.js 的分配公式一致，只是不含将领的随机影响 */
 export function rate(s, h, { D, O }) {
   if (D[h] > 1e8) return -1; const q = G.dep[s][O[h]], w = G.wx[M.zone[h]], d = D[h] / [1, 1.2, 2, 1.2, 1.45][w], y = ym();
-  const P = G.pool[s], cap = q && q.rd !== -2 ? depotCap(O[h], s, q.rd ?? 0) : 0, full = q ? Math.max(0, Math.min(cap * Math.max(.5, PRI[q.p]), (q.dem || 0) * 1.05 + (cap * PRI[q.p] * .8 - q.st) * .35)) : 0;
-  const k = P.freight && P.freightUse >= P.freight * .999 ? .85 : 1, r = q ? q.dem > 0 ? Math.min(1, (q.st + full * k) / q.dem) : 1 : .8;
+  const P = G.pool[s], cap = q && q.rd !== -2 ? depotCap(O[h], s, q.rd ?? 0) : 0, pr = q ? PRI[autoP(q) ? (q.dem || 0) > cap * 2.2 ? 3 : 2 : q.p] : 1, full = q ? Math.max(0, Math.min(cap * Math.max(.5, pr), (q.dem || 0) * 1.05 + (cap * pr * .8 - q.st) * .35)) : 0;
+  const k = P.freight && P.freightUse >= P.freight * .999 ? .85 : 1, r = q ? q.dem > 0 ? Math.min(1, (q.st + full * k) / q.dem) * (q.rd < 0 ? seaF(O[h], 1) : 1) : 1 : .8;
   return Math.min(1, r * (d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : 28))) * (.4 + .6 * (G.pool[s].truckF ?? 1)) * [1, .97, .75, .93, .84][w] * (s === 0 && y >= '4112' && y <= '4202' && w === 4 ? .85 : 1));
 }
 /** 假设 us 沿 path 走到终点后的情形。只在计算期间改动控制区，结束时原样恢复，联机时客方也可以调用 */

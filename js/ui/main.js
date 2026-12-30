@@ -239,11 +239,11 @@ async function finishSide(id) {
 function finish() { V.busy = false; after(); refresh(); autosave(); if (Net.R) { Net.phase({ k: 'over', t: G.turn, s: G.side }); return netPhase(); } W.show('vic'); sfx('turn'); }
 /** 让参谋部代为行动。ids 为集团军编号，null 表示全部有任务的集团军；rest 时连同其余部队 */
 async function staff(o, label) {
-  if (!guard()) return false; const id = run, s = V.me; V.undo = []; V.sel = [];
+  if (!guard()) return false; o = { ...o, style: V.opt.style }; const id = run, s = V.me; V.undo = []; V.sel = [];
   if (Net.R && !Net.R.host) { V.wait = 1; Net.ask({ t: 'exec', ...o }); const t0 = Date.now(); while (id === run && V.wait && Date.now() - t0 < 180000) await wait(100); V.wait = 0; return id === run; }
   if (Net.R) await netExec(Net.me(), o); else { await playAI(id, s, staffGen(s, who(), o), label); if (id !== run) return false; V.busy = false; $('#banner').hidden = true; } if (id !== run) return false; after(); refresh(); touch(); return true;
 }
-const staffGen = (s, w, o) => o.out ? breakoutBy(s, o.out, u => may(u, w)) : runArmies(s, armies(s).filter(q => may(q, w) && (!o.ids || o.ids.includes(q.id))), { rest: !!o.rest, ok: u => may(u, w) && u.mt == null && !u.hd });
+const staffGen = (s, w, o) => o.out ? breakoutBy(s, o.out, u => may(u, w)) : runArmies(s, armies(s).filter(q => may(q, w) && (!o.ids || o.ids.includes(q.id))), { rest: !!o.rest, style: [0, 1, 2].includes(o.style) ? o.style : 1, ok: u => may(u, w) && u.mt == null && !u.hd });
 async function runArmy(id) { closeAll(); if (await staff({ ids: id ? [id] : null }, '参谋部执行任务中')) toast(id ? `${S.U(id)?.n || '集团军'}的任务已执行` : '集团军任务已执行'); }
 /** 包围圈里的部队合力突围。不点名时取选中部队所在的整个包围圈 */
 function breakOut(L) {
@@ -253,7 +253,10 @@ function breakOut(L) {
   confirmBox('合力突围', `${g.length} 个被围单位会集中到离友军最近的一侧，合力打开缺口后撤出。沿途的阵地和城市会放弃，也不能撤销。`, async () => { closeAll(); if (!await staff({ out: ids }, '被围部队突围中')) return; const live = ids.map(S.U).filter(u => u && !u.dead), n = live.filter(u => !u.iso).length; toast(n ? `${n} 个单位已突出包围${live.length > n ? `，还有 ${live.length - n} 个在圈内` : ''}` : '缺口没能打开，部队仍在圈内'); }, '开始突围');
 }
 /** 参谋代行：先执行集团军任务，再安排其余部队，之后仍可调整 */
-function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
+const STYLES = [['谨慎', '只打很有把握的仗，损失最少。'], ['标准', '有一定把握就进攻。'], ['大胆', '把握不大也会进攻，打得更多，损失也更大。']];
+const stylePick = () => `进攻风格 ${STYLES.map((x, i) => `<button class="sm ${V.opt.style === i ? 'on' : ''}" data-a="style:${i}">${x[0]}</button>`).join(' ')}<br><span class="mu">${STYLES[V.opt.style]?.[1] || ''}</span>`;
+on({ style: ([i]) => { V.opt.style = +i; saveOpt(); const e = document.querySelector('#stylepick'); if (e) e.innerHTML = stylePick(); } });
+function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。<br><span id="stylepick" style="display:block;margin-top:10px">' + stylePick() + '</span>', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
 async function aiPlay(id) {
   await playAI(id, G.side, aiTurn(G.side), `${S.sname[G.side]}行动中`); if (id !== run) return;
   $('#banner').hidden = true; endSide(); if (G.over) return finish(); beginSide(); after(); if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
@@ -297,7 +300,7 @@ const netNext = () => { if (Net.R?.host && Net.R.ph?.k === 'play' && !Net.R.lock
 /** 房主代为执行某位玩家的参谋请求 */
 async function netExec(x, o) {
   const id = run, R = Net.R, ph = R.ph; if (R.lock && x.p !== R.me) { (R.q = R.q || []).push([x, o]); return; } if (R.lock || G.over || G.side !== x.s || ph.k !== 'play') return x.link?.send({ t: 'ev', e: { k: 'execdone' } }); R.lock = 1; const ids = Array.isArray(o.ids) ? o.ids.filter(Number.isInteger).slice(0, 80) : null;
-  Net.phase({ ...ph, k: 'exec', n: x.n }); netPhase(); try { await playAI(id, x.s, staffGen(x.s, { s: x.s, p: x.p }, { ids, rest: o.rest, out: Array.isArray(o.out) ? o.out.filter(Number.isInteger).slice(0, 200) : null }), '参谋部行动中'); } finally { R.lock = 0; } if (id !== run) return; after(); Net.phase(ph); netPhase(); x.link?.send({ t: 'ev', e: { k: 'execdone' } }); const nx = R.q?.shift(); if (nx) netExec(...nx); else Net.check();
+  Net.phase({ ...ph, k: 'exec', n: x.n }); netPhase(); try { await playAI(id, x.s, staffGen(x.s, { s: x.s, p: x.p }, { ids, rest: o.rest, style: o.style, out: Array.isArray(o.out) ? o.out.filter(Number.isInteger).slice(0, 200) : null }), '参谋部行动中'); } finally { R.lock = 0; } if (id !== run) return; after(); Net.phase(ph); netPhase(); x.link?.send({ t: 'ev', e: { k: 'execdone' } }); const nx = R.q?.shift(); if (nx) netExec(...nx); else Net.check();
 }
 /** 按当前阶段更新界面：轮到谁、是否可以操作、横幅 */
 function netPhase() {
