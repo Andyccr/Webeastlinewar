@@ -2,6 +2,9 @@
 import { M, loadMap, dist, nbs, placeName } from '../engine/geo.js';
 import { TOE } from '../data/toe.js';
 import { SCEN } from '../data/scen.js';
+import { conq } from '../engine/conquest.js';
+import { vp } from '../engine/turn.js';
+import { risks } from './odds.js';
 import * as S from '../engine/state.js';
 import { G, X, rng } from '../engine/state.js';
 import { reach, pathTo, railReach } from '../engine/move.js';
@@ -57,7 +60,7 @@ function drawMenu() {
   <label><input type="checkbox" data-c="mfow" ${m.fow ? 'checked' : ''}>战争迷雾（敌情需要侦察）</label><button class="go" data-a="start">开始战役</button></div></div>`;
 }
 on({
-  mset: ([k, ...v]) => { m[k] = JSON.parse(v.join(':')); const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; }, mfow: (p, t) => { m.fow = t.checked; },
+  mset: ([k, ...v]) => { m[k] = JSON.parse(v.join(':')); const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; if (k === 'sid' && innerWidth <= 860) $('#menu .go').scrollIntoView({ behavior: 'smooth', block: 'end' }); }, mfow: (p, t) => { m.fow = t.checked; },
   start: () => { const human = m.side === 2 ? [true, true] : [m.side === 0, m.side === 1]; S.newGame(m.sid, { human, diff: m.diff, fow: m.fow, mode: m.mode }); enter(true); },
   mpopen: () => { Lobby.setDefaults({ sid: m.sid, mode: m.mode === 'camp' && !SCEN[m.sid].full ? 'scen' : m.mode, diff: m.diff, fow: m.fow }); act.mp([]); }, mpsaves: () => { const L = (m.saves || []).filter(x => x.net); open('saves', () => ({ t: '用存档开房', w: 720, h: L.length ? W.slotTable(L, 1) : '<p class="mu">还没有联机存档。你当房主的对局每周会自动保存一次。</p>' })); },
   saves: () => { open('saves', () => ({ t: '存档', w: 720, h: W.slotTable(m.saves || [], 1) + '<div class="row" style="margin-top:12px"><button data-a="import">导入存档文件</button></div>' })); },
@@ -73,9 +76,9 @@ async function enter(fresh) {
 }
 async function humanStart(id, first) {
   V.me = G.side; V.busy = false; V.undo = []; clearReveal(); if (G.human[0] && G.human[1]) await curtain(); if (id !== run) return;
-  staffAir(V.me); isoCheck(V.me, 1); after(); refresh(); if (first && (G.sid !== 'road' || !G.box)) focusFront();
-  if (first && G.box) Map2.fit(); if (!first) sfx('turn');
-  autosave(); if (first && G.sid === 'road' && V.me === 0 && !V.opt.coached) coach(0); else W.show('rep');
+  staffAir(V.me); isoCheck(V.me, 1); after(); refresh(); if (first && !G.box) focusFront();
+  const intro = G.turn === 1 && (first || V.me === 1) && G.box && !conq() && !V.opt[COK()]; const wide = G.box && G.sid !== 'road'; if (wide && intro) focusFront(); else if (first && G.box || intro) Map2.fit(); if (!first) sfx('turn');
+  autosave(); if (intro) coach(0); else W.show('rep');
 }
 /** 参谋部代管的航空任务，合并成一条消息 */
 function staffAir(s) {
@@ -136,7 +139,7 @@ on({
     if (q.go && S.U(q.go.id)) { await Map2.play({ k: 'move', u: S.U(q.go.id), path: q.go.path, d: 4, dur: 240 }); if (id !== run) return; }
     after(); tellCut(iso); const L = q.sel.map(S.U).filter(u => u && !u.dead && u.h >= 0), h0 = S.U(q.go?.id)?.h ?? L[0]?.h; V.sel = L.filter(u => u.h === h0).map(u => u.id); V.hex = h0 ?? h; refresh(); if (V.opt.report) open('batrep', () => W.batrep(r)); else toast(`${r.pl}：${r.win ? '攻克阵地' : '未能突破'}，我军损失 ${r.aL.men}，敌军 ${r.dL.men}`);
   },
-  win: ([k]) => W.show(k), layer: ([k]) => setLayer(k), mode: ([k]) => setMode(k), next: () => next(), undo: () => undo(),
+  win: ([k]) => W.show(k), layer: ([k]) => { setLayer(k); coachTick(); }, mode: ([k]) => setMode(k), next: () => next(), undo: () => undo(),
   pick: ([id], t, e) => { const i = +id, u = S.U(i); if (!u) return; if (V.sel.includes(i)) V.sel = V.sel.filter(x => x !== i); else { const h = selUnits()[0]?.h; if (h !== u.h || (u.t === 'hq') || S.U(V.sel[0])?.t === 'hq') V.sel = []; V.sel.push(i); } V.hex = u.h; refresh(true); },
   selall: () => { V.sel = S.combatAt(V.hex, V.me).filter(u => u.st !== 3).map(u => u.id); refresh(true); },
   march: () => { if (!guard() || !V.sel.length) return; V.mode = V.mode === 'march' ? 'move' : 'march'; refresh(true); },
@@ -164,7 +167,7 @@ on({
   load: async ([k]) => { try { const r = await Save.get(k); if (Net.R) Net.leave(); Save.restore(r.d); if (r.meta.net) { act.mp([]); await Lobby.hostSaved(r.meta.net.cfg, r.meta.net); } else enter(false); } catch (e) { console.warn(e); toast('存档无法读取', 1); } },
   delgame: ([k]) => { const L = Save.games(isOpen('saves') ? m.saves : W.slotList()).find(g => (g[0].gid || g[0].k) === k) || []; confirmBox('删除存档', `“${esc(L[0]?.name || '')}”的 ${L.length} 个存档都会删除，不能恢复。`, () => act.delsave(L.map(x => x.k)), '删除', 'war'); },
   delsave: async L => { await Save.del(L); m.saves = await Save.list(); if (isOpen('saves')) { draw(); drawMenu(); } else slots(); },
-  coach: ([i]) => coach(+i), coachshow: () => coachShow(), coachx: () => { $('#coach').hidden = true; V.opt.coached = 1; saveOpt(); },
+  coach: ([i]) => { coach.up = cs && +i < cs.i; coach(+i); }, coachshow: () => coachShow(), coachx: () => { $('#coach').hidden = true; V.opt[COK()] = 1; saveOpt(); },
 });
 const showSys = act.win; act.win = p => { if (p[0] === 'sys') slots(); showSys(p); };
 async function slots() { W.setSlots(await Save.list()); if (isOpen('sys')) draw(); }
@@ -250,7 +253,7 @@ function breakOut(L) {
   if (!guard()) return; let ids = [].concat(L ?? []).map(Number).filter(Boolean);
   const g = S.divs(V.me).filter(u => u.iso && (ids.length ? ids.includes(u.id) : selUnits().includes(u))), all = S.divs(V.me).filter(u => u.iso && !g.includes(u)); if (!g.length) return toast('没有被围的部队');
   for (const a of g) for (const b of all) if (!g.includes(b) && dist(a.h, b.h) <= 3) g.push(b); ids = g.map(u => u.id);
-  confirmBox('合力突围', `${g.length} 个被围单位会集中到离友军最近的一侧，合力打开缺口后撤出。沿途的阵地和城市会放弃，也不能撤销。`, async () => { closeAll(); if (!await staff({ out: ids }, '被围部队突围中')) return; const live = ids.map(S.U).filter(u => u && !u.dead), n = live.filter(u => !u.iso).length; toast(n ? `${n} 个单位已突出包围${live.length > n ? `，还有 ${live.length - n} 个在圈内` : ''}` : '缺口没能打开，部队仍在圈内'); }, '开始突围');
+  confirmBox('合力突围', `${g.length} 个被围单位会集中到离友军最近的一侧，合力打开缺口后撤出。沿途的阵地和城市会放弃，也不能撤销。`, async () => { closeAll(); if (!await staff({ out: ids }, '被围部队突围中')) return; const live = ids.map(S.U).filter(u => u && !u.dead), n = live.filter(u => !u.iso).length; if (cs) { cs.tried = 1; coachTick(); } toast(n ? `${n} 个单位已突出包围${live.length > n ? `，还有 ${live.length - n} 个在圈内` : ''}` : '缺口没能打开，部队仍在圈内'); }, '开始突围');
 }
 /** 参谋代行：先执行集团军任务，再安排其余部队，之后仍可调整 */
 const STYLES = [['谨慎', '只打很有把握的仗，损失最少。'], ['标准', '有一定把握就进攻。'], ['大胆', '把握不大也会进攻，打得更多，损失也更大。']];
@@ -331,25 +334,31 @@ on({ netai: () => { const id = run, s = G.side; if (!Net.R?.host || V.busy && Ne
 
 // ---------- 引导 ----------
 let cs = null; // 新手引导进度：{ i 第几步, b 开始时的战斗编号, t 回合, ok 已完成 }
+/** 两方各有一套引导，分别记住是否看过 */
+const steps = () => COACH[V.me], COK = () => V.me ? 'coached1' : 'coached';
+function fillIn(t) { const L = vp().L, F = X.front[0], d = c => Math.min(...F.map(h => dist(h, c.h))), far = L.filter(x => x[2] === 1).sort((a, b) => d(a[0]) - d(b[0]))[0] || L[0], big = L.slice().sort((a, b) => b[1] - a[1])[0]; return t.replace('{T}', SCEN[G.sid].T).replace('{A}', far[0].n).replace('{B}', big[0].n); }
 const enemyLand = u => G.own0[u.h] !== V.me && TOE[u.t].mob === 'mot';
 const DID = {
   sel: () => selUnits().some(u => u.t !== 'hq'), atk: () => G.battles.some(b => b.s === V.me && b.id > cs.b), deep: () => S.divs(V.me).filter(enemyLand).length > cs.d,
-  cut: () => S.divs(1 - V.me).some(u => u.iso), sup: () => V.layer === 'sup', end: () => G.turn > cs.t,
+  cut: () => S.divs(1 - V.me).some(u => u.iso), sup: () => V.layer === 'sup', dan: () => V.layer === 'dan', bo: () => cs.tried || S.divs(V.me).filter(u => u.iso).length < cs.iso || S.divs(V.me).some(u => u.iso && u.moved), back: () => S.divs(V.me).some(u => u.moved && !u.iso && cs.at.has(u.id) && cs.at.get(u.id) !== u.h && X.fdist[V.me][u.h] > 1), end: () => G.turn > cs.t,
 };
 function coach(i) {
-  const c = $('#coach'), [t, x, k, show] = COACH[i], L = COACH.length, last = i === L - 1; if (cs?.i !== i) cs = { i, b: Math.max(0, ...G.battles.map(b => b.id)), t: G.turn, d: S.divs(V.me).filter(enemyLand).length };
+  const c = $('#coach'), [t, x0, k, show] = steps()[i], x = fillIn(x0), L = steps().length, last = i === L - 1; if (cs?.i !== i) cs = { i, b: Math.max(0, ...G.battles.map(b => b.id)), t: G.turn, d: S.divs(V.me).filter(enemyLand).length, iso: S.divs(V.me).filter(u => u.iso).length, at: new Map(S.divs(V.me).map(u => [u.id, u.h])) };
+  if (k === 'bo' && !cs.iso) return coach(i + (coach.up ? -1 : 1));
   c.hidden = false; c.classList.toggle('ok', !!cs.ok);
   c.innerHTML = `<h3>${t}</h3><p>${cs.ok ? '<b>做到了。</b>' : ''}${x}</p><div class="row"><span class="mu">${i + 1} / ${L}</span><span class="row">${i ? `<button class="sm" data-a="coach:${i - 1}">上一步</button>` : '<button class="sm" data-a="coachx">跳过引导</button>'}${show && !cs.ok ? `<button class="sm" data-a="coachshow">${show}</button>` : ''}${last ? '<button class="sm pri" data-a="coachx">开始指挥</button>' : `<button class="sm ${k && !cs.ok ? '' : 'pri'}" data-a="coach:${i + 1}">${k && !cs.ok ? '先跳过' : '下一步'}</button>`}</span></div>`;
 }
 /** 每次界面刷新时检查玩家是否做完了当前这一步 */
 function coachTick() {
-  if (!cs || $('#coach').hidden || cs.ok || Net.R) return; const k = COACH[cs.i][2]; if (!k || !DID[k]()) return; cs.ok = 1; if (k === 'end') { act.coachx(); return; } coach(cs.i); sfx('turn');
+  if (!cs || $('#coach').hidden || cs.ok || Net.R) return; const k = steps()[cs.i][2]; if (!k || !DID[k]()) return; cs.ok = 1; if (k === 'end') { act.coachx(); return; } coach(cs.i); sfx('turn');
   const i = cs.i; setTimeout(() => { if (cs?.i === i && cs.ok && !$('#coach').hidden && !isOpen()) coach(i + 1); }, 1600);
 }
 /** 在地图上指出适合当前步骤的地方 */
 function coachShow() {
-  const k = COACH[cs.i][2], F = X.fdist[V.me], mine = S.divs(V.me).filter(u => u.mp >= 6 && !TOE[u.t].stat); let h = -1, b = -1e9;
+  const k = steps()[cs.i][2], F = X.fdist[V.me], mine = S.divs(V.me).filter(u => u.mp >= 6 && !TOE[u.t].stat); let h = -1, b = -1e9;
   if (k === 'atk') { const T = new Map(); for (const u of mine) for (const j of nbs(u.h)) if (S.combatAt(j, 1 - V.me).length && canAttack(u, j, true)) (T.get(j) || T.set(j, []).get(j)).push(u); for (const [j, L] of T) { const r = estimate(L, j, true).r; if (Math.min(r, 8) + L.length * .1 > b) { b = Math.min(r, 8) + L.length * .1; h = j; } } }
+  else if (k === 'bo') for (const u of S.divs(V.me)) { const sc = u.iso ? u.mp + S.cv(u) : -1e9; if (sc > b) { b = sc; h = u.h; } }
+  else if (k === 'back') { const R = risks(); for (const u of S.divs(V.me)) { const sc = !u.iso && u.mp >= 3 && !TOE[u.t].stat && R.has(u.h) ? Math.min(20, R.get(u.h)) + u.mp : -1e9; if (sc > b) { b = sc; h = u.h; } } }
   else for (const u of mine) if (F[u.h] <= (k === 'deep' ? 3 : 1)) { const sc = k === 'deep' ? (TOE[u.t].sym === 'arm' ? 5 : -50) + u.mp * .2 - F[u.h] : S.combatAt(u.h, V.me).length + S.cv(u) * .2; if (sc > b) { b = sc; h = u.h; } }
   if (h < 0) return toast('现在没有合适的例子，可以先跳过这一步'); Map2.center(h, 1.9); V.marks = [[h, k === 'atk' ? '打这里' : '点这里']]; Map2.dirty(true); setTimeout(() => { V.marks = null; Map2.dirty(true); }, 6000);
 }

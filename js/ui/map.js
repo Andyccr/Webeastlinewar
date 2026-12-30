@@ -2,6 +2,7 @@
 import { weekAgo } from '../engine/chron.js';
 import { M, dist, hexAtKm, llKm } from '../engine/geo.js';
 import { AIR } from '../data/equip.js';
+import { SCEN } from '../data/scen.js';
 import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { supplyMap, depotCap } from '../engine/supply.js';
@@ -136,13 +137,14 @@ function drawLayer(c, L, me) {
   else if (k === 'cv') { const A = new Map(); for (const u of S.divs()) if (u.s === me || det(u.h) >= 2) A.set(u.h, (A.get(u.h) || 0) + S.cv(u, 'd') * S.defMul(u.h)); fill(i => { const v = A.get(i); if (!v) return null; const t = Math.min(1, v / 40); return G.own[i] ? `rgba(196,50,30,${(.2 + .6 * t).toFixed(1)})` : `rgba(30,70,96,${(.2 + .6 * t).toFixed(1)})`; }); }
 }
 function drawCities(c, L, hw) {
-  const Q = []; for (const i of L) { const t = M.cityAt.get(i); if (t) Q.push(t); } Q.sort((a, b) => imp(b) - imp(a)); names = []; const V0 = V.layer === 'vp' ? new Map(vp().L.map(x => [x[0].id, x[1]])) : null; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const Q = []; for (const i of L) { const t = M.cityAt.get(i); if (t) Q.push(t); } names = []; const V0 = V.layer === 'vp' ? new Map(vp().L.map(x => [x[0].id, x[1]])) : null, GL = SCEN[G.sid]?.goal, top = GL ? Math.max(...Object.values(GL)) : 0; Q.sort((a, b) => imp(b) + (GL?.[b.id] || 0) - imp(a) - (GL?.[a.id] || 0)); c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const t of Q) {
-    const x = sx(M.cx[t.h]), y = sy(M.cy[t.h]), v = imp(t); if (X.act && !X.act[t.h]) continue; const need = hw > 60 ? 0 : hw > 36 ? 2 : hw > 24 ? 5 : hw > 14 ? 9 : 16; const big = M.ter[t.h] === 8, own = G.own[t.h];
+    const x = sx(M.cx[t.h]), y = sy(M.cy[t.h]), gl = GL?.[t.id] || 0, v = imp(t) + (gl ? 5 + 14 * gl / top : 0); if (X.act && !X.act[t.h]) continue; const need = hw > 60 ? 0 : hw > 36 ? 2 : hw > 24 ? 5 : hw > 14 ? 9 : 16; const big = M.ter[t.h] === 8, own = G.own[t.h];
     if (v < need && !(V0?.get(t.id))) { if (hw > 14) { c.fillStyle = '#26221a'; c.beginPath(); c.arc(x, y, Math.max(1.2, hw * .05), 0, 7); c.fill(); } continue; }
     const r = Math.max(2.4, Math.min(hw * .3, hw * (.08 + Math.min(.16, t.pop * .014)))); c.fillStyle = own ? '#a5301c' : '#33454c'; c.strokeStyle = '#f4ecd2'; c.lineWidth = Math.max(1, r * .22);
     if (hw > 34 && t.pop >= 2) { const n = big ? 3 : 2, s = r * 2 / n; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { if ((a * 7 + b * 3 + t.h) % 5 === 0) continue; c.fillRect(x - r + a * s + 1, y - r + b * s + 1, s - 1.6, s - 1.6); } c.strokeRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); }
     else { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); }
+    if (gl && !V0) { c.beginPath(); c.arc(x, y, r + Math.max(2.2, hw * .07), 0, 7); c.lineWidth = Math.max(1.6, hw * .045); c.strokeStyle = '#8a5a10'; c.stroke(); c.lineWidth *= .55; c.strokeStyle = '#ffc93c'; c.stroke(); }
     if (V0?.get(t.id)) { const n = V0.get(t.id), R = Math.max(9, Math.min(20, hw * .34)); c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = own ? '#a5301c' : '#33454c'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#e8b64a'; c.stroke(); c.fillStyle = '#fff3d0'; c.font = `600 ${R * 1.1}px ${NUM}`; c.fillText(n, x, y + 1); }
     names.push([t, V0?.get(t.id) ? Math.max(r, 9, Math.min(20, hw * .34)) : r]);
   }
@@ -199,6 +201,7 @@ function drawTop() {
   if (hw > 17 && !V.busy && V.mode === 'move') { const T = targets(); if (V.layer === 'odd') for (const [h, r] of oddC = oddC || chances()) if (!T.has(h)) oddTag(c, h, hw, [[rt(r), GCOL[grade(r)]]]);
     for (const [h, o] of T) { const L = [], a = o.sel, b = o.all; if (a) L.push([rt(a.p), GCOL[grade(a.p)]]); else L.push(['机动不足', '#c9c4b0']); if (b && hw > 30 && (!a || b.n > a.n && b.p > a.p + .07)) L.push(['合力 ' + rt(b.p), GCOL[grade(b.p)]]); oddTag(c, h, hw, L); } }
   if (V.layer === 'dan' && !V.busy) { c.beginPath(); const H = new Set(); for (const u of S.divs(me)) if (!H.has(u.h) && ready(u) && X.fdist?.[me]?.[u.h] <= resRange(u)) { H.add(u.h); hexPath(c, u.h, .9); } c.strokeStyle = '#7fe39a'; c.lineWidth = Math.max(1.6, hw * .06); c.stroke(); }
+  if (V.layer === 'dan' && hw <= 24 && !V.busy) for (const p of [2, 3]) { c.beginPath(); for (const [h, r] of risks()) if (peril(r) === p) hexPath(c, h, .95); c.strokeStyle = p > 2 ? '#ff3b1f' : '#ff9d2e'; c.lineWidth = Math.max(2, hw * .14); c.stroke(); }
   if (V.layer === 'dan' && hw > 24 && !V.busy) for (const [h, r] of risks()) if (peril(r) > 1) oddTag(c, h, hw, [[PNAME[peril(r)], peril(r) > 2 ? '#ff8a6b' : '#ffb45e']]);
   if (V.marks) for (const [h, t] of V.marks) chip(c, sx(M.cx[h]), sy(M.cy[h]) - hw * .5, t);
 }
