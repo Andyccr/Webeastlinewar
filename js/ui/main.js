@@ -13,7 +13,7 @@ import { aiTurn, runArmies, breakoutBy } from '../engine/ai.js';
 import { may } from '../engine/cmd.js';
 import { armies, order, rosters } from '../engine/army.js';
 import * as Net from '../net/room.js';
-import { send } from '../net/room.js';
+import { send as send0 } from '../net/room.js';
 import * as Lobby from './lobby.js';
 import { V, det, selUnits, setReveal, clearReveal, saveOpt } from './view.js';
 import * as Map2 from './map.js';
@@ -61,7 +61,7 @@ on({
   start: () => { const human = m.side === 2 ? [true, true] : [m.side === 0, m.side === 1]; S.newGame(m.sid, { human, diff: m.diff, fow: m.fow, mode: m.mode }); enter(true); },
   mpopen: () => { Lobby.setDefaults({ sid: m.sid, mode: m.mode === 'camp' && !SCEN[m.sid].full ? 'scen' : m.mode, diff: m.diff, fow: m.fow }); act.mp([]); }, mpsaves: () => { const L = (m.saves || []).filter(x => x.net); open('saves', () => ({ t: '用存档开房', w: 720, h: L.length ? W.slotTable(L, 1) : '<p class="mu">还没有联机存档。你当房主的对局每周会自动保存一次。</p>' })); },
   saves: () => { open('saves', () => ({ t: '存档', w: 720, h: W.slotTable(m.saves || [], 1) + '<div class="row" style="margin-top:12px"><button data-a="import">导入存档文件</button></div>' })); },
-  tomenu: () => { const go = () => { run++; V.busy = false; closeAll(); $('#coach').hidden = true; $('#banner').hidden = true; if (Net.R) Net.leave(); Lobby.drawRoom(); menu(); }; if (Net.R) return act.mpleave(); G.over ? go() : confirmBox('返回主菜单', '本周已做的部署只有手动保存后才会保留。', go, '返回主菜单'); },
+  tomenu: () => { const go = async () => { await flush(); run++; V.busy = false; closeAll(); $('#coach').hidden = true; $('#banner').hidden = true; if (Net.R) Net.leave(); Lobby.drawRoom(); menu(); }; if (Net.R) return act.mpleave(); G.over ? go() : confirmBox('返回主菜单', '进度已经自动保存，之后可以在主菜单点“继续”接着打。', go, '返回主菜单'); },
 });
 
 // ---------- 进入对局 ----------
@@ -84,8 +84,9 @@ function staffAir(s) {
 }
 const curtain = () => new Promise(ok => { const c = document.createElement('div'); c.className = 'curtain'; c.innerHTML = `<h2 class="${G.side ? 'so' : 'ax'}">轮到${S.sname[G.side]}</h2><div class="mu">${D(S.dateOf(G.turn))}</div><button class="pri" style="font-size:17px">开始本周</button>`; document.body.append(c); const b = $('button', c); b.focus(); b.onclick = () => { c.remove(); ok(); }; });
 function focusFront() { const F = X.front[V.me]; if (!F.length) return; let x = 0, y = 0; for (const h of F) { x += M.cx[h]; y += M.cy[h]; } x /= F.length; y /= F.length; let b = F[0], d = 1e9; for (const h of F) { const q = Math.hypot(M.cx[h] - x, M.cy[h] - y); if (q < d) { d = q; b = h; } } Map2.center(b, 1.7); }
-const meta = () => ({ name: G.name + ({ camp: '（完整战役）', conq: '（征服）' }[G.mode] || (G.full ? '（完整战役）' : '')), date: S.iso(G.turn), ...(Net.R ? { net: Net.saved() } : {}), side: Net.R ? '联机' : G.human[0] && G.human[1] ? '双人' : S.sname[G.human[0] ? 0 : 1] });
-const autosave = () => Save.put(Net.R ? 'net' : 'auto', meta()).catch(() => { if (!V.noSave) { V.noSave = 1; toast('浏览器不允许本地存储，进度无法自动保存', 1); } });
+const gid = () => G.gid ||= Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const meta = () => ({ gid: gid(), t: G.turn, name: G.name + ({ camp: '（完整战役）', conq: '（征服）' }[G.mode] || (G.full ? '（完整战役）' : '')), date: S.iso(G.turn), ...(Net.R ? { net: Net.saved() } : {}), side: Net.R ? '联机' : G.human[0] && G.human[1] ? '双人' : S.sname[G.human[0] ? 0 : 1] });
+const autosave = mid => (mid || clearTimeout(midT), Save.auto(meta(), mid).catch(() => { if (!V.noSave) { V.noSave = 1; toast('浏览器不允许本地存储，进度无法自动保存', 1); } }));
 
 // ---------- 刷新 ----------
 function after() { fdist(0); fdist(1); network(V.me); }
@@ -97,6 +98,14 @@ function refresh(light) {
 act.redraw = () => refresh();
 /** 选中格子；own 时默认选全部作战单位 */
 function pickHex(h, all = true) { V.hex = h; const L = S.at(h).filter(u => u.s === V.me && u.st !== 3); const d = L.filter(u => u.t !== 'hq'); V.sel = all ? (d.length ? d : L.slice(0, 1)).map(u => u.id) : []; if (V.mode === 'repair') V.mode = 'move'; refresh(true); if (V.sel.length) sfx('pick'); }
+
+// 周中进度：下完命令几秒后存一次，切走或关闭网页时立即存
+let midT = 0;
+const canMid = () => !V.busy && !V.wait && G && !G.over && !$('#game').hidden && G.side === V.me && !(Net.R && !Net.R.host);
+const touch = () => { clearTimeout(midT); midT = setTimeout(() => { if (V.wait) return touch(); midT = 0; if (canMid()) autosave(1); }, 1500); };
+const flush = () => { if (!midT) return; clearTimeout(midT); midT = 0; if (canMid()) return autosave(1); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); addEventListener('pagehide', () => flush());
+const send = async (...a) => { const r = await send0(...a); if (!r.err) touch(); return r; };
 
 // ---------- 命令 ----------
 const snap = () => { V.undo = V.undo || []; V.undo.push({ d: Save.pack(), sel: V.sel.slice(), hex: V.hex }); if (V.undo.length > 12) V.undo.shift(); };
@@ -149,18 +158,19 @@ on({
   deleg: () => deleg(), runarmy: id => runArmy(id), breakout: L => breakOut(L), undone: () => { Net.done(false); netPhase(); },
   goconq: () => { if (Net.R && !Net.R.host) return toast('由房主决定是否继续', 1); if (!continueConquest()) return; const id = ++run; closeAll(); reset(); toast('征服模式：战争继续，直到一方投降'); beginSide(); after(); if (Net.R) return netStage(id); G.human[G.side] ? humanStart(id) : aiPlay(id); },
   peace: () => { if (!guard()) return; if (Net.R) return toast('联机对局不能单方面停战。双方商定后，请房主结束房间', 1); confirmBox('结束战争', '以目前的战局停战，按双方战争意志的差距判定胜负。停战后仍可选择继续征服。', () => { closeAll(); makePeace(); finish(); }, '停战'); },
-  end: () => endTurn(), savenew: async () => { try { await Save.put('m' + Date.now(), meta()); toast('进度已保存'); slots(); } catch { toast('保存失败，请改用导出存档文件', 1); } },
+  end: () => endTurn(), savenew: async () => { try { await Save.put('m' + Date.now(), { ...meta(), kind: 'man' }); toast('进度已保存'); slots(); } catch { toast('保存失败，请改用导出存档文件', 1); } },
   export: () => Save.download(`东线风云-${G.name}-${S.iso(G.turn)}.json`),
   import: () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const t = await f.files[0].text(); if (Net.R) Net.leave(); Save.restore(t); enter(false); } catch (e) { console.warn(e); toast('这个文件不是有效的存档', 1); } }; f.click(); },
   load: async ([k]) => { try { const r = await Save.get(k); if (Net.R) Net.leave(); Save.restore(r.d); if (r.meta.net) { act.mp([]); await Lobby.hostSaved(r.meta.net.cfg, r.meta.net); } else enter(false); } catch (e) { console.warn(e); toast('存档无法读取', 1); } },
-  delsave: async ([k]) => { await Save.del(k); m.saves = await Save.list(); if (isOpen('saves')) { draw(); drawMenu(); } else slots(); },
+  delgame: ([k]) => { const L = Save.games(isOpen('saves') ? m.saves : W.slotList()).find(g => (g[0].gid || g[0].k) === k) || []; confirmBox('删除存档', `“${esc(L[0]?.name || '')}”的 ${L.length} 个存档都会删除，不能恢复。`, () => act.delsave(L.map(x => x.k)), '删除', 'war'); },
+  delsave: async L => { await Save.del(L); m.saves = await Save.list(); if (isOpen('saves')) { draw(); drawMenu(); } else slots(); },
   coach: ([i]) => coach(+i), coachshow: () => coachShow(), coachx: () => { $('#coach').hidden = true; V.opt.coached = 1; saveOpt(); },
 });
 const showSys = act.win; act.win = p => { if (p[0] === 'sys') slots(); showSys(p); };
-async function slots() { W.setSlots(W.slotTable(await Save.list())); if (isOpen('sys')) draw(); }
+async function slots() { W.setSlots(await Save.list()); if (isOpen('sys')) draw(); }
 function setLayer(k) { V.layer = V.layer === k ? '' : k; $('#layers').classList.remove('open'); drawLayers(); Map2.invalidate(); }
 function setMode(k) { if (!guard()) return; V.mode = V.mode === k && k !== 'move' ? 'move' : k; if (V.mode === 'air' && !V.air) { const a = G.air.filter(x => x.s === V.me).sort((a, b) => dist(a.h, V.hex < 0 ? a.h : V.hex) - dist(b.h, V.hex < 0 ? b.h : V.hex))[0]; V.air = a?.id || null; } refresh(true); }
-function undo() { const u = V.undo?.pop(); if (!u || !guard()) return; Save.restore(u.d); V.sel = u.sel; V.hex = u.hex; clearSprites(); refresh(); }
+function undo() { const u = V.undo?.pop(); if (!u || !guard()) return; Save.restore(u.d); touch(); V.sel = u.sel; V.hex = u.hex; clearSprites(); refresh(); }
 let nv = { k: '', s: new Set() };
 /** 下一个还没行动的单位：先前线后二线，从当前位置就近往下找，全看过一遍再从头来 */
 function next() {
@@ -226,12 +236,12 @@ async function finishSide(id) {
   V.sel = []; V.mode = 'move'; V.undo = []; V.busy = true; endSide(); if (G.over) return finish(); beginSide(); after();
   if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
 }
-function finish() { V.busy = false; after(); refresh(); Save.put(Net.R ? 'net' : 'auto', meta()).catch(() => 0); if (Net.R) { Net.phase({ k: 'over', t: G.turn, s: G.side }); return netPhase(); } W.show('vic'); sfx('turn'); }
+function finish() { V.busy = false; after(); refresh(); autosave(); if (Net.R) { Net.phase({ k: 'over', t: G.turn, s: G.side }); return netPhase(); } W.show('vic'); sfx('turn'); }
 /** 让参谋部代为行动。ids 为集团军编号，null 表示全部有任务的集团军；rest 时连同其余部队 */
 async function staff(o, label) {
   if (!guard()) return false; const id = run, s = V.me; V.undo = []; V.sel = [];
   if (Net.R && !Net.R.host) { V.wait = 1; Net.ask({ t: 'exec', ...o }); const t0 = Date.now(); while (id === run && V.wait && Date.now() - t0 < 180000) await wait(100); V.wait = 0; return id === run; }
-  if (Net.R) await netExec(Net.me(), o); else { await playAI(id, s, staffGen(s, who(), o), label); if (id !== run) return false; V.busy = false; $('#banner').hidden = true; } if (id !== run) return false; after(); refresh(); return true;
+  if (Net.R) await netExec(Net.me(), o); else { await playAI(id, s, staffGen(s, who(), o), label); if (id !== run) return false; V.busy = false; $('#banner').hidden = true; } if (id !== run) return false; after(); refresh(); touch(); return true;
 }
 const staffGen = (s, w, o) => o.out ? breakoutBy(s, o.out, u => may(u, w)) : runArmies(s, armies(s).filter(q => may(q, w) && (!o.ids || o.ids.includes(q.id))), { rest: !!o.rest, ok: u => may(u, w) && u.mt == null && !u.hd });
 async function runArmy(id) { closeAll(); if (await staff({ ids: id ? [id] : null }, '参谋部执行任务中')) toast(id ? `${S.U(id)?.n || '集团军'}的任务已执行` : '集团军任务已执行'); }

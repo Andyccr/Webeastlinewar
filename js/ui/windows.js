@@ -21,6 +21,7 @@ import { armyWin } from './armies.js';
 import { V, det, selUnits, blur, saveOpt } from './view.js';
 import { badge } from './counter.js';
 import { act, on, open, draw, esc, nf, wan, pc, N, D, bar, col, chart, toast, topWin, close } from './ui.js';
+import { games } from './save.js';
 import { replayBtn } from './replay.js';
 import { TABS, page, SY } from './help.js';
 import { logVis, STN, I } from './panels.js';
@@ -197,11 +198,17 @@ function vic() {
 function help() { const k = st.help || 'start'; return { t: '作战手册', w: 1000, h: tabs('help', TABS, k) + page(k) }; }
 function sys() {
   const o = V.opt, c = (k, n) => `<label class="row" style="padding:4px 0"><input type="checkbox" data-c="opt:${k}" ${o[k] ? 'checked' : ''}>${n}</label>`;
-  return { t: '系统', w: 760, h: `<div class="two"><div><h3 class="sec" style="margin-top:0">地图显示</h3>${c('grid', '六角格')}${c('names', '地名')}${c('rails', '铁路')}${c('rivers', '江河障碍')}${c('front', '战线')}${c('ctrl', '控制区着色')}${c('units', '兵牌')}${c('hqline', '指挥关系线')}${c('plan', '集团军任务箭头')}</div><div><h3 class="sec" style="margin-top:0">播放</h3>${c('sound', '音效')}${c('report', '每次进攻后显示战报')}<p style="margin:10px 0 4px" class="mu">对方行动的演示速度</p><div class="row">${['跳过', '较快', '完整'].map((n, i) => `<button class="${o.speed === i ? 'on' : ''}" data-a="speed:${i}">${n}</button>`).join('')}</div></div></div><h3 class="sec">存档</h3><div class="row"><button class="pri" data-a="savenew">保存当前进度</button><button data-a="export">导出存档文件</button><button data-a="import">导入存档文件</button><button data-a="tomenu">返回主菜单</button></div><div id="slots" style="margin-top:12px">${st.slots || ''}</div>` };
+  return { t: '系统', w: 760, h: `<div class="two"><div><h3 class="sec" style="margin-top:0">地图显示</h3>${c('grid', '六角格')}${c('names', '地名')}${c('rails', '铁路')}${c('rivers', '江河障碍')}${c('front', '战线')}${c('ctrl', '控制区着色')}${c('units', '兵牌')}${c('hqline', '指挥关系线')}${c('plan', '集团军任务箭头')}</div><div><h3 class="sec" style="margin-top:0">播放</h3>${c('sound', '音效')}${c('report', '每次进攻后显示战报')}<p style="margin:10px 0 4px" class="mu">对方行动的演示速度</p><div class="row">${['跳过', '较快', '完整'].map((n, i) => `<button class="${o.speed === i ? 'on' : ''}" data-a="speed:${i}">${n}</button>`).join('')}</div></div></div><h3 class="sec">存档</h3><div class="row"><button class="pri" data-a="savenew">保存当前进度</button><button data-a="export">导出存档文件</button><button data-a="import">导入存档文件</button><button data-a="tomenu">返回主菜单</button></div><div id="slots" style="margin-top:12px">${st.slots ? slotTable(st.slots) : ''}</div>` };
 }
 on({ opt: ([k], t) => { V.opt[k] = t.checked ? 1 : 0; saveOpt(); act.redraw(); }, speed: ([i]) => { V.opt.speed = +i; saveOpt(); draw(); } });
-export const slotTable = (L, menu) => L.length ? `<table>${L.map(x => `<tr><td><b>${esc(x.name)}</b>${x.k === 'auto' ? ' <span class="am">自动存档</span>' : ''}<td class="n">${x.date}<td class="mu">${esc(x.side)}<td class="mu">${new Date(x.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}<td class="r"><button class="sm" data-a="load:${x.k}">读取</button> <button class="sm" data-a="delsave:${x.k}">删除</button></tr>`).join('')}</table>` : `<p class="mu">${menu ? '还没有存档。' : '还没有存档。每周开始时会自动保存一次。'}</p>`;
-export const setSlots = h => { st.slots = h; };
+const when = t => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), KIND = { week: '自动', mid: '周中自动', man: '手动' };
+/** 存档按对局归类：每局显示最近一份，更早的可以展开 */
+export function slotTable(L, menu) {
+  if (!L.length) return `<p class="mu">${menu ? '还没有存档。' : '还没有存档。每周开始时会自动保存一次。'}</p>`; const wk = x => `${x.date}${x.t ? `<small class="mu">　第 ${x.t} 周</small>` : ''}`;
+  return `<div class="sv">${games(L).map(g => { const x = g[0], id = x.gid || x.k, on = st.sv === id; return `<div class="svg"><div class="svr"><span><b>${esc(x.name)}</b> <small class="mu">${esc(x.side)}</small></span><span class="n">${wk(x)}</span><small class="mu">${KIND[x.kind] || (x.k === 'auto' || x.k === 'net' ? '自动' : '手动')}，${when(x.at)}</small><span class="row"><button class="sm pri" data-a="load:${x.k}">继续</button>${g.length > 1 ? `<button class="sm" data-a="svx:${id}" aria-expanded="${on}">更早 ${g.length - 1}</button>` : ''}<button class="sm" data-a="${g.length > 1 ? 'delgame' : 'delsave'}:${g.length > 1 ? id : x.k}">删除</button></span></div>${on ? g.slice(1).map(y => `<div class="svr old"><span></span><span class="n">${wk(y)}</span><small class="mu">${KIND[y.kind] || '手动'}，${when(y.at)}</small><span class="row"><button class="sm" data-a="load:${y.k}">读取</button><button class="sm" data-a="delsave:${y.k}">删除</button></span></div>`).join('') : ''}</div>`; }).join('')}</div>`;
+}
+on({ svx: ([id]) => { st.sv = st.sv === id ? '' : id; draw(); } });
+export const setSlots = L => { st.slots = L; }; export const slotList = () => st.slots || [];
 
 // ---------- 部队与司令部档案 ----------
 export function dossier(id) {
