@@ -23,7 +23,8 @@ const I = {
 export const WINS = [['rep', '周报'], ['army', '集团军'], ['unit', '部队'], ['oob', '序列'], ['sup', '后勤'], ['air', '空军'], ['prod', '生产'], ['rein', '增援'], ['loss', '损失'], ['bat', '战斗'], ['vic', '胜负'], ['help', '手册'], ['sys', '系统']];
 export const LAY = [['', '地形图'], ['sup', '补给'], ['fort', '工事'], ['wx', '天气'], ['ter', '地形'], ['cv', '战力'], ['det', '敌情'], ['vp', '胜利点'], ['army', '集团军'], ['chg', '战线变化'], ['odd', '胜算']];
 const LMAIN = ['', 'sup', 'odd', 'chg', 'det', 'vp']; // 常用图层，其余收在“更多”里
-export function drawRail() { $('#rail').innerHTML = WINS.map(([k, n]) => `<button data-a="win:${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>${n}</button>`).join(''); }
+const FI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15.5 15.5 21 21"/></svg>';
+export function drawRail() { $('#rail').innerHTML = WINS.map(([k, n]) => `<button data-a="win:${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>${n}</button>`).join('') + `<button class="mf" data-a="find">${FI}查找</button>`; }
 export function drawLayers() { $('#layers').classList.toggle('all', !!V.opt.lay); $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}${LMAIN.includes(k) ? '' : ' ex'}" ${i < 10 ? `title="快捷键 ${(i + 1) % 10}"` : k === 'odd' ? 'title="快捷键 O"' : ''}>${n}</button>`).join('') + '<button data-a="laymore" class="mo"></button>'; }
 
 export function drawTop() {
@@ -36,6 +37,7 @@ export function drawTop() {
   <div class="cell hide2" title="本周剩余的铁路输送能力">${N(Math.floor(P.railcap || 0))}<small>铁路运力</small></div>
   <div class="cell hide2" title="卡车满足率，影响补给送达">${N(pc(P.truckF ?? 1))}<small>卡车保障</small></div>
   <div class="sp"></div>
+  <button class="tf" data-a="find" title="查找城市、部队、将领（快捷键 /）" aria-label="查找">${FI}</button>
   ${endBtn()}`;
 }
 function endBtn() {

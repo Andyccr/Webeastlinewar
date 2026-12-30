@@ -24,6 +24,7 @@ import * as W from './windows.js';
 import { COACH } from './help.js';
 import * as Save from './save.js';
 import { sfx } from './sound.js';
+import { finder, resetFind } from './finder.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let run = 0; // 对局编号，离开对局时使后台流程失效
@@ -58,7 +59,7 @@ on({
 });
 
 // ---------- 进入对局 ----------
-function reset() { Object.assign(V, { sel: [], hex: -1, hover: -1, mode: 'move', reach: null, path: null, rail: null, air: null, busy: false, undo: [], marks: null, tgt: null }); clearReveal(); clearSprites(); Map2.clearFx(); }
+function reset() { Object.assign(V, { sel: [], hex: -1, hover: -1, mode: 'move', reach: null, path: null, rail: null, air: null, busy: false, undo: [], marks: null, tgt: null }); clearReveal(); clearSprites(); Map2.clearFx(); resetFind(); }
 async function enter(fresh) {
   const id = ++run; closeAll(); reset(); $('#menu').hidden = true; $('#game').hidden = false; const hum = G.human; V.me = hum[0] && hum[1] ? G.side : hum[0] ? 0 : 1; Map2.resize(); Map2.fit();
   if (Net.R) return netEnter(id, fresh); if (fresh) { beginSide(); if (hum[G.side]) await humanStart(id, true); else { fdist(0); fdist(1); refresh(); await aiPlay(id); } }
@@ -202,7 +203,7 @@ function bindInput() {
   addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); return W.show('help'); } if (isOpen()) { if (e.key === 'Escape' && !W.topWin().modal) close(); return; } if ($('#game').hidden || e.target.matches?.('input,select,textarea') || $('.curtain')) return;
     if (PB.on && V.opt.speed && !PB.skip && !e.ctrlKey && !e.metaKey && (e.key === ' ' || e.key === 'Escape')) { e.preventDefault(); return act[e.key === ' ' ? 'pbpause' : 'pbskip'](); }
-    const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') return endTurn(); if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return undo(); } if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === ' ' && e.target.matches?.('button,[role=button]')) return;
+    const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') return endTurn(); if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); return undo(); } if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); return finder(); } if (e.ctrlKey || e.metaKey || e.altKey) return; if (k === '/' || k === '、') { e.preventDefault(); return finder(); } if (e.key === ' ' && e.target.matches?.('button,[role=button]')) return;
     const pn = { arrowleft: [90, 0], arrowright: [-90, 0], arrowup: [0, 90], arrowdown: [0, -90], w: [0, 90], s: [0, -90], d: [-90, 0] }[k]; if (pn) { e.preventDefault(); return Map2.pan(...pn); }
     if (k === 'j') act.win(['army']); else if (k === 'o') setLayer('odd'); else if (k === ' ') { e.preventDefault(); next(); } else if (k === 'm') setMode('move'); else if (k === 'r') setMode('rail'); else if (k === 'a') setMode('air'); else if (k === 'z') undo(); else if (k === 't') deleg(); else if (k === 'f') Map2.fit(); else if (k === 'g') { V.opt.grid ^= 1; saveOpt(); Map2.invalidate(); } else if (k === 'n') { V.opt.names ^= 1; saveOpt(); Map2.invalidate(); } else if (k === '+' || k === '=') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, 1.25); else if (k === '-') Map2.zoomAt(c.clientWidth / 2, c.clientHeight / 2, .8); else if (k >= '0' && k <= '9') setLayer(LAY[(+k + 9) % 10][0]);
     else if (k === 'escape') { if (V.mode !== 'move') { V.mode = 'move'; refresh(true); } else { V.sel = []; V.hex = -1; refresh(true); } }

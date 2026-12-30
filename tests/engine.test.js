@@ -96,3 +96,4 @@ test('与史实对照：早晚周数、刚夺回的城市不比较、旧存档�
   G.turn = w - 3; V.capture(h, 0); assert.match(last(), /比史实早 3 周/); G.turn++; V.capture(h, 1); assert.doesNotMatch(last(), /史实/); G.turn = w + 9; V.capture(h, 0); assert.match(last(), /比史实晚 9 周/);
   V.capture(M.city.moscow.h, 0); assert.doesNotMatch(last(), /史实/); const R = An.compare(), r = R.rows.find(x => x.c.id === 'kiev'); assert.equal(r.w, w); assert.equal(r.t, w + 9); assert.ok(R.rows.some(x => x.c.id === 'moscow' && x.w === null)); assert.ok(R.more[0].some(c => c.id === 'moscow'));
 });
+test('查找评分：番号按整段数字匹配', async () => { const src = fs.readFileSync(new URL('../js/ui/finder.js', import.meta.url), 'utf8'), f = new Function(src.match(/export (function score[\s\S]*?\n})/)[1] + ';return score')(); assert.equal(f('基辅', '基辅'), 100); assert.ok(f('第16装甲师', '16装甲') > f('第116装甲师', '16装甲')); assert.ok(f('第16装甲师', '16师') > 0); assert.equal(f('第116装甲师', '16师'), 0); assert.equal(f('基辅', '明斯克'), 0); });
