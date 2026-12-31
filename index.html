@@ -12,14 +12,16 @@
 // 载入失败时自动修复一次：重新下载全部程序文件再刷新；仍不行才提示
 (function () {
   var K = 'sef-fix', done = 0, box = function () { return document.getElementById('boot'); };
-  var get = function (k) { try { return sessionStorage.getItem(k); } catch (e) { return '1'; } }, set = function (k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) { /* 隐私模式 */ } };
+  var get = function (k) { try { return sessionStorage.getItem(k); } catch (e) { return String(Date.now()); } }, set = function (k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) { /* 隐私模式 */ } };
   var say = function (b, t, btn) { var e = box(); if (e) e.innerHTML = '<b>' + b + '</b><span>' + t + '</span>' + (btn ? '<button onclick="SEF_BOOT.fix()">重新载入</button>' : ''); };
   window.SEF_BOOT = {
-    ok: function () { done = 1; set(K); },
+    ok: function () { done = 1; },
     fix: function () { say('东线风云', '正在更新到最新版本'); var L = [location.pathname]; document.querySelectorAll('link[rel=modulepreload],link[rel=stylesheet],link[rel=preload],script[src]').forEach(function (e) { var u = e.href || e.src; L.push(u, u.split('?')[0]); }); var go = function () { location.reload(); }, t = setTimeout(go, 15000); Promise.all(L.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); })).then(function () { clearTimeout(t); go(); }); },
-    fail: function (why) { if (done) return; done = 1; if (!get(K)) { set(K, '1'); return this.fix(); } set(K); say('无法载入游戏', why || '请检查网络，或换用较新的浏览器。', 1); }
+    fail: function (why) { if (done) return; done = 1; if (!(Date.now() - (+get(K) || 0) < 3e5)) { set(K, String(Date.now())); return this.fix(); } say('无法载入游戏', why || '请检查网络，或换用较新的浏览器。', 1); }
   };
-  window.addEventListener('error', function (e) { if (!done && box() && (e.target && e.target.tagName === 'SCRIPT' || e.message && !window.SEF)) window.SEF_BOOT.fail(); }, true);
+  // 只管自己的文件：网站统计脚本常被广告拦截器挡掉，浏览器扩展也会报错，都不影响游戏
+  var own = function (u) { return !!u && u.indexOf(new URL('.', location.href).href) === 0; };
+  window.addEventListener('error', function (e) { if (!done && box() && (e.target && e.target.tagName === 'SCRIPT' ? own(e.target.src) : e.message && !window.SEF && own(e.filename))) window.SEF_BOOT.fail(); }, true);
   setTimeout(function () { if (!done && box()) say('东线风云', '网络较慢，仍在载入。如果长时间没有变化，可以重新载入。', 1); }, 25000);
 })();
 </script>
