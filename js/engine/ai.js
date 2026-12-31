@@ -21,7 +21,7 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
 const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1, sea: 4, evac: 1.3, para: 3 };
-export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, dig: 4, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10, dig: 4 }];
+export const W = [{ ...BASE, hf: .5, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, dig: 4, hm: .9, rsv: 1, bo: 2 }, { ...BASE, hf: 0, gp: 0, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10, dig: 4 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 /** 城市在本剧本里值多少胜利点 */
 const pts = c => { const g = SCEN[G.sid].goal; return g ? g[c.id] || 0 : c.vp; };
@@ -313,9 +313,9 @@ const depth = (h, D0, s) => { if (D0[h] < 900) return 0; let k = 1, f = [h]; con
 
 function* line(s, P, pf) {
   const es = 1 - s, D = fdist(s), F = X.front[s]; if (!F.length) return; const eA = influence(es, 'a', 3), oD = influence(s, 'd', 2); const Y = ym();
-  // 各地段后撤深度
+  // 各地段后撤深度（工事越厚越守得住，hf 为每级工事的分量）
   const back = new Map(); const g = SCEN[G.sid].goal, E = endgame(s);
-  for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= (E ? 3 : 8)); if (c && k && E >= .8) k = 0; else if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
+  for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]) / (1 + G.fort[h] * W[s].hf); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= (E ? 3 : 8)); if (c && k && E >= .8) k = 0; else if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
   // 每格对应最近前线格的后撤深度，得到目标防线
   const near = new Int32Array(M.N).fill(-1); { let f = F.slice(); for (const h of f) near[h] = h; while (f.length) { const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && near[j] < 0 && passable(j) && G.own[j] === s) { near[j] = near[x]; n.push(j); } } f = n; } }
   const need = new Map(); const obj = SCEN[G.sid].goal;

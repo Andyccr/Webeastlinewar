@@ -260,6 +260,7 @@ export function newGame(sid, opt = {}) {
     let H = G.own[h] === s && inBox(h) ? h : findSpot(h, s, 0, 60); if (H < 0) continue;
     const l = mkLeader(s, ld, 3); if (!LEADERS.some(z => z.n === ld)) l.air = Math.round(rng.r(4, s ? 6 : 7)); const a = { id: G.nid++, k, n, s, h: H, w, ld: l.id, gs: 1, auto: 1, mv: 0 }; G.air.push(a);
   }
+  if (B.tight) for (const s of [0, 1]) spread(s);
   // 工事
   const front = new Set(); for (let i = 0; i < M.N; i++) if (M.land[i]) for (const j of nb(i)) if (M.land[j] && G.own[j] !== G.own[i]) { front.add(i); break; }
   for (const c of M.cities) if (c.f.includes('f')) G.fort[c.h] = Math.max(G.fort[c.h], ['sevastopol', 'leningrad', 'kronstadt'].includes(c.id) ? 4 : 2);
@@ -278,6 +279,17 @@ export function newGame(sid, opt = {}) {
   G.used = [...used];
   reindex(); initArmies(S.start);
   return G;
+}
+/** 展开：把同一集团军里堆叠或待在第二线的步兵师挪到前线的空格，免得开局就有缺口 */
+function spread(s) {
+  const top = u => { let q = U(u.hq); while (q && q.lv < 2) q = U(q.hq); return q; }, line = h => nb(h).some(j => M.land[j] && G.own[j] === 1 - s), cnt = h => combatAt(h).length;
+  const D = divs(s).filter(u => u.h >= 0 && TOE[u.t].mob === 'foot' && u.c !== 'F' && top(u)), E = []; for (let h = 0; h < M.N; h++) if (M.land[h] && G.own[h] === s && (!G.box || X.act[h]) && !cnt(h) && line(h)) E.push(h);
+  const open = h => nb(h).filter(j => cnt(j) && G.own[j] === s).length;
+  while (E.length) {
+    E.sort((a, b) => open(a) - open(b) || a - b); const h = E.shift(); let b = null, bs = 1e9;
+    for (const u of D) { const d = dist(u.h, h), f = line(u.h), n = cnt(u.h); if (d > 5 || f && n < 2) continue; const v = d + (f ? 4 - n : 0) + (nb(h).some(j => at(j).some(x => x.hq === u.hq)) ? 0 : .5); if (v < bs) bs = v, b = u; }
+    if (b) place(b, h);
+  }
 }
 const LEFT = new Set(['pz2', 'pz38', 'pz3', 'pz3l', 'pz4', 'pz4g', 'pz5', 'pz6', 'pz6b', 'stug', 'stugg', 'mard', 'hetz', 'r2']);
 /** 载入第 after 周之后、终局之前的历史增援 */

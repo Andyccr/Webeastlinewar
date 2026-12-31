@@ -228,3 +228,9 @@ test('空降：出动条件、落点、损失、空投补给与电脑留作预�
   const R = [...Dr.dropReach([u])]; assert.ok(R.length > 5); assert.ok(R.every(h => G.own[h] === 0 && dist(h, c.h) <= Dr.DR && (M.cityAt.get(h)?.pop || 0) < 2)); const t = R.find(h => within(h, 1).every(j => !S.enemyAt(j, 1))), a = S.men(u), r = Cmd.run('drop', [[u.id], t], w); assert.ok(!r.err, r.err); assert.equal(r.k, 'drop'); assert.ok(dist(u.h, t) <= 1); assert.equal(G.own[u.h], 1); assert.ok(S.men(u) < a && S.men(u) > a * .7);
   assert.equal(G.pool[1].ap, 60 - Dr.DAP); assert.equal(Dr.dropWait(1), Dr.DCD); assert.ok(Dr.airFed(u) > 0); G.turn += Dr.DSUP + 1; assert.equal(Dr.airFed(u), 0); assert.ok(Cmd.run('drop', [[u.id], t], w).err);
 });
+test('堡垒行动开局：双方防线连贯，不打仗就穿不过去；有工事的地段电脑第一周不会整段放弃', async () => {
+  const { reach } = await import('../js/engine/move.js');
+  const deep = p => S.divs(p).filter(u => [...reach([u]).keys()].some(h => S.G.own[h] === 1 - p && !within(h, 2).some(j => M.land[j] && own[j] === p))).length; let own;
+  start('zita'); own = S.G.own.slice(); assert.equal(deep(0), 0); T.endSide(); T.beginSide(); own = S.G.own.slice(); assert.equal(deep(1), 0);
+  start('zita'); for (const _ of A.aiTurn(0)); T.endSide(); T.beginSide(); own = S.G.own.slice(); assert.ok(deep(1) < 40, deep(1));
+});
