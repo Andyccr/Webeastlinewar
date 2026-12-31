@@ -50,11 +50,13 @@ export function goals(s = me()) {
 }
 const lossTxt = v => !SCEN[G.sid].los ? `城市 ${N(v.n)}` : `城市 ${N(v.n)}，战损${v.b < 0 ? `扣 ${N(-v.b)}` : `加 ${N(v.b)}`}`;
 const fallTxt = () => SCEN[G.sid].fall && !G.full ? `苏军在第 ${N(SCEN[G.sid].fall[0])} 周或更早攻克柏林并守住一周是决定性胜利，第 ${N(SCEN[G.sid].fall[1])} 周或更早是小胜，再晚是平局。` : '';
+/** 最后四周提醒：敌军会抢城，列出够得着又没有驻军的己方城市 */
+const open4 = (g, s) => { if (g.left > 4) return ''; const L = g.D.filter(x => !S.combatAt(x.c.h, s).length); return `<p>最后几周敌军会全力抢占有分的城市。${L.length ? `<span class="mu">无人驻守</span>${L.map(x => `<button class="sm" data-a="goto:${x.c.h}">${x.c.n} ${N(x.w)}</button>`).join('')}` : ''}</p>`; };
 function goalBox(s = me()) {
   const g = goals(s); if (!g) return ''; const btn = L => L.map(x => `<button class="sm" data-a="goto:${x.c.h}">${x.c.n} ${N(x.w)}</button>`).join('');
   const lv = SCEN[G.sid].lv, nm = s ? ['', '小败', '平局', '小胜', '决定性胜利'] : ['决定性胜利', '小胜', '平局', '小败', ''];
   const line = g.best ? s === 0 ? `已经是最好的结果，跌破 ${N(lv[0])} 分就会降级。` : `已经是最好的结果，轴心国到 ${N(lv[3])} 分就会降级。` : s === 0 ? `达到 ${[3, 2, 1, 0].filter(i => lv[i] > g.a).map(i => `${N(lv[i])} 分为${nm[i]}`).join('，')}。` : `压到 ${[1, 2, 3, 4].filter(i => lv[i - 1] <= g.a).map(i => `${N(lv[i - 1])} 分以下为${nm[i]}`).join('，')}。`;
-  return `<h3 class="sec" style="margin-top:0">本局目标</h3><div class="goal"><p>还剩 ${N(g.left)} 周，终局时按轴心国的胜利点判定，现在是 ${N(g.a)} 分（${lossTxt(g)}）。若此刻结束：<b>${LVN[g.r]}</b>。${line}${fallTxt()}</p>${g.L.length ? `<p><span class="mu">${s === 0 || g.a ? '值得争夺' : ''}</span>${btn(g.L)}</p>` : ''}${s === 1 || g.D.length ? `<p><span class="mu">需要守住</span>${btn(g.D) || '暂无受威胁的目标'}</p>` : ''}</div>`;
+  return `<h3 class="sec" style="margin-top:0">本局目标</h3><div class="goal"><p>还剩 ${N(g.left)} 周，终局时按轴心国的胜利点判定，现在是 ${N(g.a)} 分（${lossTxt(g)}）。若此刻结束：<b>${LVN[g.r]}</b>。${line}${fallTxt()}</p>${g.L.length ? `<p><span class="mu">${s === 0 || g.a ? '值得争夺' : ''}</span>${btn(g.L)}</p>` : ''}${s === 1 || g.D.length ? `<p><span class="mu">需要守住</span>${btn(g.D) || '暂无受威胁的目标'}</p>` : ''}${open4(g, s)}</div>`;
 }
 /** 敌方最近一次行动中发起的进攻 */
 export function raids(s = me()) { const t = s === 0 ? G.turn - 1 : G.turn; return G.battles.filter(b => b.s !== s && b.t === t); }

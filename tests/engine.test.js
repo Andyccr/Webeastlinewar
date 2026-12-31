@@ -145,3 +145,8 @@ test('战损分：打得划算加分、不划算扣分，有上限，征服和�
   assert.ok(Math.abs(set(a / 1e3, s / 1e3 * 3).b) < 5); G.full = true; assert.equal(set(a, s * 9).b, 0); G.full = false; G.mode = 'conq'; assert.equal(T.vp().b, 0);
   start('vist'); S.G.loss[1].men = 9e6; assert.equal(T.vp().b, 0);
 });
+test('终局意识：只在剧本最后四周生效，最后一周会占下无人把守的城市', () => {
+  start('road'); const G = S.G; assert.equal(A.endgame(0), 0); G.turn = G.T; assert.equal(A.endgame(0), 1); G.turn = G.T - 3; assert.ok(A.endgame(1) > 0 && A.endgame(1) < 1); G.mode = 'conq'; assert.equal(A.endgame(0), 0); G.mode = 'scen';
+  const c = M.city.minsk; for (const u of S.live().filter(x => x.s === 1 && x.h >= 0)) if (dist(u.h, c.h) <= 30) { S.place(u, -1); u.dead = 't'; } const u = S.divs(0).find(x => TOE[x.t].mob === 'mot'), h = within(c.h, 2).find(j => dist(j, c.h) === 2 && S.passable(j) && !S.at(j).length);
+  S.place(u, h); G.own[h] = 0; Object.assign(u, { mp: 12, fuel: 90, sup: 90, st: 0 }); G.turn = G.T; for (const _ of A.aiTurn(0)); assert.equal(G.own[c.h], 0);
+});

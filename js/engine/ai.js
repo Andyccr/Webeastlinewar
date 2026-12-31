@@ -16,9 +16,15 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
-const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1 };
+const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1 };
 export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
+/** 城市在本剧本里值多少胜利点 */
+const pts = c => { const g = SCEN[G.sid].goal; return g ? g[c.id] || 0 : c.vp; };
+/** 剧本终局意识：最后四周逐步加重眼前的城市，剧本外为 0 */
+const LAST = [1, .8, .5, .25];
+export const endgame = s => conq() || G.full || !W[s].end ? 0 : (LAST[G.T - G.turn] || 0) * W[s].end;
+const prize = (h, s, E) => { if (!E) return 0; const c = M.cityAt.get(h); return c && G.own[h] !== s && S.active(h) ? E * Math.min(25, pts(c)) : 0; };
 const mine = s => { const L = S.divs(s); return ONLY ? L.filter(u => ONLY.has(u.id)) : L; };
 export function posture(s) { if (FORCE) return FORCE; const p = posture0(s), w = W[s]; const early = p.ex < .2 && (G.diff !== 2 || G.human[s]); return { att: p.att * w.att, ex: early ? p.ex : p.ex * (p.ex < .2 ? Math.min(w.ex, 1.3) : w.ex), wd: p.wd * w.wd }; }
 function posture0(s) {
@@ -61,15 +67,15 @@ export function* aiTurn(s, opt = {}) {
   const P = posture(s), es = 1 - s; const D0 = fdist(s); fdist(es);
   if (opt.air !== false) { for (const a of G.air) if (a.s === s) a.auto = 1; const r = autoAir(s); if (r.length) yield { k: 'air', r }; }
   for (const u of mine(s)) { const p = S.pct(u); if (u.st === 0 && (p < .42 || (s === 0 && p < .5 && D0[u.h] > 2))) u.st = 1; else if (u.st === 1 && p > .72) u.st = 0; if (u.mp <= 0 && u.st !== 2) continue; }
-  const pf = pull(s); ZN = plan(s, P, pf); const enD = influence(es, 'a', 3); let n = 0;
+  const E = endgame(s), pf = pull(s); ZN = plan(s, P, pf); const enD = influence(es, 'a', 3); let n = 0;
   // ---- 1. 突破 ----
   const assault = function* (from, to, minR) { for (let pass = from; pass < to; pass++) {
     const T = targets(s, pf); let any = 0;
     for (const t of T) {
-      const pl = planAttack(s, t.h, t.deep > 0 ? minR * W[s].hm : minR, pass); if (!pl) continue;
+      const pl = planAttack(s, t.h, t.deep > 0 ? minR * W[s].hm : minR, pass, null, prize(t.h, s, E)); if (!pl) continue;
       for (const [u, h, R] of pl.moves) if (u.h !== h) { const R2 = reach([u]); if (R2.has(h) && canStack(h, [u])) { const f = u.h; const mv = moveStack([u], h, R2); if (mv) yield { k: 'move', u, f, path: mv.path }; } }
       const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, t.h) >= 0 && canAttack(u, t.h, pl.delib)); if (!us.length || !combatAt(t.h, es).length) continue;
-      const e = estimate(us, t.h, pl.delib); if (e.r < (W[s].pc ? needR(s, t.h, e.d, W[s].pc, pl.delib) * .93 * (W[s].rh ? 1 + helpCV(t.h, es) / e.d : 1) : minR * .85)) continue;
+      const e = estimate(us, t.h, pl.delib); if (e.r < (W[s].pc ? needR(s, t.h, e.d, dare(W[s].pc, prize(t.h, s, E)), pl.delib) * .93 * (W[s].rh ? 1 + helpCV(t.h, es) / e.d : 1) : minR * .85)) continue;
       const rep = attack(us, t.h, { delib: pl.delib }); any++; n++; if (rep) yield { k: 'battle', rep };
       if (rep?.win && !combatAt(t.h, es).length) { // 前出占领
         const mv = us.filter(u => u.mp > 3 && !u.dead).sort((a, b) => b.mp - a.mp || cv(b, 'd') - cv(a, 'd')).slice(0, 2); for (const u of mv) { const R2 = reach([u]); if (R2.has(t.h) && canStack(t.h, [u]) && (isM(u) || enD[t.h] < 8 * cv(u, 'd') + 6)) { const f = u.h, r = moveStack([u], t.h, R2); if (r) yield { k: 'move', u, f, path: r.path }; if (!isM(u)) break; } }
@@ -79,11 +85,13 @@ export function* aiTurn(s, opt = {}) {
   } };
   yield* assault(0, 4, P.att);
   // ---- 2. 装甲穿插 ----
+  if (E >= .8) yield* grab(s, E);
   if (P.ex >= .2) yield* exploit(s, P, pf, D0);
   yield* breakout(s);
   if (P.ex >= .2) yield* advance(s, P, pf);
   // 穿插之后再打一轮：追击已被切断或侧翼暴露的守军
   if (W[s].mop) yield* assault(2, 5, P.att * W[s].mop);
+  if (E >= .8) yield* grab(s, E);
   // ---- 3. 布线 ----
   yield* line(s, P, pf); if (W[s].rq) yield* stage(s);
   // ---- 4. 后勤行政 ----
@@ -144,26 +152,29 @@ function river(h, s) { let v = 0, n = 0; for (let d = 0; d < 6; d++) { const j =
 /** 把部队当面、朝向目标的六角格标为主攻地段 */
 function mark(Z, U, t) { for (const u of U) { const d = dist(u.h, t); for (const h of within(u.h, 3)) if (dist(h, t) <= d + 1) Z[h] = 1; } }
 function targets(s, pf) {
+  const E = endgame(s);
   const es = 1 - s, o = [], seen = new Set(), mo = influence1(s), rel = new Uint8Array(M.N); for (const u of S.divs(s)) if (u.iso) for (const h of within(u.h, 2)) rel[h] = Math.min(9, rel[h] + 2);
-  for (const u of S.divs(es)) { if (seen.has(u.h) || !S.active(u.h)) continue; seen.add(u.h); let own = 0; for (const j of nbs(u.h)) if (passable(j) && (G.own[j] === s || at(j).some(v => v.s === s) || X.zoc[s][j])) own++; if (!own) continue; if (ONLY && !within(u.h, 2).some(j => combatAt(j, s).some(v => ONLY.has(v.id)))) continue; const d = S.defCV(u.h, es); const c = M.cityAt.get(u.h); const iso = combatAt(u.h, es).every(v => v.iso); const deep = Math.max(0, salient(u.h, es) - .6); o.push({ h: u.h, deep, sc: deep * W[s].hunt + pf[u.h] * W[s].pull + ZN[u.h] * W[s].zs + (c ? c.vp * .5 : 0) + (iso ? 3 : 0) + rel[u.h] * W[s].rel + own * W[s].trap + combatAt(u.h, es).length * .7 + Math.min(6, mo[u.h] * 1.6) - d * .12 + rng.f() }); }
+  for (const u of S.divs(es)) { if (seen.has(u.h) || !S.active(u.h)) continue; seen.add(u.h); let own = 0; for (const j of nbs(u.h)) if (passable(j) && (G.own[j] === s || at(j).some(v => v.s === s) || X.zoc[s][j])) own++; if (!own) continue; if (ONLY && !within(u.h, 2).some(j => combatAt(j, s).some(v => ONLY.has(v.id)))) continue; const d = S.defCV(u.h, es); const c = M.cityAt.get(u.h); const iso = combatAt(u.h, es).every(v => v.iso); const deep = Math.max(0, salient(u.h, es) - .6); o.push({ h: u.h, deep, sc: deep * W[s].hunt + pf[u.h] * W[s].pull + ZN[u.h] * W[s].zs + (c ? c.vp * .5 : 0) + (iso ? 3 : 0) + rel[u.h] * W[s].rel + own * W[s].trap + combatAt(u.h, es).length * .7 + Math.min(6, mo[u.h] * 1.6) - d * .12 + rng.f() + prize(u.h, s, E) }); }
   return o.sort((a, b) => b.sc - a.sc);
 }
 const rc = { v: -1, m: new Map() };
 function reachC(u) { const k = u.id + '|' + u.h + '|' + Math.round(u.mp * 4); if (rc.v !== G.turn * 2 + G.side) { rc.v = G.turn * 2 + G.side; rc.m.clear(); } let r = rc.m.get(k); if (!r) { r = reach([u]); rc.m.set(k, r); } return r; }
 /** 要有 p 的把握攻克 h，战前战力比至少要多少（由攻克把握的统计模型反推，见 js/ui/odds.js） */
 function needR(s, h, d, p, delib) { const y = ym(), late = Math.max(0, Math.min(1, ((y.slice(0, 2) - 41) * 12 + +y.slice(2) - 16) / 18)); return Math.exp((Math.log(p / (1 - p)) + 7.04 - .47 * Math.log(Math.max(.3, d * 2.5)) + (delib ? 1.25 : 0) - s * .28 - (combatAt(h, 1 - s).every(u => u.iso) ? 1.46 : 0) + .44 * (TER[M.ter[h]].def - 1) - .23 * G.fort[h] - late * (s ? .41 : -2.38)) / 6.88) * (s === 0 && G.turn === 1 && G.S1?.surprise ? .6 : 1); }
-function planAttack(s, h, minR, pass, grp) {
+/** 终局争夺城市时，愿意接受更低的把握 */
+const dare = (p, z) => z ? Math.max(.15, p * (1 - Math.min(.5, z / 16))) : p;
+function planAttack(s, h, minR, pass, grp, z = 0) {
   const es = 1 - s, P0 = posture(s), N = nbs(h).filter(j => passable(j) && !S.enemyAt(j, s)); if (!N.length) return null;
   const w = G.wx[M.zone[h]]; const d = Math.max(.05, S.defCV(h, es)) * (combatAt(h, es).every(u => u.iso) ? .8 : 1); const wf = [1, .95, .72, .95, .85][w];
-  minR *= ZN[h] ? W[s].zone : P0.ex > 1 ? 1 : W[s].off;
+  minR *= (ZN[h] ? W[s].zone : P0.ex > 1 ? 1 : W[s].off) * (1 - Math.min(.4, z / 20));
   const free = new Map(N.map(j => [j, STACK - stackPts(j)])); const C = []; const near = new Set(within(h, 9));
   for (const u of mine(s)) {
-    if (!good(u) || (grp ? !grp.has(u.id) || u.fat > 80 : u.fat > (s ? 42 : 58) || u.sup < 25) || !near.has(u.h) || (isM(u) && u.fuel < 12) || (u.c === 'F' && M.lat[h] < 60.25) || (u.st === 1 && dist(u.h, h) > 1) || dist(u.h, h) * 2 > u.mp + 2) continue;
+    if (!good(u) || (grp ? !grp.has(u.id) || u.fat > 80 : u.fat > (s ? 42 : 58) + Math.min(20, z * 2) || u.sup < 25) || !near.has(u.h) || (isM(u) && u.fuel < 12) || (u.c === 'F' && M.lat[h] < 60.25) || (u.st === 1 && dist(u.h, h) > 1) || dist(u.h, h) * 2 > u.mp + 2) continue;
     const dl = u.mp >= atkCost(u, true); let best = -1, bc = 1e9;
     if (dirTo(u.h, h) >= 0 && u.mp >= atkCost(u, false)) { best = u.h; bc = 0; } else { if (!grp && X.zoc[es][u.h] && combatAt(u.h, s).length === 1 && !nbs(u.h).some(x => N.includes(x) && combatAt(x, s).length)) { let e = 0; for (const x of nbs(u.h)) e += S.combatAt(x, es).length; if (e > (P0.ex > 1 ? 2 : 0)) continue; } const R = reachC(u); for (const j of N) { const r = R.get(j); if (!r || free.get(j) < TOE[u.t].sz) continue; const rem = u.mp - r.c; if (rem < atkCost(u, false)) continue; const c = r.c + (riverPen(j, h) - 1) * -14; if (c < bc) { bc = c; best = j; } } }
     if (best < 0) continue; const rem = u.mp - (best === u.h ? 0 : reachC(u).get(best).c); C.push({ u, m: isM(u) ? 1 : 0, j: best, v: cv(u, 'a') * riverMul({ h: best }, h), del: rem >= atkCost(u, true), c: bc });
   }
-  if (!C.length) return null; const pc = grp ? 0 : W[s].pc, d1 = S.defCV(h, es), goal0 = d * minR / wf;
+  if (!C.length) return null; const pc = grp ? 0 : dare(W[s].pc, z), d1 = S.defCV(h, es), goal0 = d * minR / wf;
   for (const [delib, mg] of P0.ex > .7 ? [[false, 1.2], [true, 1], [false, 1]] : [[true, 1], [false, 1]]) {
     const goal = pc ? Math.max(goal0 * W[s].pm, (W[s].rh ? d1 + helpCV(h, es) : d1) * needR(s, h, d1, pc, delib) / wf / S.coord(s)) : goal0;
     const pr = c => c.v - c.c * .08 + (c.c ? 0 : 1.2) - (c.m && P0.ex > .5 && pass < 2 ? 7 : 0); const L = C.filter(c => !delib || c.del).sort((a, b) => pr(b) - pr(a)); let v = 0; const mv = [], fr = new Map(free); const k = delib ? 1 : .72;
@@ -175,7 +186,7 @@ function planAttack(s, h, minR, pass, grp) {
 const riverPen = (j, h) => riverMul({ h: j }, h);
 
 function* exploit(s, P, pf, D0) {
-  const es = 1 - s, dp = new Set(depots(es).keys()); const Lm = mine(s).filter(u => isM(u) && good(u) && !u.iso && u.mp >= 7 && u.fuel > 18 && u.st === 0 && S.pct(u) > .3).sort((a, b) => b.mp - a.mp);
+  const es = 1 - s, E = endgame(s), dp = new Set(depots(es).keys()); const Lm = mine(s).filter(u => isM(u) && good(u) && !u.iso && u.mp >= 7 && u.fuel > 18 && u.st === 0 && S.pct(u) > .3).sort((a, b) => b.mp - a.mp);
   const spear = []; const eA = influence(es, 'a', 2); let base = cutValue(s, [], dp); let budget = 170;
   const rounds = P.ex > .7 ? 3 : 1; for (let rd = 0; rd < rounds; rd++) for (const u of Lm) {
     if (u.dead || u.mp < 7 || (rd && !u.go)) continue; u.go = 0;
@@ -183,7 +194,7 @@ function* exploit(s, P, pf, D0) {
     const R = reach([u]); const C = []; const my = cv(u, 'd');
     for (const [h, r] of R) {
       if (!canStack(h, [u])) continue; const dep = depth(h, D0, s); if (dep > Math.min(P.ex > 1 ? 9 : 7, 1 + 11 * P.ex)) continue;
-      let sc = pf[h] * 5 + dep * (P.ex > 1 ? 1.5 : .55 * P.ex); const c = M.cityAt.get(h); if (c && G.own[h] === es) sc += Math.min(8, c.vp) * .9 + 1; if (M.rail[h] && G.own[h] === es) sc += 1.2;
+      let sc = pf[h] * 5 + dep * (P.ex > 1 ? 1.5 : .55 * P.ex); const c = M.cityAt.get(h); if (c && G.own[h] === es) sc += Math.min(8, c.vp) * .9 + 1; sc += prize(h, s, E); if (M.rail[h] && G.own[h] === es) sc += 1.2;
       sc -= Math.max(0, eA[h] - my * 1.6) * (P.ex > 1 ? .1 : .35) * W[s].risk; if (dep > 2) { let sup = 99; for (const x of spear) sup = Math.min(sup, dist(x, h)); sc -= Math.min(sup, dist(h, u.h)) > 4 ? 1.5 : 0; if (spear.some(x => dist(x, h) <= 3 && dist(x, h) >= 2)) sc += 1.4; }
       sc += (M.ter[h] === 7 ? .5 : 0) - (combatAt(h, s).length) * .9; C.push([sc, h]);
     }
@@ -243,17 +254,26 @@ function* punch(s, L, T, bo) {
     }
   }
 }
+/** 最后两周：能走到的无人把守的敌方城市，派人占下，分数高的先占 */
+function* grab(s, E) {
+  const L = M.cities.filter(c => prize(c.h, s, E) && !combatAt(c.h, 1 - s).length).sort((a, b) => pts(b) - pts(a)), eA = influence(1 - s, 'a', 2);
+  for (const c of L) {
+    let b = null, bs = -1e9; for (const u of mine(s)) { if (u.t === 'hq' || TOE[u.t].stat || u.mp <= 0 || dist(u.h, c.h) * 1.5 > u.mp + 2) continue; const own = M.cityAt.get(u.h); if (own && pts(own) >= pts(c) && combatAt(u.h, s).length === 1 && eA[u.h] > 1) continue; const r = reachC(u).get(c.h); if (!r || !canStack(c.h, [u])) continue; const sc = Math.min(8, cv(u, 'd')) - r.c * .1 - (combatAt(u.h, s).length === 1 && X.zoc[1 - s][u.h] ? 3 : 0); if (sc > bs) { bs = sc; b = u; } }
+    if (!b) continue; const f = b.h, R = reach([b]); if (!R.has(c.h)) continue; const r = moveStack([b], c.h, R); if (r) yield { k: 'move', u: b, f, path: r.path };
+  }
+}
+
 /** 步兵跟进：填占敌方撤空的地带，保持正面连贯 */
 function* advance(s, P, pf) {
   const es = 1 - s, eA = influence(es, 'a', 2); let D = fdist(s);
-  const L = mine(s).filter(u => good(u) && !u.iso && u.mp >= 3 && u.st === 0 && D[u.h] <= 4 && u.sup > 20).sort((a, b) => D[a.h] - D[b.h] || b.mp - a.mp);
+  const E = endgame(s), L = mine(s).filter(u => good(u) && !u.iso && u.mp >= 3 && u.st === 0 && D[u.h] <= 4 && u.sup > 20).sort((a, b) => D[a.h] - D[b.h] || b.mp - a.mp);
   const occ = influence(s, 'd', 1), cap = isM; let n = 0;
   for (const u of L) {
     const R = reach([u]); const v = cv(u, 'd'); let b = -1, bs = cap(u) ? 2.5 : 1.2; const mx = cap(u) ? 7 : 5;
     for (const [h, r] of R) {
       if (G.own[h] === s && D[h] === 0 && h === u.h) continue; if (G.own[h] === s || !canStack(h, [u])) continue;
       const dep = depth(h, D, s); if (dep > mx * (.4 + .6 * P.ex)) continue; let on = 0, fr = 0; for (const j of nbs(h)) { if (G.own[j] === s) on++; if (combatAt(j, s).length) fr++; }
-      const c = M.cityAt.get(h); const sc = pf[h] * 4 + dep * .75 * W[s].dep + on * .25 + fr * .5 + (c ? Math.min(6, c.vp) * .7 : 0) + (M.rail[h] ? .4 : 0) - Math.max(0, eA[h] - v * 2 - occ[h] * .7) * .4 - occ[h] * .12 - r.c * .03;
+      const c = M.cityAt.get(h); const sc = pf[h] * 4 + dep * .75 * W[s].dep + on * .25 + fr * .5 + (c ? Math.min(6, c.vp) * .7 : 0) + prize(h, s, E) + (M.rail[h] ? .4 : 0) - Math.max(0, eA[h] - v * 2 - occ[h] * .7) * .4 - occ[h] * .12 - r.c * .03;
       if (sc > bs) { bs = sc; b = h; }
     }
     if (b < 0) continue; const f = u.h; if (combatAt(f, s).length === 1 && X.zoc[es][f] && eA[f] > 6 * v) continue;
@@ -265,13 +285,13 @@ const depth = (h, D0, s) => { if (D0[h] < 900) return 0; let k = 1, f = [h]; con
 function* line(s, P, pf) {
   const es = 1 - s, D = fdist(s), F = X.front[s]; if (!F.length) return; const eA = influence(es, 'a', 3), oD = influence(s, 'd', 2); const Y = ym();
   // 各地段后撤深度
-  const back = new Map(); const g = SCEN[G.sid].goal;
-  for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= 8); if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
+  const back = new Map(); const g = SCEN[G.sid].goal, E = endgame(s);
+  for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= (E ? 3 : 8)); if (c && k && E >= .8) k = 0; else if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
   // 每格对应最近前线格的后撤深度，得到目标防线
   const near = new Int32Array(M.N).fill(-1); { let f = F.slice(); for (const h of f) near[h] = h; while (f.length) { const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && near[j] < 0 && passable(j) && G.own[j] === s) { near[j] = near[x]; n.push(j); } } f = n; } }
   const need = new Map(); const obj = SCEN[G.sid].goal;
-  for (let h = 0; h < M.N; h++) { if (near[h] < 0) continue; const k = back.get(near[h]); if (D[h] !== k) continue; const c = M.cityAt.get(h); let w = 1.0 + Math.min(5, eA[near[h]] * W[s].en) + ZN[near[h]] * .5 + (c ? Math.min(7, (obj ? obj[c.id] || 0 : c.vp) * .35) : 0) + (S.terMul(h) - 1) * .8 + river(h, s) * W[s].rv + G.fort[h] * .35 + pf[near[h]] * (P.ex > .5 ? 1.5 : .4); if (M.cty[h] === 'F' && s === 1) w *= .5; let en = 0; for (const j of within(near[h], 4)) if (combatAt(j, es).length) { en = 1; break; } if (!en) w *= .3; need.set(h, w); }
-  for (const c of M.cities) if (G.own[c.h] === s && S.active(c.h) && D[c.h] <= 3 && !need.has(c.h)) { const v = obj ? obj[c.id] || 0 : c.vp; if (v >= 6) need.set(c.h, 1 + v * .25); }
+  for (let h = 0; h < M.N; h++) { if (near[h] < 0) continue; const k = back.get(near[h]); if (D[h] !== k) continue; const c = M.cityAt.get(h); let w = 1.0 + Math.min(5, eA[near[h]] * W[s].en) + ZN[near[h]] * .5 + (c ? Math.min(7, (obj ? obj[c.id] || 0 : c.vp) * .35) + E * Math.min(6, pts(c) * .5) : 0) + (S.terMul(h) - 1) * .8 + river(h, s) * W[s].rv + G.fort[h] * .35 + pf[near[h]] * (P.ex > .5 ? 1.5 : .4); if (M.cty[h] === 'F' && s === 1) w *= .5; let en = 0; for (const j of within(near[h], 4)) if (combatAt(j, es).length) { en = 1; break; } if (!en) w *= .3; need.set(h, w); }
+  for (const c of M.cities) if (G.own[c.h] === s && S.active(c.h) && D[c.h] <= 3 && !need.has(c.h)) { const v = obj ? obj[c.id] || 0 : c.vp; if (v >= (E ? 3 : 6)) need.set(c.h, 1 + v * (.25 + E * .25)); }
   const have = new Map(); const cover = h => { let v = have.get(h) || 0; for (const j of nbs(h)) v += (have.get(j) || 0) * .22; return v; };
   const U = S.divs(s).filter(u => u.st !== 3); const fixed = U.filter(u => !good(u) || TOE[u.t].stat || (ONLY && !ONLY.has(u.id))); for (const u of fixed) have.set(u.h, (have.get(u.h) || 0) + Math.max(.6, cv(u, 'd') * .5));
   const val = u => Math.max(.7, Math.min(4.5, cv(u, 'd') * (s ? .75 : .42)));
