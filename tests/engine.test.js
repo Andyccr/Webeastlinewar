@@ -234,3 +234,9 @@ test('堡垒行动开局：双方防线连贯，不打仗就穿不过去；有�
   start('zita'); own = S.G.own.slice(); assert.equal(deep(0), 0); T.endSide(); T.beginSide(); own = S.G.own.slice(); assert.equal(deep(1), 0);
   start('zita'); for (const _ of A.aiTurn(0)); T.endSide(); T.beginSide(); own = S.G.own.slice(); assert.ok(deep(1) < 40, deep(1));
 });
+test('电脑权重两侧齐全；布防后堵漏：对手能不战深入的部队比不堵时少', async () => {
+  assert.deepEqual(Object.keys(A.W[0]).sort(), Object.keys(A.W[1]).sort()); for (const w of A.W) for (const k in w) assert.equal(typeof w[k], 'number', k);
+  const { reach } = await import('../js/engine/move.js'), W0 = { ...A.W[0] };
+  const run = o => { let n = 0; for (const seed of [3, 4, 5]) { Object.assign(A.W[0], W0); start('zita', { seed }); for (let i = 0; i < 3; i++) { for (const _ of A.aiTurn(S.G.side)); T.endSide(); T.beginSide(); } if (S.G.side) { for (const _ of A.aiTurn(1)); T.endSide(); T.beginSide(); } Object.assign(A.W[0], o); for (const _ of A.aiTurn(0)); T.endSide(); T.beginSide(); n += S.divs(1).filter(u => [...reach([u]).keys()].some(h => S.G.own[h] === 0 && !within(h, 3).some(j => M.land[j] && S.G.own[j] === 1))).length; } return n; };
+  try { const a = run({}), b = run({ plug: 0, gz: 0, sm: 0 }); assert.ok(a < b, `${a} ${b}`); } finally { Object.assign(A.W[0], W0); }
+});

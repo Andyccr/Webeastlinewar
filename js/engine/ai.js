@@ -1,13 +1,13 @@
 // 电脑指挥官：态势评估 -> 突破 -> 纵深穿插与合围 -> 布线防御/后撤 -> 司令部与行政
 import { ready, resRange, helpCV } from './reserve.js';
 import { DIG, dig, digWhy } from './works.js';
-import { M, TER, nbs, dist, within, dirTo } from './geo.js';
+import { M, TER, Heap, nbs, dist, within, dirTo } from './geo.js';
 import { aiTheater } from './theater.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { SCEN } from '../data/scen.js';
 import * as S from './state.js';
 import { log, G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
-import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
+import { reach, stepCost, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
 import { aiSea } from './sea.js';
 import { aiDrop, kept } from './drop.js';
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
@@ -20,8 +20,9 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
-const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1, sea: 4, evac: 1.3, para: 3 };
-export const W = [{ ...BASE, hf: .5, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, dig: 4, hm: .9, rsv: 1, bo: 2 }, { ...BASE, hf: 0, gp: 0, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10, dig: 4 }];
+const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1, sea: 4, evac: 1.3, para: 3, hf: .5, plug: 30, pmp: 38, gz: 3, sm: 1 };
+// 苏军不计工事（hf 0）：计入后 1941、1942 年守得过稳，征服长局平均提早三十周结束
+export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, dig: 4, hm: .9, rsv: 1, bo: 2 }, { ...BASE, hf: 0, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10, dig: 4 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 /** 城市在本剧本里值多少胜利点 */
 const pts = c => { const g = SCEN[G.sid].goal; return g ? g[c.id] || 0 : c.vp; };
@@ -102,7 +103,7 @@ export function* aiTurn(s, opt = {}) {
   if (W[s].mop) yield* assault(2, 5, P.att * W[s].mop);
   if (E >= .8) yield* grab(s, E);
   // ---- 3. 布线 ----
-  yield* line(s, P, pf); if (W[s].rq) yield* stage(s);
+  yield* line(s, P, pf); if (W[s].plug) yield* plug(s); if (W[s].rq) yield* stage(s);
   // ---- 4. 后勤行政 ----
   if (!ONLY) { hqMoves(s); admin(s); }
   return n;
@@ -316,6 +317,8 @@ function* line(s, P, pf) {
   // 各地段后撤深度（工事越厚越守得住，hf 为每级工事的分量）
   const back = new Map(); const g = SCEN[G.sid].goal, E = endgame(s);
   for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]) / (1 + G.fort[h] * W[s].hf); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= (E ? 3 : 8)); if (c && k && E >= .8) k = 0; else if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
+  // 相邻地段的后撤深度每格最多差 1，防线才接得上
+  if (W[s].sm) for (const h of F.slice().sort((a, b) => back.get(a) - back.get(b))) { const k = back.get(h); for (const j of within(h, 3)) if (back.get(j) > k + dist(h, j)) back.set(j, k + dist(h, j)); }
   // 每格对应最近前线格的后撤深度，得到目标防线
   const near = new Int32Array(M.N).fill(-1); { let f = F.slice(); for (const h of f) near[h] = h; while (f.length) { const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && near[j] < 0 && passable(j) && G.own[j] === s) { near[j] = near[x]; n.push(j); } } f = n; } }
   const need = new Map(); const obj = SCEN[G.sid].goal;
@@ -331,7 +334,7 @@ function* line(s, P, pf) {
     if (u.st === 1 && S.pct(u) < .5 && D[u.h] <= 3 && F.length < mv.length * 1.2) { const h = rearHex(u.h, s, 3, 7); const R = reachC(u); if (h >= 0 && R.has(h) && canStack(h, [u])) { const f = u.h; if (combatAt(f, s).length > 1 || eA[f] < 3) { const r = moveStack([u], h, reach([u])); if (r) yield { k: 'move', u, f, path: r.path }; continue; } } }
     if (u.st === 1 && S.pct(u) < .5 && D[u.h] >= 3) continue;
     const R = reach([u]); let b = -1, bs = -1e9; const v = val(u), rs = reserve(u);
-    for (const [h, r] of R) { const w = need.get(h); if (w == null || !canStack(h, [u])) continue; const c = cover(h); let sc = (w - c) * 2.2 - (have.get(h) || 0) * .5 - r.c / Math.max(8, u.mpm) * .9 + (h === u.h ? .7 : 0) + (rs ? -1.2 : 0) - (X.zoc[es][h] ? .15 : 0); if (sc > bs) { bs = sc; b = h; } }
+    for (const [h, r] of R) { const w = need.get(h); if (w == null || !canStack(h, [u])) continue; const c = cover(h); let sc = (w - c) * 2.2 - (have.get(h) || 0) * .5 + (c === 0 && w > .8 ? W[s].gz : 0) - r.c / Math.max(8, u.mpm) * .9 + (h === u.h ? .7 : 0) + (rs ? -1.2 : 0) - (X.zoc[es][h] ? .15 : 0); if (sc > bs) { bs = sc; b = h; } }
     if (b < 0) { far.push(u); continue; }
     if (!X.zoc[es][u.h] && D[u.h] >= 1 && have.get(b) > 0 && (need.get(b) - cover(b)) < -.3 && !rs) { far.push(u); continue; }
     if (rs && bs < 0 && D[u.h] <= 5 && D[u.h] >= 1) { continue; }
@@ -344,6 +347,25 @@ function* line(s, P, pf) {
     if (!gaps.length) break; let bi = 0, bs = -1e9; for (let i = 0; i < Math.min(gaps.length, 60); i++) { const sc = gaps[i][0] * 6 - dist(gaps[i][1], u.h) * (isM(u) ? .25 : .5); if (sc > bs) { bs = sc; bi = i; } } if (u.tr) { let q = 1e9; for (let i = 0; i < gaps.length; i++) { const z = dist(gaps[i][1], u.tr.h) - gaps[i][0] * .8; if (z < q) { q = z; bi = i; } } } const tg = gaps[bi][1]; gaps[bi][0] -= val(u); const d = dist(tg, u.h);
     if (d > 9 && rr < 60 && G.pool[s].railcap > railCost(u) && u.mp >= u.mpm * .5) { const net = railReach(u.h, s); if (net.size > 5) { let b = -1, bd = d - 5; for (const h of net.keys()) { const q = dist(h, tg); if (q < bd && D[h] >= 2 && canStack(h, [u])) { bd = q; b = h; } } if (b >= 0) { const f = u.h; const r = railMove([u], b); if (r.ok) { rr++; yield { k: 'rail', u, f, to: b }; continue; } } } }
     /* 已经在铁路边却没排上车：走路去，不在原地等 */ const onRail = net.has(u.h), R = reach([u]); let b = -1, bd = d; for (const [h, r] of R) { if (!canStack(h, [u])) continue; const q = (d > 14 && !onRail && net.has(h) ? Math.min(dist(h, tg), 5) : dist(h, tg)) + (X.zoc[es][h] ? 1 : 0) + r.c * .01 + (D[h] < 1 && !need.has(h) ? 2 : 0); if (q < bd) { bd = q; b = h; } } if (b >= 0 && b !== u.h) { const f = u.h, r = moveStack([u], b, R); if (r) yield { k: 'move', u, f, path: r.path }; }
+  }
+}
+/** 堵漏：替对方推演机动部队不打仗能从哪里深入，再抽叠放或二线的部队堵住走得最多的口子 */
+function* plug(s) {
+  const es = 1 - s, src = new Set(), eA = influence(es, 'a', 3), dud = new Set();
+  for (const u of S.divs(es)) if (isM(u) && !u.iso && u.fuel > 25) for (const h of within(u.h, 3)) if (G.own[h] === es && M.land[h]) src.add(h);
+  if (!src.size) return; let left = W[s].plug;
+  for (let k = 0; k < W[s].plug * 2 && left > 0; k++) {
+    const D = fdist(s), C = new Map(), H = new Heap(), load = new Map(); for (const h of src) if (!combatAt(h, s).length && M.nb.subarray(h * 6, h * 6 + 6).some(j => j >= 0 && G.own[j] === s)) { C.set(h, [0, -1]); H.push(0, h); }
+    while (H.size) { const h = H.pop(), c = H.lastK; if (c > C.get(h)[0] + 1e-6) continue; for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j < 0 || !passable(j) || G.own[j] !== s || combatAt(j, s).length) continue; const n = c + stepCost('mot', es, h, d, j); if (n > W[s].pmp) continue; const q = C.get(j); if (!q || n < q[0] - 1e-6) { C.set(j, [n, h]); H.push(n, j); } } }
+    for (const [h] of C) if (G.own[h] === s && D[h] >= 4 && D[h] < 900) { const c = M.cityAt.get(h), v = 1 + (M.rail[h] ? 1 : 0) + (c ? 2 + Math.min(10, pts(c)) : 0); for (let x = h; x >= 0 && G.own[x] === s; x = C.get(x)[1]) if (D[x] <= 4) load.set(x, (load.get(x) || 0) + v); }
+    const T = [...load].filter(([h, v]) => v >= 4 && !dud.has(h)).sort((a, b) => b[1] - a[1] || D[a[0]] - D[b[0]]).slice(0, 6); if (!T.length) return; let done = 0;
+    for (const [t] of T) {
+      let b = null, bs = 1e9; for (const u of mine(s)) {
+        if (!good(u) || TOE[u.t].stat || u.st !== 0 && u.st !== 1 || S.pct(u) < .35 || dist(u.h, t) > 7) continue; const L = combatAt(u.h, s), on = X.zoc[es][u.h]; if (on && L.length < 2) continue; if (D[u.h] <= 1 && L.length < 2) continue;
+        if (on && S.defCV(u.h, s) - cv(u, 'd') * S.defMul(u.h) < eA[u.h] * .35) continue; const r = reach([u]).get(t); if (!r || !canStack(t, [u])) continue; const v = r.c / Math.max(8, u.mpm) * 3 + (isM(u) ? 1.5 : 0) + (on ? .8 : 0) - Math.min(1.5, cv(u, 'd') * .2); if (v < bs) { bs = v; b = u; }
+      }
+      if (!b) { dud.add(t); continue; } const f = b.h, m = moveStack([b], t, reach([b])); dud.add(t); if (m) { left--; done = 1; yield { k: 'move', u: b, f, path: m.path }; break; }
+    }
   }
 }
 /** 留预备队：从叠放的部队里抽出一支，退到紧挨前线的后方，机动力留足一半以上 */
