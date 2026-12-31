@@ -15,6 +15,7 @@ import { digStep, digs } from './works.js';
 import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots } from './supply.js';
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
+import { duties } from './ai.js';
 import { choiceStep } from './choice.js';
 import { weekly, armyOf, order } from './army.js';
 import { holder, conq, conquestTick, initConquest, armistice } from './conquest.js';
@@ -91,7 +92,8 @@ function alarm(s) {
 function buildArrive(r) { const T = TOE[r.toe]; if (r.re && G.u.some(u => !u.dead && u.s === r.s && u.n === r.n)) return null; const p = { t: r.toe, c: r.c, n: r.n, ab: r.ab, g: r.g || 0 }; const u = S.mkUnit(p, r.s, 0, .3, r.s ? 28 : 50, .15); const h = railTown(r.s, r.at ?? -1); if (h < 0) return null; const q = neediestHQ(r.s, r.c); u.hq = q?.id || 0; u.st = 1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u; }
 
 // ---------- 事件 ----------
-function quitNation(c, msg) { for (const u of G.u) if (!u.dead && u.c === c && u.s === 0) removeUnit(u, 'quit'); log('event', 1, msg); }
+function quitNation(c, msg) { for (const u of G.u) if (!u.dead && u.c === c && u.s === 0) removeUnit(u, 'quit'); // 玩家可能把德军部队编在盟军司令部下面，司令部退出后转给还在的上级
+  for (const u of G.u) if (!u.dead && u.s === 0 && u.hq) { let q = S.U(u.hq), n = 0; if (!q?.dead) continue; while (q?.dead && n++ < 6) q = q.hq ? S.U(q.hq) : null; if (!q || q.dead) q = u.t === 'hq' ? null : neediestHQ(0, u.c); u.hq = q?.id || 0; } S.countSubs(); log('event', 1, msg); }
 function events() {
   const y = ym(), own = k => G.own[M.city[k].h];
   if (G.box) return;
@@ -176,7 +178,7 @@ export function beginSide() {
   return R;
 }
 export function endSide() {
-  const s = G.side; sweepControl(s); for (const u of S.live(s)) if (u.t !== 'hq') { const e = G.own[u.h]; if (e !== s) capture(u.h, s); }
+  const s = G.side; if (G.human[s]) duties(s); sweepControl(s); for (const u of S.live(s)) if (u.t !== 'hq') { const e = G.own[u.h]; if (e !== s) capture(u.h, s); }
   isoCheck(1 - s);
   const mid = verdict(false);
   if (s === 1 && conq()) { const r = conquestTick(); snapshot(); if (r >= 0) { G.over = { r, t: G.turn, how: r === 2 ? 'both' : 'fall' }; return; } }
@@ -189,6 +191,6 @@ export function changeLeader(hq, l) { const P = G.pool[hq.s], c = leaderCost(hq,
 export const leaderCost = (hq, l) => { const o = X.lead.get(hq.ld); return Math.max(2, (o?.pol || 4) + hq.lv * 2 - 2 + (l.hq ? 4 : 0)); };
 export function reassign(u, hq) { const P = G.pool[u.s], c = u.t === 'hq' ? 4 : 1; if (P.ap < c) return '行政点不足'; if (u.id === hq.id || S.chain(hq).includes(u)) return '不能隶属于自己的下级'; if (u.t === 'hq' && hq.lv <= u.lv) return '上级司令部级别过低'; P.ap -= c; u.hq = hq.id; S.countSubs(); return null; }
 export function mergeCorps(us) { // 三个苏军步兵师合编为步兵军
-  const [a] = us; if (us.length !== 3 || !us.every(u => u.s === 1 && ['sr42', 'sr43', 'sg43'].includes(u.t) && u.h === a.h)) return '需要同一格内三个步兵师'; if (ym() < '4211') return '1942年11月后才能合编步兵军'; const gd = us.filter(u => u.g).length >= 2; const n = 1 + rng.i(130); const u = { ...a, id: G.nid++, n: `${gd ? '近卫' : ''}第${n}步兵军`, ab: String(n), t: gd ? 'gc43' : 'rc43', g: gd ? 1 : 0, el: {} }; for (const v of us) for (const e in v.el) u.el[e] = (u.el[e] || 0) + v.el[e]; for (const k of ['mor', 'exp', 'fat', 'sup', 'fuel', 'amm']) u[k] = us.reduce((x, v) => x + v[k], 0) / 3; u.mp = Math.min(...us.map(v => v.mp)); const h = a.h; pool(u, us); us.forEach(v => removeUnit(v, 'merge')); u.h = -1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u;
+  const [a] = us; if (us.length !== 3 || !us.every(u => u.s === 1 && ['sr42', 'sr43', 'sg43'].includes(u.t) && u.h === a.h)) return '需要同一格内三个步兵师'; if (ym() < '4211') return '1942年11月后才能合编步兵军'; const gd = us.filter(u => u.g).length >= 2; let n = 1 + rng.i(130); const nm = k => `${gd ? '近卫' : ''}第${k}步兵军`, has = new Set(G.u.filter(v => !v.dead && v.s === 1).map(v => v.n)); for (let i = 0; i < 200 && has.has(nm(n)); i++) n = n % 200 + 1; const u = { ...a, id: G.nid++, n: `${gd ? '近卫' : ''}第${n}步兵军`, ab: String(n), t: gd ? 'gc43' : 'rc43', g: gd ? 1 : 0, el: {} }; for (const v of us) for (const e in v.el) u.el[e] = (u.el[e] || 0) + v.el[e]; for (const k of ['mor', 'exp', 'fat', 'sup', 'fuel', 'amm']) u[k] = us.reduce((x, v) => x + v[k], 0) / 3; u.mp = Math.min(...us.map(v => v.mp)); const h = a.h; pool(u, us); us.forEach(v => removeUnit(v, 'merge')); u.h = -1; G.u.push(u); X.byId.set(u.id, u); place(u, h); return u;
 }
 export { SU, dist };

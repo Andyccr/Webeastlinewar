@@ -199,3 +199,10 @@ test('被围：同一周先查过一次，之后才合围的敌军也立即算�
   const T = await import('../js/engine/turn.js'), AI = await import('../js/engine/ai.js'), Su = await import('../js/engine/supply.js');
   S.newGame('typh', { seed: 3, human: [true, false] }); T.beginSide(); Su.isoCheck(1); for (const _ of AI.aiTurn(0)); T.endSide(); const cut = S.live(1).filter(u => X.supd[1][u.h] > 1e8); assert.ok(cut.length > 0); assert.ok(cut.every(u => u.iso === 1)); Su.isoCheck(1); assert.ok(cut.every(u => u.iso === 1));
 });
+test('日常事务代管：只做勾选的事，不勾不动，局部剧本不给全线事务', async () => {
+  const T = await import('../js/engine/turn.js'); const w = { s: 1, p: null }, go = () => { S.newGame('barb', { seed: 4, human: [false, true] }); T.beginSide(); T.endSide(); T.beginSide(); assert.equal(S.G.side, 1); S.G.pool[1].ap = 200; }; go(); let G = S.G;
+  const c = M.cities.find(c => c.ind && G.own[c.h] === 1 && X.fdist[1][c.h] <= 11 && M.cty[c.h] === 'S'), ap = 200; assert.ok(c);
+  T.endSide(); assert.equal(G.city[c.id].ev || 0, 0); assert.equal(G.pool[1].ap, ap); go(); const g = S.G;
+  assert.ok(!Cmd.run('duty', ['ev', 1], w).err); assert.ok(Cmd.run('duty', ['zz', 1], w).err); T.endSide(); assert.ok(M.cities.some(c => g.city[c.id].ev > 0)); assert.equal(g.pool[1].ap, 200); assert.ok(g.log.some(l => l.s === 1 && /参谋部代管/.test(l.m)));
+  S.newGame('kursk', { seed: 4, human: [true, false] }); T.beginSide(); assert.ok(Cmd.run('duty', ['bd', 1], { s: 0, p: null }).err); assert.ok(!Cmd.run('duty', ['dig', 1], { s: 0, p: null }).err);
+});

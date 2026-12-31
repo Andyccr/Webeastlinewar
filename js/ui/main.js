@@ -83,7 +83,7 @@ async function enter(fresh) {
 }
 async function humanStart(id, first) {
   V.me = G.side; V.busy = false; V.undo = []; clearReveal(); if (G.human[0] && G.human[1]) await curtain(); if (id !== run) return;
-  staffAir(V.me); isoCheck(V.me, 1); after(); refresh(); if (first && !G.box) focusFront();
+  staffAir(V.me); isoCheck(V.me); after(); refresh(); if (!G.box && (first || G.turn === 1)) focusFront();
   const intro = G.turn === 1 && (first || V.me === 1) && G.box && !conq() && !V.opt[COK()]; const wide = G.box && G.sid !== 'road'; if (wide && intro) focusFront(); else if (first && G.box || intro) Map2.fit(); if (!first) sfx('turn');
   autosave(); if (intro) coach(0); else W.show('rep');
 }
@@ -171,7 +171,7 @@ on({
   gounit: ([id]) => { const u = S.U(+id); if (!u || u.h < 0) return; closeAll(); V.hex = u.h; V.sel = [u.id]; Map2.center(u.h, 1.9); refresh(true); },
   airsel: ([id]) => { const a = G.air.find(x => x.id === +id); if (a?.s === V.me && guard()) { V.air = a.id; V.mode = 'air'; refresh(true); } },
   airgo: ([id], t, e) => { e.preventDefault(); closeAll(); const a = G.air.find(x => x.id === +id); V.air = a.id; V.mode = 'air'; V.hex = a.h; Map2.center(a.h, .9); refresh(true); },
-  airopt: ([id, k], t) => V.do('airopt', [+id, k, t.checked ? 1 : 0]), airall: ([v]) => V.do('airall', [+v]), focus: ([k]) => V.do('focus', [k || null]), choose: async ([k, i]) => { const r = await V.do('choose', [k, +i]); if (!r.err) toast('命令已下达'); },
+  airopt: ([id, k], t) => V.do('airopt', [+id, k, t.checked ? 1 : 0]), airall: ([v]) => V.do('airall', [+v]), focus: ([k]) => V.do('focus', [k || null]), duty: ([k], t) => V.do('duty', [k, t.checked ? 1 : 0]), choose: async ([k, i]) => { const r = await V.do('choose', [k, +i]); if (!r.err) toast('命令已下达'); },
   laymore: () => { V.opt.lay ^= 1; saveOpt(); $('#layers').classList.toggle('all', !!V.opt.lay); }, actmore: () => { V.more = !V.more; refresh(true); },
   laytog: () => $('#layers').classList.toggle('open'), modex: () => { V.mode = 'move'; V.tgt = null; V.digL = null; refresh(true); },
   mis: ([k]) => { V.mis = k; if (!STAND.includes(k)) V.rep = 0; drawMode(); }, misrep: () => { V.rep = V.rep ? 0 : 1; if (V.rep && !STAND.includes(V.mis)) V.mis = 'rail'; drawMode(); },
@@ -181,7 +181,7 @@ on({
   deleg: () => deleg(), runarmy: id => runArmy(id), breakout: L => breakOut(L), undone: () => { Net.done(false); netPhase(); },
   goconq: () => { if (Net.R && !Net.R.host) return toast('由房主决定是否继续', 1); if (!continueConquest()) return; const id = ++run; closeAll(); reset(); toast('征服模式：战争继续，直到一方投降'); beginSide(); after(); if (Net.R) return netStage(id); G.human[G.side] ? humanStart(id) : aiPlay(id); },
   peace: () => { if (!guard()) return; if (Net.R) return toast('联机对局不能单方面停战。双方商定后，请房主结束房间', 1); confirmBox('结束战争', '以目前的战局停战，按双方战争意志的差距判定胜负。停战后仍可选择继续征服。', () => { closeAll(); makePeace(); finish(); }, '停战'); },
-  end: () => endTurn(), savenew: async () => { try { await Save.put('m' + Date.now(), { ...meta(), kind: 'man' }); toast('进度已保存'); slots(); } catch { toast('保存失败，请改用导出存档文件', 1); } },
+  duties: () => { closeAll(); W.show('duty'); }, end: () => endTurn(), savenew: async () => { try { await Save.put('m' + Date.now(), { ...meta(), kind: 'man' }); toast('进度已保存'); slots(); } catch { toast('保存失败，请改用导出存档文件', 1); } },
   export: () => Save.download(`东线风云-${G.name}-${S.iso(G.turn)}.json`),
   import: () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { try { const t = await f.files[0].text(); if (Net.R) Net.leave(); Save.restore(t); enter(false); } catch (e) { console.warn(e); toast('这个文件不是有效的存档', 1); } }; f.click(); },
   load: async ([k]) => { try { const r = await Save.get(k); if (Net.R) Net.leave(); Save.restore(r.d); if (r.meta.net) { act.mp([]); await Lobby.hostSaved(r.meta.net.cfg, r.meta.net); } else enter(false); } catch (e) { console.warn(e); toast('存档无法读取', 1); } },
@@ -292,7 +292,7 @@ act.tidy = () => {
   if (!guard()) return; const L = strays(V.me, u => may(u, who())), ap = Math.floor(G.pool[V.me].ap), n = Math.min(L.length, ap); if (!L.length) return toast('没有需要改隶的部队'); if (!n) return toast('行政点不足', 1);
   confirmBox('就近改隶', `${L.length} 个单位离上级司令部太远，或者上级指挥的单位过多，指挥官照顾不过来。把${n < L.length ? `其中 ${n} 个` : '它们'}改隶到附近有余力的司令部，共用 ${n} 行政点（现有 ${ap}）。空闲的司令部会移到前线接手，集团军的编组会随之变化。`, async () => { closeAll(); const r = await V.do('tidy', []); if (!r.err) toast(`${r.n} 个单位已改隶`); }, '改隶');
 };
-function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。<br><span id="stylepick" style="display:block;margin-top:10px">' + stylePick() + '</span>', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) staffDone('参谋部行动结果', '参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
+function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。<br><span id="stylepick" style="display:block;margin-top:10px">' + stylePick() + '</span><span style="display:block;margin-top:12px">疏散工厂、换将、组建这类日常事务也可以长期交给参谋部。 <button class="sm" data-a="duties">设置代管</button></span>', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) staffDone('参谋部行动结果', '参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
 async function aiPlay(id) {
   await playAI(id, G.side, aiTurn(G.side), `${S.sname[G.side]}行动中`); if (id !== run) return;
   $('#banner').hidden = true; endSide(); if (G.over) return finish(); beginSide(); after(); if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
@@ -329,7 +329,7 @@ act.netstart = async resumed => {
 async function netEnter(id, fresh) { V.me = Net.me().s; lastPh = ''; if (Net.R.host) { if (fresh) beginSide(); after(); Net.begin(); Lobby.drawRoom(); refresh(); if (G.over) return finish(); await netStage(id, !fresh); } }
 /** 房主：新的一方开始行动 */
 async function netStage(id, resumed) {
-  if (id !== run) return; Net.newTurn(); const s = G.side; if (!resumed && G.human[s]) { staffAir(s); isoCheck(s, 1); } after(); autosave(); clearTimeout(pt); if (!Net.mates(s).length) { Net.phase({ k: 'ai', s, t: G.turn }); netPhase(); return aiPlay(id); }
+  if (id !== run) return; Net.newTurn(); const s = G.side; if (!resumed && G.human[s]) { staffAir(s); isoCheck(s); } after(); autosave(); clearTimeout(pt); if (!Net.mates(s).length) { Net.phase({ k: 'ai', s, t: G.turn }); netPhase(); return aiPlay(id); }
   const lim = Net.R.cfg.timer * 6e4; Net.phase({ k: 'play', s, t: G.turn, end: lim ? Date.now() + lim : 0 }); netPhase(); if (lim) { const t = G.turn; const f = () => { if (id !== run || !Net.R || G.turn !== t || G.side !== s) return; if (Net.R.lock) pt = setTimeout(f, 1000); else { Net.say('本周时间到'); netNext(); } }; pt = setTimeout(f, lim); }
 }
 const netNext = () => { if (Net.R?.host && Net.R.ph?.k === 'play' && !Net.R.lock && !G.over) { clearTimeout(pt); finishSide(run); } };

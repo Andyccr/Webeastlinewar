@@ -6,7 +6,7 @@ import { aiTheater } from './theater.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { SCEN } from '../data/scen.js';
 import * as S from './state.js';
-import { G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
+import { log, G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
 import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
 import { aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.js';
@@ -118,7 +118,7 @@ export function* runArmies(s, qs, { rest = false, ok = () => true, style = 1 } =
     }
     FORCE = null; GOAL = -1; if (rest) { const L = S.divs(s).filter(u => !done.has(u.id) && ok(u)); if (L.length) { ONLY = new Set(L.map(u => u.id)); ONLY.rest = 1; yield* aiTurn(s, { air: false }); } }
   } finally { ONLY = FORCE = null; GOAL = -1; Object.assign(W[s], w0); }
-  hqMoves(s, false); isoCheck(1 - s); isoCheck(s, 1); // 让结果窗口和地图马上反映包围情况
+  hqMoves(s, false); isoCheck(1 - s); isoCheck(s); // 让结果窗口和地图马上反映包围情况
 }
 /** 机动：先上铁路，其余行军，避开敌军控制区 */
 function* march(s, L, to) {
@@ -243,7 +243,7 @@ export function* breakoutBy(s, ids, ok = () => true) {
   ZN = new Float32Array(M.N); // 不带主攻方向；本页电脑还没行动过时它是空的
   fdist(s); fdist(1 - s); rc.v = -1; rc.m.clear(); (X.supd = X.supd || [null, null])[s] = supplyMap(s).D; // 读档后可能还没有算过补给
   try { ONLY = new Set(S.divs(s).filter(u => u.iso && ids.includes(u.id) && ok(u)).map(u => u.id)); if (ONLY.size) yield* breakout(s, 1); } finally { ONLY = null; }
-  isoCheck(s, 1); // 由执行方更新被围状态，联机时随差量发给队友
+  isoCheck(s); // 由执行方更新被围状态，联机时随差量发给队友
 }
 /** 被围部队向最近的有补给地带突围 */
 function* breakout(s, ask = 0) {
@@ -380,17 +380,35 @@ export function hqMoves(s, tidy = true) {
   regroup(s, strays(s, undefined, 1.3), .5); if (G.box) return;
   for (let k = 0; k < 2; k++) { const q = G.u.filter(q => q.t === 'hq' && q.s === s && !q.dead && q.lv === 2 && q.nd > S.cmdCap(q) * 1.4).sort((a, b) => b.nd - a.nd)[0]; if (!q || G.pool[s].ap < 14) break; const L = S.divs(s).filter(u => u.hq === q.id), far = L.reduce((a, u) => dist(u.h, q.h) > dist(a.h, q.h) ? u : a); if (makeArmy(s, L.sort((a, b) => dist(a.h, far.h) - dist(b.h, far.h)).slice(0, Math.min(10, q.nd - S.cmdCap(q)))).err) break; }
 }
-function admin(s) {
+/** 可以长期交给参谋部的日常事务。sd 只限某一方，full 只在全线地图有意义 */
+export const DUTY = {
+  ev: { n: '疏散工厂', d: '敌军靠近时把工厂东迁，占用铁路运力', sd: 1, full: 1 }, rf: { n: '整补完成后归队', d: '满员到九成的部队自动结束整补' }, tidy: { n: '就近改隶', d: '离司令部太远的部队改归附近的司令部，每个 1 行政点' },
+  mg: { n: '合编步兵军', d: '1942 年 11 月起，把同格的三个步兵师合编成军', sd: 1 }, ld: { n: '撤换庸将', d: '每周最多换一位能力太差的集团军或军一级指挥官' }, ex: { n: '扩建补给站', d: '扩建最拥挤的补给站' }, dig: { n: '修后方防线', d: '在受威胁的地段后面修工事' },
+  th: { n: '抽调与留用部队', d: '行政点充裕时向其他战区要兵，推迟调离东线的部队', full: 1 }, bd: { n: '组建新部队', d: '人力和军备充足时组建新部队', full: 1 },
+};
+export const dutyOk = (s, k) => { const o = DUTY[k]; return !!o && (o.sd == null || o.sd === s) && !(o.full && G.box); };
+/** 玩家一方结束本周时，用剩下的行政点办理代管的事务 */
+export function duties(s) {
+  const K = G.duty?.[s]; if (!K || !Object.values(K).some(Boolean)) return; const P = G.pool[s], on = k => !!K[k] && dutyOk(s, k), ap = Math.floor(P.ap), o = [], ev = () => M.cities.reduce((a, c) => a + (G.city[c.id].ev || 0), 0), dn = () => Object.keys(G.dig?.[s] || {}).length, ld = () => G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead).map(u => [u, u.ld]);
+  fdist(s); fdist(1 - s); const n0 = S.divs(s).length, e0 = ev(), r0 = G.rein.length, w0 = JSON.stringify(G.wdn || 0) + S.divs(s).reduce((a, u) => a + (u.bd || 0), 0), d0 = dn(), l0 = ld(), x0 = Object.values(G.dep[s]).filter(q => q.xt).length;
+  if (on('rf')) { const L = S.divs(s).filter(u => u.st === 1 && S.pct(u) >= .9); for (const u of L) S.setSt(u, 0); if (L.length) o.push(`${L.length} 个单位整补完毕归队`); }
+  if (on('tidy')) { const n = regroup(s, strays(s)); if (n) o.push(`${n} 个单位就近改隶`); }
+  admin(s, on);
+  if (ev() > e0) o.push('疏散工厂'); const m = n0 - S.divs(s).length; if (m > 0) o.push(`合编 ${m / 2} 个步兵军`); const c = l0.find(([u, l]) => !u.dead && u.ld !== l); if (c) o.push(`${c[0].n}换将为${S.leaderOf(c[0])?.n || '新任指挥官'}`);
+  if (G.rein.length > r0) o.push(`组建或抽调 ${G.rein.length - r0} 支部队`); if (JSON.stringify(G.wdn || 0) + S.divs(s).reduce((a, u) => a + (u.bd || 0), 0) !== w0) o.push('推迟部队调离'); if (Object.values(G.dep[s]).filter(q => q.xt).length > x0) o.push('扩建补给站'); if (dn() > d0) o.push(`${dn() - d0} 格防线动工`);
+  const u = ap - Math.floor(P.ap); if (o.length) log('hq', s, `参谋部代管：${o.join('，')}${u > 0 ? `。用去 ${u} 行政点` : ''}`);
+}
+function admin(s, on = () => true) {
   const P = G.pool[s], y = ym(), D = X.fdist[s];
-  if (s === 1 && y <= '4210') for (const c of M.cities.filter(c => c.ind && M.cty[c.h] === 'S' && G.own[c.h] === 1 && D[c.h] <= 11).sort((a, b) => D[a.h] - D[b.h])) if ((G.city[c.id].ev || 0) < 100 && P.railcap > 25) evacuate(c.id);
-  if (s === 1 && y >= '4211') { const by = new Map(); for (const u of S.divs(1)) if (['sr42', 'sr43', 'sg43'].includes(u.t) && (D[u.h] >= 1)) (by.get(u.h) || by.set(u.h, []).get(u.h)).push(u); for (const l of by.values()) if (l.length >= 3) mergeCorps(l.slice(0, 3)); }
+  if (on('ev') && s === 1 && y <= '4210') for (const c of M.cities.filter(c => c.ind && M.cty[c.h] === 'S' && G.own[c.h] === 1 && D[c.h] <= 11).sort((a, b) => D[a.h] - D[b.h])) if ((G.city[c.id].ev || 0) < 100 && P.railcap > 25) evacuate(c.id);
+  if (on('mg') && s === 1 && y >= '4211') { const by = new Map(); for (const u of S.divs(1)) if (['sr42', 'sr43', 'sg43'].includes(u.t) && (D[u.h] >= 1)) (by.get(u.h) || by.set(u.h, []).get(u.h)).push(u); for (const l of by.values()) if (l.length >= 3) mergeCorps(l.slice(0, 3)); }
   // 撤换庸将
-  if (P.ap > 40) { const q = G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.lv >= 2 && u.lv < 4).map(u => [u, S.leaderOf(u)]).filter(x => x[1]).sort((a, b) => sc(a[1]) - sc(b[1]))[0]; if (q && sc(q[1]) < 20) { const L = { ...q[1] }; const n = S.mkLeader(s, null, q[1].r); for (const k of ['ini', 'adm', 'inf', 'mech', 'mor']) n[k] = Math.min(8, Math.max(n[k], L[k] + 1)); if (P.ap >= leaderCost(q[0], n)) changeLeader(q[0], n); } }
-  aiTheater(s);
+  if (on('ld') && P.ap > 40) { const q = G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.lv >= 2 && u.lv < 4).map(u => [u, S.leaderOf(u)]).filter(x => x[1]).sort((a, b) => sc(a[1]) - sc(b[1]))[0]; if (q && sc(q[1]) < 20) { const L = { ...q[1] }; const n = S.mkLeader(s, null, q[1].r); for (const k of ['ini', 'adm', 'inf', 'mech', 'mor']) n[k] = Math.min(8, Math.max(n[k], L[k] + 1)); if (P.ap >= leaderCost(q[0], n)) changeLeader(q[0], n); } }
+  if (on('th')) aiTheater(s);
   // 组建
-  if (!G.box) for (let i = 0; i < 4; i++) { const o = BUILD[s].filter(b => S.inYm(b[2], b[3], y) && b[1] <= P.ap - 25 && !['sfr', 'gs', 'sk41', 'sc41', 'sab'].includes(b[0])); if (!o.length || P.men < 120000 || P.arm < 40000 || S.divs(s).length > (s ? 420 : 260)) break; const b = rng.pick(o); buildUnit(s, b[0], b[1]); }
-  if (G.box || y >= '4211') aiExpand(s, G.box ? 20 : 60);
-  if (W[s].dig) aiDig(s, W[s].dig, D);
+  if (on('bd') && !G.box) for (let i = 0; i < 4; i++) { const o = BUILD[s].filter(b => S.inYm(b[2], b[3], y) && b[1] <= P.ap - 25 && !['sfr', 'gs', 'sk41', 'sc41', 'sab'].includes(b[0])); if (!o.length || P.men < 120000 || P.arm < 40000 || S.divs(s).length > (s ? 420 : 260)) break; const b = rng.pick(o); buildUnit(s, b[0], b[1]); }
+  if (on('ex') && (G.box || y >= '4211' || G.human[s])) aiExpand(s, G.box ? 20 : 60);
+  if (on('dig') && W[s].dig) aiDig(s, W[s].dig, D);
 }
 /** 压力大的地段，在身后两三格的好地形上预先修工事 */
 function aiDig(s, n, D) {

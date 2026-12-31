@@ -67,11 +67,11 @@ export function field(s, src) {
   return { D, O };
 }
 export function supplyMap(s) { const dp = depots(s); return field(s, new Map([...dp].map(([h, d]) => [h, 0]))); }
-/** 新被围的算第 1 周，到它自己下一次行动时仍是第 1 周，同一周查多少次都一样。
-    keep：只刷新是否被围，不增加已被围的周数（回合中途使用） */
-export function isoCheck(s, keep) {
+/** 刷新是否被围，随时可以调用：新被围的记 1，已被围的不变，脱围的清零。
+    u.iso 每周加 2，只在 supplyPhase 里增加：被切断后第一次行动时是 2，再过一周是 4 */
+export function isoCheck(s) {
   const { D } = supplyMap(s); X.supd = X.supd || [null, null]; X.supd[s] = D;
-  for (const u of S.live(s)) { const cut = D[u.h] > 1e8; if (cut && keep && u.iso) continue; if (!cut) { u.iso = 0; u.isoT = G.turn; } else if (!u.iso) { u.iso = 1; u.isoT = s === 0 && G.side !== s ? G.turn + 1 : G.turn; } else if (u.isoT !== G.turn + 1) { u.iso += u.isoT === G.turn ? 0 : 1; u.isoT = G.turn; } }
+  for (const u of S.live(s)) u.iso = D[u.h] > 1e8 ? u.iso || 1 : 0;
   return D;
 }
 /** 后路狭窄程度：从与补给站相连的安全纵深出发，沿己方控制区要走多少格。突出部的瓶颈越窄、陷得越深，数值越大；-1 为不相连 */
@@ -98,7 +98,7 @@ export function supplyPhase(s) {
   const src = new Map([...dp].map(([h, rd]) => [h, rd < 0 ? 3 : 0])); const { D, O } = field(s, src);
   X.supd = X.supd || [null, null]; X.supd[s] = D; X.supo = X.supo || [null, null]; X.supo[s] = O;
   const L = S.live(s), by = new Map(); let ton = 0;
-  for (const u of L) { u.dem = demand(u) * (1 + (u.st === 1 ? .2 : 0)); const d = D[u.h]; if (d > 1e8) { u.f = 0; u.iso = (u.iso || 0) + 1; if (u.t !== 'hq') rep.iso++; continue; } u.iso = 0; const o = O[u.h]; (by.get(o) || by.set(o, []).get(o)).push(u); G.dep[s][o].dem += u.dem; ton += u.dem * (1 + d / 12); rep.dem += u.dem; }
+  for (const u of L) { u.dem = demand(u) * (1 + (u.st === 1 ? .2 : 0)); const d = D[u.h]; if (d > 1e8) { u.f = 0; u.iso = !u.iso ? 1 : u.iso < 2 ? 2 : u.iso + 2; if (u.t !== 'hq') rep.iso++; continue; } u.iso = 0; const o = O[u.h]; (by.get(o) || by.set(o, []).get(o)).push(u); G.dep[s][o].dem += u.dem; ton += u.dem * (1 + d / 12); rep.dem += u.dem; }
   let want = 0, need1 = 0; const inn = [];
   for (const [h, rd] of dp) { const q = G.dep[s][h], cap = depotCap(h, s, rd); if (autoP(q)) { q.p = q.dem > cap * 2.2 ? 3 : 2; q.au = 1; } const near = (X.fdist?.[s]?.[h] ?? 5) <= 14 ? 1 : .2; const w = Math.max(0, Math.min(cap * Math.max(.5, PRI[q.p]), q.dem * 1.05 + (cap * PRI[q.p] * .8 * near - q.st) * .35)); const w1 = Math.min(w, Math.max(0, q.dem * 1.05 - q.st) * (q.p ? 1 : 0)); inn.push([q, w, w1]); want += w; need1 += w1; }
   // 运力先满足当周需求，剩下的才用来囤积
@@ -200,4 +200,4 @@ export function replacements(s) {
   return out;
 }
 /** 编制升级 */
-export function upgrades(s) { const y = ym(); for (const u of S.divs(s)) { const q = TOE[u.t].up; if (!q || y < q[1] || u.iso || (X.fdist?.[s]?.[u.h] ?? 5) < 1) continue; if (!rng.p(u.st === 1 ? .5 : .14)) continue; const o = TOE[q[0]].el; for (const e in u.el) if (!(e in o) && EQ[e].cat !== 'tk') { const n = u.el[e]; const P = G.pool[s]; P.men += n * EQ[e].men; P.arm += n * EQ[e].c; delete u.el[e]; } for (const e in o) if (u.el[e] > o[e]) { const x = u.el[e] - o[e]; G.pool[s].men += x * EQ[e].men; if (EQ[e].sp) G.pool[s].eq[e] = (G.pool[s].eq[e] || 0) + x; else G.pool[s].arm += x * EQ[e].c; u.el[e] = o[e]; } u.t = q[0]; if (q[0] === 'tb41') { u.n = u.n.replace('坦克师', '坦克旅'); } S.reindex(); } }
+export function upgrades(s) { const y = ym(); for (const u of S.divs(s)) { const q = TOE[u.t].up; if (!q || y < q[1] || u.iso || (X.fdist?.[s]?.[u.h] ?? 5) < 1) continue; if (!rng.p(u.st === 1 ? .5 : .14) || S.stackPts(u.h) - TOE[u.t].sz + TOE[q[0]].sz > S.STACK) continue; const o = TOE[q[0]].el; for (const e in u.el) if (!(e in o) && EQ[e].cat !== 'tk') { const n = u.el[e]; const P = G.pool[s]; P.men += n * EQ[e].men; P.arm += n * EQ[e].c; delete u.el[e]; } for (const e in o) if (u.el[e] > o[e]) { const x = u.el[e] - o[e]; G.pool[s].men += x * EQ[e].men; if (EQ[e].sp) G.pool[s].eq[e] = (G.pool[s].eq[e] || 0) + x; else G.pool[s].arm += x * EQ[e].c; u.el[e] = o[e]; } u.t = q[0]; if (q[0] === 'tb41') { u.n = u.n.replace('坦克师', '坦克旅'); } S.reindex(); } }

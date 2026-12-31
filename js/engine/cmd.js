@@ -11,7 +11,7 @@ import { attack, canAttack } from './combat.js';
 import { mission, MISSION, setDir } from './air.js';
 import { isoCheck, expand } from './supply.js';
 import { fdist, evacuate, mergeCorps, changeLeader, leaderCost, reassign, buildUnit } from './turn.js';
-import { suggest } from './ai.js';
+import { suggest, dutyOk } from './ai.js';
 import { plan, dig, undig } from './works.js';
 import { pick } from './choice.js';
 import { request, delay } from './theater.js';
@@ -67,6 +67,7 @@ const C = {
   delay([k], w) { const e = delay(w.s, k); return e ? E(e) : {}; },
   diff([k], w) { if (w.p != null) return E('联机时不能中途改难度'); if (![0, 1, 2].includes(k)) return E('无效的难度'); G.diff = k; return {}; },
   choose([k, i], w) { const e = pick(w.s, k, i); return e ? E(e) : {}; },
+  duty([k, v], w) { if (!dutyOk(w.s, k)) return E('这件事不能代管'); ((G.duty ||= [{}, {}])[w.s])[k] = v ? 1 : 0; return {}; },
   focus([k], w) { if (!mobOn()) return E('局部剧本不能调整动员重点'); if (k !== null && k !== 'bal' && !Object.hasOwn(FOC, k)) return E('无效的动员重点'); setFoc(w.s, k); return {}; },
   order([id, o, h, b], w) { const q = S.U(id); if (!may(q, w)) return E(NOT); const e = setOrder(q, o, h ?? -1, hx(b) ? b : -1); return e ? E(e) : {}; },
   suggest(a, w) { const n = suggest(w.s, q => may(q, w)); return n ? { n } : E('没有可以安排任务的集团军'); },
