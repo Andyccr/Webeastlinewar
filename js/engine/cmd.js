@@ -60,6 +60,7 @@ const C = {
   build([t], w) { const b = BUILD[w.s].find(x => x[0] === t && S.inYm(x[2], x[3])); if (!b || G.box) return E('现在不能组建这种部队'); const e = buildUnit(w.s, t, b[1]); return e ? E(e) : {}; },
   call([k], w) { const e = typeof k === 'string' ? request(w.s, k) : '无效的部队'; return e ? E(e) : {}; },
   delay([k], w) { const e = delay(w.s, k); return e ? E(e) : {}; },
+  diff([k], w) { if (w.p != null) return E('联机时不能中途改难度'); if (![0, 1, 2].includes(k)) return E('无效的难度'); G.diff = k; return {}; },
   focus([k], w) { if (!mobOn()) return E('局部剧本不能调整动员重点'); if (k !== null && k !== 'bal' && !Object.hasOwn(FOC, k)) return E('无效的动员重点'); setFoc(w.s, k); return {}; },
   order([id, o, h], w) { const q = S.U(id); if (!may(q, w)) return E(NOT); const e = setOrder(q, o, h ?? -1); return e ? E(e) : {}; },
   suggest(a, w) { const n = suggest(w.s, q => may(q, w)); return n ? { n } : E('没有可以安排任务的集团军'); },

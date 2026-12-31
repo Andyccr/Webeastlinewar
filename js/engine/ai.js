@@ -20,7 +20,7 @@ const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1
 export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 const mine = s => { const L = S.divs(s); return ONLY ? L.filter(u => ONLY.has(u.id)) : L; };
-export function posture(s) { if (FORCE) return FORCE; const p = posture0(s), w = W[s]; const early = p.ex < .2 && G.diff !== 2; return { att: p.att * w.att, ex: early ? p.ex : p.ex * w.ex, wd: p.wd * w.wd }; }
+export function posture(s) { if (FORCE) return FORCE; const p = posture0(s), w = W[s]; const early = p.ex < .2 && (G.diff !== 2 || G.human[s]); return { att: p.att * w.att, ex: early ? p.ex : p.ex * (p.ex < .2 ? Math.min(w.ex, 1.3) : w.ex), wd: p.wd * w.wd }; }
 function posture0(s) {
   const y = ym(), w = G.wx[2]; let p;
   if (s === 0) p = y <= '4111' ? { att: 1.8, ex: 1.4, wd: 9 } : y <= '4203' ? { att: 2.6, ex: .15, wd: 3 } : y <= '4204' ? { att: 2.4, ex: .3, wd: 4 } : y <= '4210' ? { att: 1.85, ex: 1, wd: 6 } : y <= '4306' ? { att: 2.2, ex: .3, wd: 3 } : y <= '4308' ? { att: 2, ex: .3, wd: 2.6 } : { att: 2.3, ex: .15, wd: 2.2 };

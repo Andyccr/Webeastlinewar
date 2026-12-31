@@ -134,3 +134,8 @@ test('战区调动：扣行政点和名额，四周后到达，到期归还，�
 test('覆灭已久的部队瘦身后，存档变小，功勋名单和后续回合不变', async () => {
   const De = await import('../js/engine/deeds.js'); start('barb'); for (let i = 0; i < 14; i++) side(); const L = S.G.u.filter(u => u.dead); assert.ok(L.length > 20); S.G.turn += 9; const h = De.heroes(1, 50).map(u => [u.id, De.merit(u)]), n = Save.pack().length; S.trimDead(); assert.ok(Save.pack().length < n); assert.deepEqual(De.heroes(1, 50).map(u => [u.id, De.merit(u)]), h); assert.ok(L.every(u => u.mp === undefined && Number.isFinite(S.cv(u, 'a')))); Save.restore(Save.pack()); side(); side();
 });
+test('难度：只改变对电脑的玩家部队，双人或双电脑不变；可中途调整', () => {
+  const q = (h, d) => { start('road', { human: h, diff: d }); return [0, 1].map(s => S.cv(S.divs(s)[0])); }, b = q([false, false], 1), near = (a, c) => assert.ok(Math.abs(a - c) < 1e-9);
+  const e = q([true, false], 0); near(e[0], b[0] * S.EDGE[0]); near(e[1], b[1]); const o = q([false, true], 2); near(o[0], b[0]); near(o[1], b[1] * S.EDGE[2]); assert.deepEqual(q([true, true], 2), b); assert.deepEqual(q([false, false], 0), b);
+  start('road', { human: [true, false], diff: 1 }); assert.ok(Cmd.run('diff', [3], { s: 0, p: null }).err); assert.ok(Cmd.run('diff', [2], { s: 0, p: 1 }).err); assert.ok(!Cmd.run('diff', [2], { s: 0, p: null }).err); assert.equal(S.G.diff, 2);
+});

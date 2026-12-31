@@ -66,7 +66,11 @@ export const pct = u => u.t === 'hq' ? 1 : Math.min(1.2, rawCV(u) / TOE[u.t].raw
 export const men = u => { let m = 0; for (const e in u.el) m += u.el[e] * EQ[e].men; return Math.round(m); };
 export const tanks = u => { let m = 0; for (const e in u.el) if (EQ[e].cat === 'tk') m += u.el[e]; return Math.round(m); };
 export const guns = u => { let m = 0; for (const e in u.el) if (EQ[e].cat === 'art' || EQ[e].cat === 'at' || e[0] === 'm' && e !== 'mg' && e !== 'mard') m += u.el[e]; return Math.round(m); };
-export const quality = u => (.35 + .9 * u.exp / 100) * (.2 + u.mor / 100);
+/** 难度：玩家对电脑时，玩家部队的战斗素质增减。双方都是玩家或都是电脑时不变 */
+export const EDGE = [1.25, 1, .85];
+export const DIFF = [['从容', '你的部队战斗力高四分之一，补充也更快，适合熟悉玩法'], ['标准', '双方条件相同'], ['严峻', '你的部队战斗力低一成半，电脑补充更快，也更敢反击']];
+const edge = s => G.human[s] && !G.human[1 - s] ? EDGE[G.diff] ?? 1 : 1;
+export const quality = u => (.35 + .9 * u.exp / 100) * (.2 + u.mor / 100) * edge(u.s);
 export const supF = u => (.35 + .65 * Math.min(1, u.sup / 60)) * (.55 + .45 * Math.min(1, u.amm / 50));
 export const CVK = 120;
 /** 战斗值：k 'a' 进攻 / 'd' 防御（不含地形工事） */
