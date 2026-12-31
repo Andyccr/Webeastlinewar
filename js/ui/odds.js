@@ -1,7 +1,9 @@
 // 进攻胜算预估：地图标签、“胜算”图层与进攻窗口共用同一算法
-import { M, TER, nbs, dist } from '../engine/geo.js';
+import { M, TER, nbs, dist, placeName } from '../engine/geo.js';
+import { gaps } from '../engine/gap.js';
+import { SCEN } from '../data/scen.js';
 import * as S from '../engine/state.js';
-import { G } from '../engine/state.js';
+import { G, X } from '../engine/state.js';
 import { estimate, canAttack } from '../engine/combat.js';
 import { dangers } from '../engine/threat.js';
 import { reserves, helpCV } from '../engine/reserve.js';
@@ -36,6 +38,10 @@ export function chances() {
 }
 /** 我方防线各格的险情：h → 敌我战力比，按侦察到的敌情推算 */
 export const risks = () => V.risk ||= G.over ? new Map() : dangers(V.me, h => det(h), blur);
+/** 我方防线的缺口：侦察到的敌军机动部队不打仗可能钻进来的地方 */
+export const holes = () => V.gaps ||= G.over || G.full && !X.fdist ? [] : gaps(V.me, u => det(u.h) >= 2, c => { const g = SCEN[G.sid].goal; return Math.min(10, g ? g[c.id] || 0 : c.vp); });
+/** 缺口的说明文字 */
+export const gapTxt = z => `敌军机动部队可能从这里钻进来，最深到${placeName(z.to)}`;
 /** 分档经电脑对局核对：下周被攻破的大约各占 3%、19%、49%、73% */
 export const peril = r => r < 1.5 ? 0 : r < 2.6 ? 1 : r < 5 ? 2 : 3;
 export const PNAME = ['稳固', '需留意', '危险', '很危险'];

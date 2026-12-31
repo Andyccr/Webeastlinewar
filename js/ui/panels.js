@@ -18,7 +18,7 @@ import { SEAS, dock, boardWhy, landWhy, seaLeft, beaches, landLoss } from '../en
 import { isPara, dropWhy, dropLoss, airFed, DR } from '../engine/drop.js';
 import * as Net from '../net/room.js';
 import { ready, resRange, reserves } from '../engine/reserve.js';
-import { targets, ratio, pct, risks, peril } from './odds.js';
+import { targets, ratio, pct, risks, holes, gapTxt, peril } from './odds.js';
 import { $, esc, wan, nf, pc, N, bar, col } from './ui.js';
 
 const I = {
@@ -95,6 +95,7 @@ export function drawSide() {
   if (foe.length) s += d < 1 ? '' : ord(d < 2 ? foe.slice(0, 1) : foe).map(u => unitCard(u, d)).join('');
   for (const a of G.air) if (a.h === h && (a.s === V.me || d >= 2)) s += `<div class="uc" role="button" tabindex="0" data-a="airsel:${a.id}"><svg viewBox="0 0 24 24" width="38" height="38" style="grid-row:1/4;fill:${a.s ? '#d9694d' : '#93a39f'}"><path d="${I.air}"/></svg><h4>${esc(a.n)}</h4><span class="cv">${a.s === V.me ? total(a) : '约' + Math.round(total(a) / 50) * 50}<small> 架</small></span><span class="sub">${a.s === V.me ? a.w.map(w => `${AIR[w.m].n} ${w.n}`).join('，') : Object.entries(a.w.reduce((o, w) => (o[ROLEN[AIR[w.m].role]] = 1, o), {})).map(x => x[0]).join('、')}</span></div>`;
   if (land && own === V.me && !G.over) { const Q = digs(V.me); if (Q[h] != null) s += `<div class="acts"><span class="mu">正在修工事，约 ${N(digLeft(h))} 周后完工${X.zoc[1 - V.me][h] ? '（敌军贴近，已停工）' : ''}</span> <button data-a="undig:${h}">停工</button></div>`; else if (!V.busy && !mine.length && !digWhy(V.me, h)) s += `<div class="acts"><button data-a="digmode:${h}" title="花行政点提前修一段工事，部队退下来就能用">从这里修防线</button></div>`; }
+  if (!V.busy && own === V.me) { const z = holes().find(z => z.at === h); if (z) s += `<div class="fcst am">${gapTxt(z)}。先派一支部队守在这里，再看箭头有没有消失。</div>`; }
   if (land && !mine.length && !foe.length) s += `<div class="empty">此格没有${own === V.me ? '' : '发现'}部队。</div>`; if (foe.length && d < 1) s += '<div class="empty">敌情不明。</div>';
   el.innerHTML = s; el.scrollTop = same ? top : 0;
 }

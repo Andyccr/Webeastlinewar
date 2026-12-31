@@ -13,7 +13,7 @@ import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
 import { beaches } from '../engine/sea.js';
 import { ready, resRange } from '../engine/reserve.js';
-import { targets, chances, grade, GCOL, rt, risks, peril, PNAME } from './odds.js';
+import { targets, chances, grade, GCOL, rt, risks, holes, peril, PNAME } from './odds.js';
 
 const FONT = '"Sef Serif","Songti SC","Noto Serif CJK SC","SimSun",serif', NUM = '"Barlow Condensed","Arial Narrow",sans-serif';
 let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low = {}, fx = [], raf = 0, dB = true, dA = true, zonePix, snowC, mudC, wxKey = '', supC = null, chgC = null, oddC = null;
@@ -53,7 +53,7 @@ export function center(h, z) { const x0 = view.x, y0 = view.y, z0 = view.z, x1 =
 export const inView = h => { const x = sx(M.cx[h]), y = sy(M.cy[h]); return x > 60 && x < W - 60 && y > 80 && y < H - 60; };
 /** 重绘：a 仅兵牌与覆盖层 */
 export function dirty(light) { if (!light) dB = true; dA = true; if (!raf) raf = requestAnimationFrame(frame); }
-export function invalidate() { V.odds = V.risk = null; oddC = null; supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
+export function invalidate() { V.odds = V.risk = V.gaps = null; oddC = null; supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
 
 /** 最近一次重画花了多少毫秒，观看对方行动时据此放慢重画 */
 export let cost = 0;
@@ -265,6 +265,12 @@ function drawTop() {
   if (V.layer === 'dan' && !V.busy) { c.beginPath(); const H = new Set(); for (const u of S.divs(me)) if (!H.has(u.h) && ready(u) && X.fdist?.[me]?.[u.h] <= resRange(u)) { H.add(u.h); hexPath(c, u.h, .9); } c.strokeStyle = '#7fe39a'; c.lineWidth = Math.max(1.6, hw * .06); c.stroke(); }
   if (V.layer === 'dan' && hw <= 24 && !V.busy) for (const p of [2, 3]) { c.beginPath(); for (const [h, r] of risks()) if (peril(r) === p) hexPath(c, h, .95); c.strokeStyle = p > 2 ? '#ff3b1f' : '#ff9d2e'; c.lineWidth = Math.max(2, hw * .14); c.stroke(); }
   if (V.layer === 'dan' && hw > 24 && !V.busy) for (const [h, r] of risks()) if (peril(r) > 1) oddTag(c, h, hw, [[PNAME[peril(r)], peril(r) > 2 ? '#ff8a6b' : '#ffb45e']]);
+  if (V.layer === 'dan' && !V.busy) { // 缺口：敌军可能钻进来的路线
+    const Z = holes(), w = Math.max(2, hw * .09); c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const z of Z) { const p = z.path.slice(Math.max(0, z.path.indexOf(z.in) - 1)), n = p.length - 1; for (const [col, lw] of [['rgba(20,18,10,.8)', w * 2.1], ['#ff6ad5', w]]) { c.beginPath(); p.forEach((h, i) => c[i ? 'lineTo' : 'moveTo'](sx(M.cx[h]), sy(M.cy[h]))); c.strokeStyle = col; c.lineWidth = lw; c.setLineDash(col[0] === '#' ? [w * 3, w * 2.4] : []); c.stroke(); } c.setLineDash([]);
+      const x = sx(M.cx[p[n]]), y = sy(M.cy[p[n]]), a = Math.atan2(y - sy(M.cy[p[n - 1]]), x - sx(M.cx[p[n - 1]])), r = Math.max(7, hw * .3); c.beginPath(); c.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); for (const k of [2.5, -2.5]) c.lineTo(x + Math.cos(a + k) * r, y + Math.sin(a + k) * r); c.closePath(); c.fillStyle = '#ff6ad5'; c.fill(); c.strokeStyle = 'rgba(20,18,10,.8)'; c.lineWidth = 1.2; c.stroke(); }
+    if (hw > 14) for (const z of Z) oddTag(c, z.at, hw, [['缺口', '#ff9be3']]);
+  }
   if (V.marks) for (const [h, t] of V.marks) chip(c, sx(M.cx[h]), sy(M.cy[h]) - hw * .5, t);
 }
 /** 集团军：任务箭头、所选部队的集团军范围、分界图层的名牌 */

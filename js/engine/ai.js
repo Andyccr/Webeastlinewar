@@ -1,13 +1,14 @@
 // 电脑指挥官：态势评估 -> 突破 -> 纵深穿插与合围 -> 布线防御/后撤 -> 司令部与行政
 import { ready, resRange, helpCV } from './reserve.js';
 import { DIG, dig, digWhy } from './works.js';
-import { M, TER, Heap, nbs, dist, within, dirTo } from './geo.js';
+import { M, TER, nbs, dist, within, dirTo } from './geo.js';
 import { aiTheater } from './theater.js';
 import { TOE, BUILD } from '../data/toe.js';
 import { SCEN } from '../data/scen.js';
 import * as S from './state.js';
 import { log, G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
-import { reach, stepCost, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
+import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
+import { flow, sources } from './gap.js';
 import { aiSea } from './sea.js';
 import { aiDrop, kept } from './drop.js';
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
@@ -351,12 +352,10 @@ function* line(s, P, pf) {
 }
 /** 堵漏：替对方推演机动部队不打仗能从哪里深入，再抽叠放或二线的部队堵住走得最多的口子 */
 function* plug(s) {
-  const es = 1 - s, src = new Set(), eA = influence(es, 'a', 3), dud = new Set();
-  for (const u of S.divs(es)) if (isM(u) && !u.iso && u.fuel > 25) for (const h of within(u.h, 3)) if (G.own[h] === es && M.land[h]) src.add(h);
+  const es = 1 - s, src = sources(s), eA = influence(es, 'a', 3), dud = new Set();
   if (!src.size) return; let left = W[s].plug;
   for (let k = 0; k < W[s].plug * 2 && left > 0; k++) {
-    const D = fdist(s), C = new Map(), H = new Heap(), load = new Map(); for (const h of src) if (!combatAt(h, s).length && M.nb.subarray(h * 6, h * 6 + 6).some(j => j >= 0 && G.own[j] === s)) { C.set(h, [0, -1]); H.push(0, h); }
-    while (H.size) { const h = H.pop(), c = H.lastK; if (c > C.get(h)[0] + 1e-6) continue; for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j < 0 || !passable(j) || G.own[j] !== s || combatAt(j, s).length) continue; const n = c + stepCost('mot', es, h, d, j); if (n > W[s].pmp) continue; const q = C.get(j); if (!q || n < q[0] - 1e-6) { C.set(j, [n, h]); H.push(n, j); } } }
+    const D = fdist(s), C = flow(s, src, W[s].pmp), load = new Map();
     for (const [h] of C) if (G.own[h] === s && D[h] >= 4 && D[h] < 900) { const c = M.cityAt.get(h), v = 1 + (M.rail[h] ? 1 : 0) + (c ? 2 + Math.min(10, pts(c)) : 0); for (let x = h; x >= 0 && G.own[x] === s; x = C.get(x)[1]) if (D[x] <= 4) load.set(x, (load.get(x) || 0) + v); }
     const T = [...load].filter(([h, v]) => v >= 4 && !dud.has(h)).sort((a, b) => b[1] - a[1] || D[a[0]] - D[b[0]]).slice(0, 6); if (!T.length) return; let done = 0;
     for (const [t] of T) {

@@ -1,6 +1,6 @@
 // 各指挥窗口
 import { swings, losses } from '../engine/review.js';
-import { ratio, risks, peril, chance, grade, pct, foeRes, foeHelp } from './odds.js';
+import { ratio, risks, holes, peril, chance, grade, pct, foeRes, foeHelp } from './odds.js';
 import { heroes, honorText } from '../engine/deeds.js';
 import { M, TER, dist, nbs, placeName, dirTo } from '../engine/geo.js';
 import { TOE, BUILD } from '../data/toe.js';
@@ -85,7 +85,8 @@ export function brief(s = me()) {
   for (const g of grp(S.divs(es).filter(u => u.iso && det(u.h) >= 2)).slice(0, 2)) if (g.length > 1) o.push([2, `${placeName(g[0].h)}附近的 ${g.length} 个敌军单位已被切断，可以围歼`, g[0].h]);
   const K = conq() ? keyCities(s).sort((a, b) => b[1] - a[1]) : vp().L.filter(x => x[2] === s).map(x => [x[0], x[1]]).sort((a, b) => b[1] - a[1]);
   let n = 0; for (const [c, w] of K.slice(0, 24)) if (n < 3 && G.own[c.h] === s && F && F[c.h] <= 3 && S.active(c.h)) { const d = S.combatAt(c.h, s).length; if (d < 2) { n++; o.push([d ? 1 : 3, `${c.n}距前线 ${Math.max(1, F[c.h]) * 25} 公里，${d ? '只有一个单位' : '没有部队'}驻守`, c.h]); } }
-  const hole = (X.front?.[s] || []).filter(h => !S.combatAt(h, s).length && !X.zoc[s][h] && nbs(h).some(j => S.combatAt(j, es).length && det(j) >= 1)); if (hole.length) o.push([2, `战线有 ${hole.length} 处无人防守的缺口与敌军相接`, hole[0]]);
+  if (s === me() && G.turn > 1) { const Z = holes(); if (Z.length) { const z = Z.find(z => z.c.length) || Z[0], c = z.c[0]; o.push([c ? 3 : 2, `防线有 ${Z.length} 处缺口，敌军机动部队可能钻进来，${c ? `威胁${c.n}` : `${placeName(z.at)}附近最要紧`}`, z.at, `risk:${z.at}`]); } }
+  else { const hole = (X.front?.[s] || []).filter(h => !S.combatAt(h, s).length && !X.zoc[s][h] && nbs(h).some(j => S.combatAt(j, es).length && det(j) >= 1)); if (hole.length) o.push([2, `战线有 ${hole.length} 处无人防守的缺口与敌军相接`, hole[0]]); }
   if (s === me() && G.turn > 1) { const R = [...risks()].filter(x => peril(x[1]) > 2).sort((a, b) => b[1] - a[1]); if (R.length) o.push([2, `防线有 ${R.length} 处很危险，${placeName(R[0][0])}附近最严重`, R[0][0], `risk:${R[0][0]}`]); }
   const low = own.filter(u => !u.iso && u.sup < 25); if (low.length > 4) { const g = grp(low)[0]; o.push([1, `${low.length} 个单位严重缺补给，${placeName(g[0].h)}附近最集中`, g[0].h]); }
   const weak = own.filter(u => S.pct(u) < .35 && u.st === 0 && F && F[u.h] <= 1); if (weak.length > 2) o.push([1, `${weak.length} 个一线单位满员不到三成五，宜后撤整补`, weak[0].h]);

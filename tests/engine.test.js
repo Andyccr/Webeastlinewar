@@ -240,3 +240,8 @@ test('电脑权重两侧齐全；布防后堵漏：对手能不战深入的部�
   const run = o => { let n = 0; for (const seed of [3, 4, 5]) { Object.assign(A.W[0], W0); start('zita', { seed }); for (let i = 0; i < 3; i++) { for (const _ of A.aiTurn(S.G.side)); T.endSide(); T.beginSide(); } if (S.G.side) { for (const _ of A.aiTurn(1)); T.endSide(); T.beginSide(); } Object.assign(A.W[0], o); for (const _ of A.aiTurn(0)); T.endSide(); T.beginSide(); n += S.divs(1).filter(u => [...reach([u]).keys()].some(h => S.G.own[h] === 0 && !within(h, 3).some(j => M.land[j] && S.G.own[j] === 1))).length; } return n; };
   try { const a = run({}), b = run({ plug: 0, gz: 0, sm: 0 }); assert.ok(a < b, `${a} ${b}`); } finally { Object.assign(A.W[0], W0); }
 });
+test('缺口提示：堵上标出的格子后，那条路线不再通；看不到的敌军不算', async () => {
+  const { gaps } = await import('../js/engine/gap.js'); start('uran'); for (let i = 0; i < 4; i++) { for (const _ of A.aiTurn(S.G.side)); T.endSide(); T.beginSide(); } T.fdist(0); T.fdist(1);
+  const val = c => c.vp, L = gaps(0, () => true, val); assert.ok(L.length > 0); assert.equal(gaps(0, () => false, val).length, 0);
+  let ok = 0; for (const z of L) { assert.ok(z.d >= 4 && z.path.includes(z.at) && S.G.own[z.at] === 0 && !S.combatAt(z.at).length); const u = S.divs(0).filter(u => S.combatAt(u.h, 0).length > 1)[0], f = u.h; S.place(u, z.at); T.fdist(0); if (!gaps(0, () => true, val, 99).some(q => q.to === z.to && q.path.join() === z.path.join())) ok++; S.place(u, f); T.fdist(0); } assert.equal(ok, L.length);
+});

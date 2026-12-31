@@ -105,7 +105,7 @@ function after() { fdist(0); fdist(1); network(V.me); }
 function refresh(light) {
   V.sel = V.sel.filter(i => { const u = S.U(i); return u && !u.dead && u.h >= 0 && u.s === V.me; }); const us = selUnits(); V.reach = V.rail = V.sea = V.drop = null; V.path = null;
   if (us.length && us.every(u => u.h === us[0].h) && !V.busy && G.side === V.me && !G.over) { if (V.mode === 'rail') V.rail = railReach(us[0].h, V.me); else if (V.mode === 'drop') V.drop = new Set([...dropReach(us)].filter(h => !(S.enemyAt(h, V.me) && det(h) >= 1))); else if (V.mode === 'sea') V.sea = new Map([...seaReach(us)].filter(([h, t]) => t.k === 'port' || !(S.enemyAt(h, V.me) && det(h) >= 1))); else if (V.mode === 'move' && !us.some(u => u.st === 3 || TOE[u.t]?.stat)) V.reach = reach(us); }
-  V.odds = V.risk = null; light ? Map2.dirty(true) : Map2.invalidate(); drawTop(); drawMode(); drawSide(); coachTick();
+  V.odds = V.risk = V.gaps = null; light ? Map2.dirty(true) : Map2.invalidate(); drawTop(); drawMode(); drawSide(); coachTick();
 }
 act.redraw = () => refresh();
 /** 选中格子；own 时默认选全部作战单位 */

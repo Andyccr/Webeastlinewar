@@ -12,6 +12,8 @@ export const WXN = ['干燥', '潮湿', '泥泞', '积雪', '严寒'];
 const WF = [1, 1.2, 1.8, 1.25, 1.55], WM = [1, 1.4, 3.1, 1.3, 1.7];
 export const mob = us => us.some(u => TOE[u.t].mob === 'foot') ? 'foot' : us.some(u => TOE[u.t].mob === 'cav') ? 'cav' : 'mot';
 
+/** 各时期的部队机动水平 */
+export const era = s => { if (!s) return 1; const y = S.ym(); return y < '4108' ? .55 : y < '4110' ? .68 : y < '4203' ? .78 : y < '4211' ? .82 : y < '4307' ? .87 : y < '4406' ? .93 : 1; };
 export function calcMP(u) {
   if (u.t === 'hq') { return u.lv >= 4 ? 60 : 50; }
   const T = TOE[u.t]; if (T.stat || u.st === 3) return 0;
@@ -19,7 +21,7 @@ export function calcMP(u) {
   if (T.mob === 'mot') b *= .22 + .78 * Math.min(1, u.fuel / 75); else b *= .6 + .4 * Math.min(1, u.sup / 45);
   b *= 1 - .45 * u.fat / 100;
   b *= leadRoll(u, 'adm') ? 1 : leadRoll(u, 'adm') ? .92 : .82;
-  if (u.s === 1) { const y = S.ym(); b *= y < '4108' ? .55 : y < '4110' ? .68 : y < '4203' ? .78 : y < '4211' ? .82 : y < '4307' ? .87 : y < '4406' ? .93 : 1; }
+  b *= era(u.s);
   if (u.st === 2) b *= .6; if (u.iso) b *= u.iso > 2 ? .45 : .7;
   if (G.S1?.surprise && G.turn === 1 && u.s === 1) b *= .45; b *= S.mod(u.s, 'mp');
   return Math.max(1, Math.round(b));
