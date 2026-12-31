@@ -18,6 +18,7 @@ import { pending, daysLeft } from '../engine/choice.js';
 import { digs, digWhy, digLeft, plan as planDig, trace, DIG } from '../engine/works.js';
 import { armies, order, rosters, strays, LMAX } from '../engine/army.js';
 import { seaReach, landLoss, portSea, LAP, LCD, BEACH } from '../engine/sea.js';
+import { dropReach, dropLoss, DAP, DCD, DSUP, DRIFT } from '../engine/drop.js';
 import * as Net from '../net/room.js';
 import { send as send0 } from '../net/room.js';
 import * as Lobby from './lobby.js';
@@ -102,13 +103,13 @@ const autosave = mid => (mid || clearTimeout(midT), Save.auto(meta(), mid).catch
 // ---------- 刷新 ----------
 function after() { fdist(0); fdist(1); network(V.me); }
 function refresh(light) {
-  V.sel = V.sel.filter(i => { const u = S.U(i); return u && !u.dead && u.h >= 0 && u.s === V.me; }); const us = selUnits(); V.reach = V.rail = V.sea = null; V.path = null;
-  if (us.length && us.every(u => u.h === us[0].h) && !V.busy && G.side === V.me && !G.over) { if (V.mode === 'rail') V.rail = railReach(us[0].h, V.me); else if (V.mode === 'sea') V.sea = new Map([...seaReach(us)].filter(([h, t]) => t.k === 'port' || !(S.enemyAt(h, V.me) && det(h) >= 1))); else if (V.mode === 'move' && !us.some(u => u.st === 3 || TOE[u.t]?.stat)) V.reach = reach(us); }
+  V.sel = V.sel.filter(i => { const u = S.U(i); return u && !u.dead && u.h >= 0 && u.s === V.me; }); const us = selUnits(); V.reach = V.rail = V.sea = V.drop = null; V.path = null;
+  if (us.length && us.every(u => u.h === us[0].h) && !V.busy && G.side === V.me && !G.over) { if (V.mode === 'rail') V.rail = railReach(us[0].h, V.me); else if (V.mode === 'drop') V.drop = new Set([...dropReach(us)].filter(h => !(S.enemyAt(h, V.me) && det(h) >= 1))); else if (V.mode === 'sea') V.sea = new Map([...seaReach(us)].filter(([h, t]) => t.k === 'port' || !(S.enemyAt(h, V.me) && det(h) >= 1))); else if (V.mode === 'move' && !us.some(u => u.st === 3 || TOE[u.t]?.stat)) V.reach = reach(us); }
   V.odds = V.risk = null; light ? Map2.dirty(true) : Map2.invalidate(); drawTop(); drawMode(); drawSide(); coachTick();
 }
 act.redraw = () => refresh();
 /** 选中格子；own 时默认选全部作战单位 */
-function pickHex(h, all = true) { V.hex = h; const L = S.at(h).filter(u => u.s === V.me && u.st !== 3); const d = L.filter(u => u.t !== 'hq'); V.sel = all ? (d.length ? d : L.slice(0, 1)).map(u => u.id) : []; if (V.mode === 'repair' || V.mode === 'sea') V.mode = 'move'; refresh(true); if (V.sel.length) sfx('pick'); }
+function pickHex(h, all = true) { V.hex = h; const L = S.at(h).filter(u => u.s === V.me && u.st !== 3); const d = L.filter(u => u.t !== 'hq'); V.sel = all ? (d.length ? d : L.slice(0, 1)).map(u => u.id) : []; if (V.mode === 'repair' || V.mode === 'sea' || V.mode === 'drop') V.mode = 'move'; refresh(true); if (V.sel.length) sfx('pick'); }
 
 // 周中进度：下完命令几秒后存一次，切走或关闭网页时立即存
 let midT = 0;
@@ -158,6 +159,14 @@ function seaTo(h) {
   };
   if (t.k === 'port') return go(); const n = Math.round(landLoss(V.me, h, j => det(j) >= 1) * 100);
   confirmBox('登陆作战', `${us.length > 1 ? `${us.length} 个单位` : esc(us[0].n)}在${esc(placeName(h))}登陆，花费 ${LAP * us.length} 行政点，预计损失约 ${n}%。${det(h) >= 1 ? '' : '<br><span class="am">那里敌情不明，遇到守军会被击退。</span>'}<br>${portSea(h) ? '拿下这座港口后，补给可以从海上送来。' : `滩头靠海运维持 ${BEACH} 周，之后要靠港口或陆路补给。`}船队 ${LCD} 周后才能再次登陆。`, go, '登陆');
+}
+/** 空降：先说明代价再执行 */
+function dropTo(h) {
+  const us = selUnits(), s = V.me; if (!V.drop?.has(h)) return S.at(h).some(u => u.s === s) ? pickHex(h) : fail('只能点选橙色范围内的敌占区'); const n = Math.round(dropLoss(s, h, j => det(j) >= 1) * 100), wx = G.wx[M.zone[h]];
+  confirmBox('空降作战', `${esc(us[0].n)}在${esc(placeName(h))}空降，花费 ${DAP} 行政点，预计损失约 ${n}%。约有${Math.round((DRIFT + (wx >= 2 ? .15 : 0)) * 10)}成可能偏到旁边的格子。${det(h) >= 1 ? '' : '<br><span class="am">那里敌情不明，敌军密集时会损失惨重。</span>'}<br>落地后空投补给维持 ${DSUP} 周，要靠地面部队赶来会合。运输机 ${DCD} 周后才能再次出动。`, async () => {
+    if (!guard()) return; const id = run; V.wait = 1; const r = await send('drop', [us.map(u => u.id), h]); V.wait = 0; if (id !== run) return; if (r.err) return fail(r.err);
+    V.undo = []; V.mode = 'move'; sfx('air'); const m = `损失 ${Math.round(r.men / 100) / 10} 千人`; toast(r.k === 'drop' ? `已在${placeName(r.h)}空降${r.off ? '，偏离了预定地点' : ''}，${m}` : `${placeName(h)}敌军密集，投送中止，${m}`, r.k === 'fail'); V.hex = r.h; Map2.play({ k: 'air', a: r.from, b: h, s, dur: 900 }).then(() => id === run && refresh()); after(); refresh();
+  }, '空降');
 }
 function strike(h) { if (!guard()) return; const C = W.candidates(h); if (!C.length) return fail('周围没有能进攻的我方部队'); if (!S.combatAt(h, 1 - V.me).length) return; W.planAttack(h); }
 on({
@@ -228,7 +237,7 @@ function click(h, right) {
   if (V.mode === 'repair') { const r = G.rr[V.rr]; V.do('rr', [V.rr, h]).then(q => { if (!q.err) { V.mode = 'move'; toast(`${r.n}将修向${placeName(h)}`); refresh(true); } }); return; }
   if (V.mode === 'target') { const t = V.tgt; V.do('order', [t.id, t.o, h]).then(q => { if (!q.err) { V.mode = 'move'; toast(`${S.U(t.id).n}的目标定为${placeName(h)}`); refresh(true); act.army([t.id]); } }); return; }
   if (V.mode === 'air') return airOrder(h);
-  if (V.mode === 'march') return marchTo(h); if (V.mode === 'sea') return seaTo(h);
+  if (V.mode === 'march') return marchTo(h); if (V.mode === 'sea') return seaTo(h); if (V.mode === 'drop') return dropTo(h);
   if (V.mode === 'dig') return digTo(h); if (V.mode === 'ret') return retTo(h);
   if (V.mode === 'rail' && V.sel.length && h !== selUnits()[0]?.h && (V.rail?.has(h) || right)) return railTo(h);
   if (foe && V.mode === 'move' && (right || (V.sel.length && selUnits().some(u => u.t !== 'hq' && dist(u.h, h) === 1)))) { V.hex = h; return strike(h); }

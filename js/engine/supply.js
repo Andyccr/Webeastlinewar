@@ -11,6 +11,7 @@ import { armyOf, order } from './army.js';
 import { captured, oil } from './conquest.js';
 import { mobMul, mobStep } from './mob.js';
 import { beaches } from './sea.js';
+import { airFed } from './drop.js';
 
 const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
 /** 城市是否成了孤城：连着的己方土地不到 12 格 */
@@ -100,7 +101,7 @@ export function supplyPhase(s) {
   const src = new Map([...dp].map(([h, rd]) => [h, rd < 0 ? 3 : 0])); const { D, O } = field(s, src);
   X.supd = X.supd || [null, null]; X.supd[s] = D; X.supo = X.supo || [null, null]; X.supo[s] = O;
   const L = S.live(s), by = new Map(); let ton = 0;
-  for (const u of L) { u.dem = demand(u) * (1 + (u.st === 1 ? .2 : 0)); const d = D[u.h]; if (d > 1e8) { u.f = 0; u.iso = !u.iso ? 1 : u.iso < 2 ? 2 : u.iso + 2; if (u.t !== 'hq') rep.iso++; continue; } u.iso = 0; const o = O[u.h]; (by.get(o) || by.set(o, []).get(o)).push(u); G.dep[s][o].dem += u.dem; ton += u.dem * (1 + d / 12); rep.dem += u.dem; }
+  for (const u of L) { u.dem = demand(u) * (1 + (u.st === 1 ? .2 : 0)); const d = D[u.h]; if (d > 1e8) { u.f = airFed(u); u.iso = !u.iso ? 1 : u.iso < 2 ? 2 : u.iso + 2; if (u.t !== 'hq') rep.iso++; continue; } u.iso = 0; const o = O[u.h]; (by.get(o) || by.set(o, []).get(o)).push(u); G.dep[s][o].dem += u.dem; ton += u.dem * (1 + d / 12); rep.dem += u.dem; }
   let want = 0, need1 = 0; const inn = [];
   for (const [h, rd] of dp) { const q = G.dep[s][h], cap = depotCap(h, s, rd); if (autoP(q)) { q.p = q.dem > cap * 2.2 ? 3 : 2; q.au = 1; } const near = (X.fdist?.[s]?.[h] ?? 5) <= 14 ? 1 : .2; const w = Math.max(0, Math.min(cap * Math.max(.5, PRI[q.p]), q.dem * 1.05 + (cap * PRI[q.p] * .8 * near - q.st) * .35)); const w1 = Math.min(w, Math.max(0, q.dem * 1.05 - q.st) * (q.p ? 1 : 0)); inn.push([q, w, w1]); want += w; need1 += w1; }
   // 运力先满足当周需求，剩下的才用来囤积

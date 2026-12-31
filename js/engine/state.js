@@ -150,7 +150,7 @@ export function parseTok(tok, side, used, y) {
     const q = tok.match(/^([a-z]+)(?:\*\d+|(\d+))?(\w*)$/); let k = q[1];
     let num = q[2] || String(freeNum(k, used, side)); const gd = /g/.test(q[3] || '');
     t = SOVT[k][0]; n = (gd ? '近卫' : '') + (SOVT[k][1].startsWith('近卫') ? '近卫第' + num + SOVT[k][1].slice(2) : '第' + num + SOVT[k][1]); ab = num; g = gd || ['rn', 'rg', 'cc'].includes(k) ? 1 : 0;
-    if (k === 't' && y >= '4109') t = 'st41';
+    if (k === 't' && y >= '4109') t = 'st41'; if (k === 'ab') { if (y < '4211') n = `第${num}空降军`; else { n = `近卫第${num}空降兵师`; g = 1; } }
   }
   t = t === 'st41' && y < '4201' ? t : upTOE(t, y);
   used.add(side + tok.replace(/\*.*/, '') + ':' + ab);
