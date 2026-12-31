@@ -195,3 +195,7 @@ test('战略抉择：提出、选定生效、逾期按史实、电脑自己决�
   S.newGame('blau', { seed: 5, human: [true, false] }); T.beginSide(); S.G.turn += Ch.WAIT; Ch.choiceStep(0); assert.equal(Ch.pending(0).length, 0); assert.equal(S.G.ch.d[0].au, 1); assert.equal(S.G.ch.d[0].i, Ch.histOf(Ch.byKey('blau')));
   S.G.side = 1; S.G.turn = 3; Ch.choiceStep(1); assert.equal(Ch.pending(1).length, 0); assert.ok(S.G.ch.d.some(d => d.k === 'step' && d.au === 2));
 });
+test('被围：同一周先查过一次，之后才合围的敌军也立即算被围，且不重复计周', async () => {
+  const T = await import('../js/engine/turn.js'), AI = await import('../js/engine/ai.js'), Su = await import('../js/engine/supply.js');
+  S.newGame('typh', { seed: 3, human: [true, false] }); T.beginSide(); Su.isoCheck(1); for (const _ of AI.aiTurn(0)); T.endSide(); const cut = S.live(1).filter(u => X.supd[1][u.h] > 1e8); assert.ok(cut.length > 0); assert.ok(cut.every(u => u.iso === 1)); Su.isoCheck(1); assert.ok(cut.every(u => u.iso === 1));
+});

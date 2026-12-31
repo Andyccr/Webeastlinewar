@@ -1,4 +1,4 @@
-@font-face{font-family:"Sef Serif";src:url(../assets/fonts/sef-serif.woff2?v=5ef5229a) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Sef Serif";src:url(../assets/fonts/sef-serif.woff2?v=5f92b6b6) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Barlow Condensed";src:url(../assets/fonts/barlow-condensed-latin-500-normal.woff2?v=a9c31958) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"Barlow Condensed";src:url(../assets/fonts/barlow-condensed-latin-600-normal.woff2?v=68b044f0) format("woff2");font-weight:600;font-display:swap}
 :root{--bg:#1a1c16;--p1:#21241c;--p2:#2a2e24;--p3:#363b2e;--ln:#424838;--tx:#ebe5d3;--mu:#a9a992;--am:#e5ad43;--ax:#93a39f;--so:#d9694d;--ok:#8db36a;--bad:#ee6a4c;--paper:#e7dec3;--ink:#26231a;
@@ -80,7 +80,7 @@ b,strong{font-weight:600}.n{font-family:var(--num);font-weight:600;font-variant-
 .bdg{display:block}
 @media(max-width:1180px){#game{grid-template-columns:60px 1fr 300px}#top .hide1{display:none}}
 @media(max-width:860px){#game{grid-template:48px minmax(0,1fr) 40% 54px/minmax(0,1fr)}#top{grid-area:1/1/2/2;overflow-x:auto;scrollbar-width:none}#top .ttl,#top .hide1,#top .hide2{display:none}#top .cell{padding:0 9px}#top .end{height:36px;padding:0 13px;position:sticky;right:0}#mapbox,#dock,#modebar,#banner{grid-area:2/1/3/2}#coach{grid-area:3/1/4/2;width:auto;align-self:stretch;justify-self:stretch;margin:0}#side{grid-area:3/1/4/2;border-left:0;border-top:1px solid #0e100b}#rail{grid-area:4/1/5/2;display:flex;overflow-x:auto;padding:0;border-right:0;border-top:1px solid #0e100b}#rail button{min-width:58px;padding:6px 0}#minibox{display:none}#dock{margin:6px}#layers{grid-template-columns:repeat(4,auto)}#modebar{margin-top:6px;padding:3px}#modebar kbd,#modebar .hint{display:none}#modebar button{padding:3px 8px}
-#menu .in{grid-template-columns:minmax(0,1fr);padding:26px 18px;gap:20px}#menu .hd{flex-direction:column}#menu .hd .row{padding:0}.brief{position:static}.scl button{grid-template-columns:86px 1fr;}.scl button .sz{display:none}.two{grid-template-columns:minmax(0,1fr)}.scrim{padding:0}.win{height:100%;width:100%}.win .bd{padding:12px;flex:1}.odds .big{font-size:36px}}
+#menu .in{grid-template-columns:minmax(0,1fr);padding:26px 18px;gap:20px}#menu .hd{flex-direction:column}#menu .hd .row{padding:0}.brief{position:static}#menu .in{padding-bottom:calc(84px + env(safe-area-inset-bottom))}#menu .brief .go{position:fixed;left:0;right:0;bottom:0;margin:0;width:100%;border-radius:0;padding:14px 0 calc(14px + env(safe-area-inset-bottom));z-index:3;box-shadow:0 -6px 24px #000a}#toasts{bottom:calc(72px + env(safe-area-inset-bottom))}.scl button{grid-template-columns:86px 1fr;}.scl button .sz{display:none}.two{grid-template-columns:minmax(0,1fr)}.scrim{padding:0}.win{height:100%;width:100%}.win .bd{padding:12px;flex:1}.odds .big{font-size:36px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 
 /* 战争意志 */

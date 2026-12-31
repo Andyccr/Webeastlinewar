@@ -87,6 +87,16 @@ export function brief(s = me()) {
   if (ap >= 60) { const th = offers(s).some(x => x.open && x.left > 0 && x.ap <= ap); o.push([ap >= 250 ? 1 : 0, ap >= 250 ? `行政点有 ${ap}，超过 300 就会浪费${th ? `，可以从${FROM[s]}抽调部队` : ''}` : `有 ${ap} 行政点未使用，可以${th ? `从${FROM[s]}抽调、` : ''}换将或组建部队`, -1, 'win:rein']); }
   const adm = x => /^win:(rein|prod)/.test(x[3] || ''), by = L => L.sort((a, b) => b[0] - a[0]); return [...by(o.filter(x => !adm(x))).slice(0, 7), ...by(o.filter(adm)).slice(0, 2)]; // 后方事务单独留位置，免得被前线消息挤掉
 }
+// ---------- 参谋部执行结果 ----------
+/** 执行前的底数 */
+export const snap = () => { const s = V.me; return { b: new Set(G.battles.filter(b => b.t === G.turn).map(b => b.id)), c: new Map(M.cities.map(c => [c.id, G.own[c.h]])), iso: new Set(S.divs(1 - s).filter(u => u.iso).map(u => u.id)) }; };
+export function did(p, t) {
+  const s = V.me, B = G.battles.filter(b => b.t === G.turn && b.s === s && !p.b.has(b.id)), win = B.filter(b => b.win).length, sum = k => B.reduce((a, b) => a + b[k].men, 0);
+  const C = M.cities.filter(c => p.c.get(c.id) !== s && G.own[c.h] === s && S.active(c.h) && (c.vp >= 2 || c.pop >= 1)).sort((a, b) => b.vp - a.vp), I = S.divs(1 - s).filter(u => u.iso && !p.iso.has(u.id) && det(u.h) >= 1), O = S.divs(s).filter(u => u.iso);
+  const W0 = B.slice().sort((a, b) => a.win - b.win || b.aL.men - a.aL.men).slice(0, 4), g = (n, L, k) => L.length ? `<p><span class="${k}">${n}</span>　${L}</p>` : '', btn = (h, x) => `<button class="sm" data-a="goto:${h}">${esc(x)}</button>`;
+  open('did', () => ({ t, w: 640, h: `${kv([['发起进攻', B.length], ['攻克', win], ['我方损失', B.length ? wan(sum('aL')) : '无', 'bad'], ['敌方损失约', B.length ? wan(sum('dL')) : '无', 'ok']])}${g('占领', C.slice(0, 8).map(c => btn(c.h, c.n)).join(' '), 'ok')}${g(`新切断敌军 ${I.length} 个单位`, I.length ? btn(I[0].h, '查看') : '', 'ok')}${g(`我方还有 ${O.length} 个单位被围`, O.length ? btn(O[0].h, '查看') : '', 'bad')}
+  ${B.length ? `<h3 class="sec">最值得看的战斗</h3><div class="brf">${W0.map(b => `<span><button class="p${b.win ? 1 : 3}" data-a="goto:${b.h}">${esc(b.pl)}：${b.win ? '攻克' : '没有攻下'}，我方损失 ${wan(b.aL.men)}人</button><button data-a="batrep:${b.id}">战报</button></span>`).join('')}</div>` : '<p class="mu">没有发起进攻，部队只作了调动和布防。</p>'}`, f: '<button data-a="end">结束本周</button><button class="pri" data-a="close">检查部署</button>' }));
+}
 // ---------- 战略抉择 ----------
 const fxs = F => F.length ? F.map(f => { const [t, ok] = fxText(f); return `<span class="${ok ? 'ok' : 'bad'}">${t}</span>`; }).join('') : '<span class="mu">维持原计划，没有额外影响</span>';
 const left = c => { const n = daysLeft(c); return n > 1 ? `${n} 周内决定` : '本周必须决定'; };
@@ -107,7 +117,7 @@ function rep() {
   const tb = st.rep || 'key', nr = raids(s).length, foot = `${replayBtn()}<button class="pri" data-a="close">开始部署</button>`, bar3 = tabs('rep', [['key', '要点'], ['foe', `敌方进攻 ${nr}`], ['log', '后勤与大事']], tb), title = `${D(S.dateOf(G.turn))}　周报`;
   if (tb === 'foe') return { t: title, w: 860, h: bar3 + (raidBox(s) || '<p class="mu">上周敌方没有进攻。</p>'), f: foot };
   const loss = (x, k) => x ? x[k].loss : 0; const w = [loss(a, k) - loss(b, k), loss(a, o) - loss(b, o)]; const cur = S.divs(s);
-  if (tb === 'key') return { t: title, w: 860, h: `${bar3}${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周我方损失', a ? wan(w[0]) : '无', 'bad'], ['上周敌方损失（估计）', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
+  if (tb === 'key') return { t: title, w: 860, h: `${bar3}${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周损失', a ? wan(w[0]) : '无', 'bad'], ['敌方损失约', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
   ${conq() && G.ev.w ? `<div class="two" style="margin-bottom:12px">${[0, 1].map(z => { const p = h.at(-2)?.w?.[z], d = p == null ? 0 : Math.round(G.ev.w[z]) - p; return `<div class="${z ? 'so' : 'ax'}"><b>${S.sname[z]}战争意志 ${N(Math.round(G.ev.w[z]))}</b>${d ? ` <span class="${d < 0 ? 'bad' : 'ok'}">${d > 0 ? '+' : ''}${d}</span>` : ''}<div class="wbar s${z}"><i style="width:${G.ev.w[z]}%"></i><em style="left:${FALL}%"></em></div></div>`; }).join('')}</div>` : ''}
   ${choiceBox()}${goalBox()}${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a, out, far]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>${out ? `<button class="pri" data-a="breakout:${out.join(':')}">合力突围</button>` : ''}${far ? '<button data-a="tidy">就近改隶</button>' : ''}</span>`).join('')}</div>` : '')(brief())}`, f: foot };
   return { t: title, w: 860, h: `${bar3}

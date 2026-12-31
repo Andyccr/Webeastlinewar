@@ -118,7 +118,7 @@ export function* runArmies(s, qs, { rest = false, ok = () => true, style = 1 } =
     }
     FORCE = null; GOAL = -1; if (rest) { const L = S.divs(s).filter(u => !done.has(u.id) && ok(u)); if (L.length) { ONLY = new Set(L.map(u => u.id)); ONLY.rest = 1; yield* aiTurn(s, { air: false }); } }
   } finally { ONLY = FORCE = null; GOAL = -1; Object.assign(W[s], w0); }
-  hqMoves(s, false);
+  hqMoves(s, false); isoCheck(1 - s); isoCheck(s, 1); // 让结果窗口和地图马上反映包围情况
 }
 /** 机动：先上铁路，其余行军，避开敌军控制区 */
 function* march(s, L, to) {

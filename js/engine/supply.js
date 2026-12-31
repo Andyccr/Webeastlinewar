@@ -67,10 +67,11 @@ export function field(s, src) {
   return { D, O };
 }
 export function supplyMap(s) { const dp = depots(s); return field(s, new Map([...dp].map(([h, d]) => [h, 0]))); }
-/** keep：只刷新是否被围，不增加已被围的周数（回合中途使用） */
+/** 新被围的算第 1 周，到它自己下一次行动时仍是第 1 周，同一周查多少次都一样。
+    keep：只刷新是否被围，不增加已被围的周数（回合中途使用） */
 export function isoCheck(s, keep) {
   const { D } = supplyMap(s); X.supd = X.supd || [null, null]; X.supd[s] = D;
-  for (const u of S.live(s)) { const cut = D[u.h] > 1e8; if (cut && keep && u.iso) continue; if (cut) u.iso = (u.iso || 0) + (u.isoT === G.turn ? 0 : 1); else u.iso = 0; u.isoT = G.turn; }
+  for (const u of S.live(s)) { const cut = D[u.h] > 1e8; if (cut && keep && u.iso) continue; if (!cut) { u.iso = 0; u.isoT = G.turn; } else if (!u.iso) { u.iso = 1; u.isoT = s === 0 && G.side !== s ? G.turn + 1 : G.turn; } else if (u.isoT !== G.turn + 1) { u.iso += u.isoT === G.turn ? 0 : 1; u.isoT = G.turn; } }
   return D;
 }
 /** 后路狭窄程度：从与补给站相连的安全纵深出发，沿己方控制区要走多少格。突出部的瓶颈越窄、陷得越深，数值越大；-1 为不相连 */

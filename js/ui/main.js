@@ -14,6 +14,7 @@ import { network, isoCheck } from '../engine/supply.js';
 import { beginSide, endSide, fdist, continueConquest, makePeace } from '../engine/turn.js';
 import { aiTurn, runArmies, breakoutBy } from '../engine/ai.js';
 import { may } from '../engine/cmd.js';
+import { pending, daysLeft } from '../engine/choice.js';
 import { digs, digWhy, digLeft, plan as planDig, trace, DIG } from '../engine/works.js';
 import { armies, order, rosters, strays, LMAX } from '../engine/army.js';
 import * as Net from '../net/room.js';
@@ -254,7 +255,8 @@ function bindInput() {
 // ---------- 回合推进 ----------
 function endTurn() {
   if (!guard()) return; const w = who(), D = S.divs(V.me).filter(u => may(u, w)), n = D.filter(u => u.mp >= 8 && !u.moved && !u.hd && u.mt == null && u.st === 0 && !TOE[u.t].stat && X.fdist[V.me][u.h] <= 1).length, R = rosters(V.me), q = armies(V.me).filter(q => may(q, w) && order(q) !== 'free' && (R.get(q.id) || []).some(u => !u.moved && u.mp >= 8 && u.st < 2)).length; const go = () => { closeAll(); if (Net.R) { V.sel = []; Net.done(true); netPhase(); } else finishSide(run); }, team = Net.R && Net.mates(V.me).filter(x => x.on).length > 1;
-  confirmBox('结束本周', (q ? `有 ${q} 个集团军的任务还没有执行完。` : n ? `前线还有 ${n} 个单位没有行动。` : '') + (team ? '等己方所有玩家都完成后，主动权才会交给对方。' : '没有移动的部队会构筑工事、恢复疲劳。确定把主动权交给对方吗？'), go, '结束本周', 'pri', q ? ['先执行任务', async () => { if (await staff({ ids: null }, '参谋部执行任务中')) go(); }] : n >= 10 ? ['先交给参谋部', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }] : null);
+  const sd = V.staffed === G.turn + '|' + G.side, ch = pending(V.me).filter(c => daysLeft(c) <= 1);
+  confirmBox('结束本周', (ch.length ? `<span class="am">“${ch[0].n}”还没有决定，过了本周就按史实办理。</span><br>` : '') + (q ? `有 ${q} 个集团军的任务还没有执行完。` : n && !sd ? `前线还有 ${n} 个单位没有行动。` : '') + (team ? '等己方所有玩家都完成后，主动权才会交给对方。' : '没有移动的部队会构筑工事、恢复疲劳。确定把主动权交给对方吗？'), go, '结束本周', 'pri', q ? ['先执行任务', async () => { if (await staff({ ids: null }, '参谋部执行任务中')) go(); }] : n >= 10 && !sd ? ['先交给参谋部', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) staffDone('参谋部行动结果', '参谋部已安排完毕，请检查后结束本周'); }] : null);
 }
 const who = V.who = () => ({ s: V.me, p: Net.R ? Net.R.me : null });
 async function finishSide(id) { $('#toasts').replaceChildren();
@@ -264,12 +266,16 @@ async function finishSide(id) { $('#toasts').replaceChildren();
 function finish() { V.busy = false; after(); refresh(); autosave(); if (Net.R) { Net.phase({ k: 'over', t: G.turn, s: G.side }); return netPhase(); } W.show('vic'); sfx('turn'); }
 /** 让参谋部代为行动。ids 为集团军编号，null 表示全部有任务的集团军；rest 时连同其余部队 */
 async function staff(o, label) {
-  if (!guard()) return false; o = { ...o, style: V.opt.style }; const id = run, s = V.me; V.undo = []; V.sel = [];
+  if (!guard()) return false; const p0 = W.snap(), t0 = G.turn, rest = o.rest; try { return await staff0(o, label); } finally { if (G.turn === t0 && rest) V.staffed = t0 + '|' + G.side; V.snap = p0; }
+}
+/** 交给参谋部后报告结果；新手引导期间只提示一句 */
+function staffDone(t, m) { $('#coach').hidden ? W.did(V.snap, t) : toast(m); }
+async function staff0(o, label) { o = { ...o, style: V.opt.style }; const id = run, s = V.me; V.undo = []; V.sel = [];
   if (Net.R && !Net.R.host) { V.wait = 1; Net.ask({ t: 'exec', ...o }); const t0 = Date.now(); while (id === run && V.wait && Date.now() - t0 < 180000) await wait(100); V.wait = 0; return id === run; }
   if (Net.R) await netExec(Net.me(), o); else { await playAI(id, s, staffGen(s, who(), o), label); if (id !== run) return false; V.busy = false; $('#banner').hidden = true; } if (id !== run) return false; after(); refresh(); touch(); return true;
 }
 const staffGen = (s, w, o) => o.out ? breakoutBy(s, o.out, u => may(u, w)) : runArmies(s, armies(s).filter(q => may(q, w) && (!o.ids || o.ids.includes(q.id))), { rest: !!o.rest, style: [0, 1, 2].includes(o.style) ? o.style : 1, ok: u => may(u, w) && u.mt == null && !u.hd });
-async function runArmy(id) { closeAll(); if (await staff({ ids: id ? [id] : null }, '参谋部执行任务中')) toast(id ? `${S.U(id)?.n || '集团军'}的任务已执行` : '集团军任务已执行'); }
+async function runArmy(id) { closeAll(); if (await staff({ ids: id ? [id] : null }, '参谋部执行任务中')) staffDone('任务执行结果', id ? `${S.U(id)?.n || '集团军'}的任务已执行` : '集团军任务已执行'); }
 /** 包围圈里的部队合力突围。不点名时取选中部队所在的整个包围圈 */
 function breakOut(L) {
   if (!guard()) return; let ids = [].concat(L ?? []).map(Number).filter(Boolean);
@@ -286,7 +292,7 @@ act.tidy = () => {
   if (!guard()) return; const L = strays(V.me, u => may(u, who())), ap = Math.floor(G.pool[V.me].ap), n = Math.min(L.length, ap); if (!L.length) return toast('没有需要改隶的部队'); if (!n) return toast('行政点不足', 1);
   confirmBox('就近改隶', `${L.length} 个单位离上级司令部太远，或者上级指挥的单位过多，指挥官照顾不过来。把${n < L.length ? `其中 ${n} 个` : '它们'}改隶到附近有余力的司令部，共用 ${n} 行政点（现有 ${ap}）。空闲的司令部会移到前线接手，集团军的编组会随之变化。`, async () => { closeAll(); const r = await V.do('tidy', []); if (!r.err) toast(`${r.n} 个单位已改隶`); }, '改隶');
 };
-function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。<br><span id="stylepick" style="display:block;margin-top:10px">' + stylePick() + '</span>', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) toast('参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
+function deleg() { if (!guard()) return; confirmBox('参谋代行', '参谋部会先执行各集团军的任务，再安排其余部队的进攻、机动和布防。已经用掉机动力的部队不受影响。完成后你仍可调整，但不能撤销。<br><span id="stylepick" style="display:block;margin-top:10px">' + stylePick() + '</span>', async () => { closeAll(); if (await staff({ ids: null, rest: 1 }, '参谋部代行中')) staffDone('参谋部行动结果', '参谋部已安排完毕，请检查后结束本周'); }, '交给参谋部'); }
 async function aiPlay(id) {
   await playAI(id, G.side, aiTurn(G.side), `${S.sname[G.side]}行动中`); if (id !== run) return;
   $('#banner').hidden = true; endSide(); if (G.over) return finish(); beginSide(); after(); if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
