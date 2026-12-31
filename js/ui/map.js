@@ -11,6 +11,7 @@ import { vp } from '../engine/turn.js';
 import { armies, armyOf, rosters, order, center as mid, prep, ORD } from '../engine/army.js';
 import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
+import { beaches } from '../engine/sea.js';
 import { ready, resRange } from '../engine/reserve.js';
 import { targets, chances, grade, GCOL, rt, risks, peril, PNAME } from './odds.js';
 
@@ -236,7 +237,9 @@ function drawOne(c, u, x, y, z, Z, d, sel, under) {
 }
 export function plane(c, x, y, r, col, on) { c.save(); c.translate(x, y); c.fillStyle = on ? '#e8b64a' : '#f3ebd2'; c.beginPath(); c.arc(0, 0, r * 1.25, 0, 7); c.fill(); c.strokeStyle = col; c.lineWidth = Math.max(1, r * .16); c.stroke(); c.fillStyle = col; c.beginPath(); c.moveTo(0, -r); c.lineTo(r * .16, -r * .2); c.lineTo(r, r * .18); c.lineTo(r, r * .38); c.lineTo(r * .16, r * .2); c.lineTo(r * .1, r * .66); c.lineTo(r * .36, r * .86); c.lineTo(-r * .36, r * .86); c.lineTo(-r * .1, r * .66); c.lineTo(-r * .16, r * .2); c.lineTo(-r, r * .38); c.lineTo(-r, r * .18); c.lineTo(-r * .16, -r * .2); c.closePath(); c.fill(); c.restore(); }
 function drawOver() { // 兵牌之下：可达范围、补给站
-  const c = cx, hw = 25 * view.z, R = V.mode === 'rail' ? V.rail : V.reach;
+  const c = cx, hw = 25 * view.z, R = V.mode === 'rail' ? V.rail : V.mode === 'sea' ? null : V.reach;
+  if (V.mode === 'sea' && V.sea && !V.busy) for (const [k, f, st] of [['land', 'rgba(224,120,40,.38)', '#e8862e'], ['port', 'rgba(92,170,214,.4)', '#2f7fae']]) { c.beginPath(); for (const [i, t] of V.sea) if (t.k === k) hexPath(c, i, .95); c.fillStyle = f; c.fill(); c.strokeStyle = st; c.lineWidth = Math.max(1.6, hw * .05); c.stroke(); }
+  if (hw > 6) { const B = beaches(V.me); if (B.length) { c.beginPath(); for (const b of B) hexPath(c, b.h, .84); c.strokeStyle = '#6fc3ea'; c.lineWidth = Math.max(2, hw * .07); c.stroke(); } }
   if (R && !V.busy) { const set = new Set(R.keys()); c.beginPath(); for (const i of set) hexPath(c, i, 1.01); c.fillStyle = V.mode === 'rail' ? 'rgba(92,170,214,.26)' : 'rgba(255,212,96,.24)'; c.fill(); c.beginPath(); for (const i of set) for (let d = 0; d < 6; d++) if (!set.has(M.nb[i * 6 + d])) edge(c, i, d); c.lineCap = 'round'; c.strokeStyle = V.mode === 'rail' ? 'rgba(40,110,150,.95)' : 'rgba(188,120,14,.95)'; c.lineWidth = Math.max(1.4, hw * .04); c.stroke(); }
   if (V.mode === 'move' && !V.busy && V.sel.length) { const us = selUnits().filter(u => u.t !== 'hq'); if (us.length) { const E = new Set(); for (const u of us) for (const j of S.nb(u.h)) if (S.enemyAt(j, V.me)) E.add(j); c.beginPath(); for (const i of E) hexPath(c, i, .94); c.fillStyle = 'rgba(214,50,28,.26)'; c.fill(); c.strokeStyle = '#d63a20'; c.lineWidth = Math.max(1.6, hw * .05); c.stroke(); } }
   // 在修的工事画虚线框，正在划的一段画实一些

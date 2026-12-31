@@ -14,6 +14,7 @@ import { fdist, evacuate, mergeCorps, changeLeader, leaderCost, reassign, buildU
 import { suggest, dutyOk } from './ai.js';
 import { plan, dig, undig } from './works.js';
 import { pick } from './choice.js';
+import { seaMove } from './sea.js';
 import { request, delay } from './theater.js';
 import { FOC, mobOn, setFoc } from './mob.js';
 import { armyOf, isArmy, setOrder, makeArmy, joinArmy, mergeArmy, strays, regroup } from './army.js';
@@ -31,6 +32,7 @@ const C = {
     const R = reach(us); if (!R.has(h)) return E('机动力不足，到不了那里'); if (!canStack(h, us)) return E('目的地堆叠超过 6 点，放不下'); const from = us[0].h, r = moveStack(us, h, R); if (!r) return E('无法移动'); clearPlan(us); if (r.took && us.some(u => u.t !== 'hq')) isoCheck(1 - w.s); return { path: r.path, took: r.took, from };
   },
   rail([ids, h], w) { const us = units(ids, w); if (!us.length || us.length !== ids.length) return E(NOT); if (us.some(u => u.h !== us[0].h || u.st === 3)) return E('无法装车'); const r = railMove(us, h); if (!r.err) clearPlan(us); return r; },
+  sea([ids, h], w) { const us = units(ids, w); if (!us.length || us.length !== ids.length) return E(NOT); if (!hx(h)) return E('无效目标'); const r = seaMove(us, h); if (!r.err) { clearPlan(us); isoCheck(1 - w.s); isoCheck(w.s); } return r; },
   march([ids, h], w) {
     const us = units(ids, w); if (!us.length || us.length !== ids.length) return E(NOT); if (h == null) { for (const u of us) delete u.mt; return {}; } if (!hx(h) || us.some(u => u.h !== us[0].h || u.st >= 2 || TOE[u.t]?.stat)) return E('这支部队不能行军'); if (us[0].h === h) return E('已经在那里了');
     if (G.own[h] !== w.s || X.zoc[1 - w.s][h]) return E('行军目的地要选己方后方，不能紧挨敌军'); const L = route(us, h); if (!L) return E('没有安全的路线通到那里'); const mp = Math.max(1, Math.min(...us.map(u => u.mpm))), left = Math.min(...us.map(u => u.mp)); clearPlan(us); for (const u of us) u.mt = h; const from = us[0].h, r = advance(us);

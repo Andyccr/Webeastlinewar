@@ -12,6 +12,7 @@ import * as S from './state.js';
 import { G, X, rng, log, ym, place, setSt, removeUnit, loadRein } from './state.js';
 import { calcMP, sweepControl, capture } from './move.js';
 import { digStep, digs } from './works.js';
+import { seaStep } from './sea.js';
 import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots } from './supply.js';
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
@@ -101,7 +102,7 @@ function events() {
     G.ev.rom = G.turn; quitNation('R', '罗马尼亚倒戈，退出轴心国阵营'); const i = G.air.findIndex(a => a.k === 'RAF'); if (i >= 0) G.air.splice(i, 1);
     for (let h = 0; h < M.N; h++) if ((M.cty[h] === 'R' || M.cty[h] === 'B') && G.own[h] === 0 && !S.at(h).length && !X.zoc[0][h] && rng.p(M.cty[h] === 'B' ? 1 : .6)) { G.own[h] = 1; if (M.rail[h]) G.rail[h] = Math.max(G.rail[h], .5); }
   }
-  if (!G.ev.fin && ((y >= '4409' && own('vyborg') === 1) || (y >= '4403' && own('narva') === 1 && own('vyborg') === 1) || (y >= '4409' && own('tallinn') === 1) || (y >= '4410' && own('leningrad') === 1))) { G.ev.fin = G.turn; quitNation('F', '芬兰与苏联签订停战协定'); for (let h = 0; h < M.N; h++) if (M.cty[h] === 'F') G.own[h] = 1; }
+  if (!G.ev.fin && ((y >= '4409' && own('vyborg') === 1) || (y >= '4403' && own('narva') === 1 && own('vyborg') === 1) || (y >= '4409' && own('tallinn') === 1) || (y >= '4410' && own('leningrad') === 1))) { G.ev.fin = G.turn; quitNation('F', '芬兰与苏联签订停战协定'); for (let h = 0; h < M.N; h++) if (M.cty[h] === 'F' && !S.at(h).some(u => u.s === 0)) G.own[h] = 1; }
   if (!G.ev.ita && (y >= '4309')) { G.ev.ita = G.turn; if (S.live(0).some(u => u.c === 'I')) quitNation('I', '意大利投降，剩余意军撤出东线'); }
   if (!G.ev.ita2 && y === '4303') { G.ev.ita2 = 1; if (S.live(0).some(u => u.c === 'I')) { quitNation('I', '意大利第8集团军残部撤回本土'); } }
   if (G.ev.finOn == null && G.date0 === '1941-06-22' && G.turn >= 2) { G.ev.finOn = 1; for (const u of G.u) if (u.c === 'F' && u.st === 3) setSt(u, 0); if (!G.box) log('event', 0, '芬兰参战，卡累利阿地峡爆发战斗'); }
@@ -156,7 +157,7 @@ export function beginSide() {
   if (!(G.turn === 1)) {
     if (s === 0) partisans(); production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
   } else { network(s); if (s === 1) { R.sup = supplyPhase(s); R.rep = { men: 0, tk: 0 }; if (G.date0 === '1941-06-22') reinforce(s); } else { isoCheck(0); G.pool[0].railcap = 110; for (const [h, rd] of depots(0)) G.dep[0][h] = { st: 1500, p: 2, rd, in: 0, dem: 0 }; } }
-  choiceStep(s); forts(s); digStep(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
+  seaStep(s); choiceStep(s); forts(s); digStep(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
   const w = G.wx;
   for (const u of S.live(s)) {
     if (u.t === 'hq') { u.mpm = u.mp = calcMP(u); continue; }

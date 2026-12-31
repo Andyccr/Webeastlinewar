@@ -8,6 +8,7 @@ import { SCEN } from '../data/scen.js';
 import * as S from './state.js';
 import { log, G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
 import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
+import { aiSea } from './sea.js';
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
 import { aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.js';
 import { autoAir, relocate } from './air.js';
@@ -18,7 +19,7 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
-const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1 };
+const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1, sea: 4, evac: 1.3 };
 export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, dig: 4, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10, dig: 4 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 /** 城市在本剧本里值多少胜利点 */
@@ -64,7 +65,7 @@ function cutValue(s, extra, dp) {
   for (let i = 0; i < n; i++) { const x = qu[i]; if ((Z[x] || z2[x] & 1) && !Ze[x] && !(z2[x] & 2)) continue; for (let d = 0; d < 6; d++) { const j = nb[x * 6 + d]; if (j < 0 || ck[j] || !M.land[j] || G.own[j] !== es) continue; const A = X.at.get(j); let own = false; if (A) for (let k = 0; k < A.length; k++) if (A[k].s === s) { own = true; break; } if (!own) { ck[j] = 1; qu[n++] = j; } } }
   let v = 0; for (const u of S.divs(es)) if (ck[u.h] !== 1 && !u.iso) v += 1 + cv(u, 'd'); return v;
 }
-const good = u => u.t !== 'hq' && u.st < 2 && u.mp > 2 && !TOE[u.t].stat;
+const good = u => u.t !== 'hq' && u.st < 2 && u.mp > 2 && !u.sl && !TOE[u.t].stat;
 const isM = u => TOE[u.t].mob === 'mot';
 
 export function* aiTurn(s, opt = {}) {
@@ -88,6 +89,7 @@ export function* aiTurn(s, opt = {}) {
     }
     if (!any) break;
   } };
+  if (!ONLY && W[s].sea) yield* aiSea(s, { good, pts, foeA: enD, W: W[s], rail: (u, h) => u.mp >= u.mpm * .5 && railReach(u.h, s).has(h) && canStack(h, [u]) && !!railMove([u], h).ok });
   yield* assault(0, 4, P.att);
   // ---- 2. 装甲穿插 ----
   if (E >= .8) yield* grab(s, E);

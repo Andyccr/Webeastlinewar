@@ -206,3 +206,14 @@ test('日常事务代管：只做勾选的事，不勾不动，局部剧本不�
   assert.ok(!Cmd.run('duty', ['ev', 1], w).err); assert.ok(Cmd.run('duty', ['zz', 1], w).err); T.endSide(); assert.ok(M.cities.some(c => g.city[c.id].ev > 0)); assert.equal(g.pool[1].ap, 200); assert.ok(g.log.some(l => l.s === 1 && /参谋部代管/.test(l.m)));
   S.newGame('kursk', { seed: 4, human: [true, false] }); T.beginSide(); assert.ok(Cmd.run('duty', ['bd', 1], { s: 0, p: null }).err); assert.ok(!Cmd.run('duty', ['dig', 1], { s: 0, p: null }).err);
 });
+test('海运与登陆：装船条件、运到港口、抢滩、滩头补给与到期', async () => {
+  const T = await import('../js/engine/turn.js'), Sea = await import('../js/engine/sea.js'), Su = await import('../js/engine/supply.js'); S.newGame('blau', { seed: 6, human: [true, true] }); T.beginSide(); T.endSide(); T.beginSide(); const G = S.G, w = { s: 1, p: null }; assert.equal(G.side, 1);
+  assert.equal(Sea.portSea(M.city.memel.h), 1); assert.equal(Sea.portSea(M.city.novorossiysk.h), 2); assert.equal(Sea.portSea(M.city.moscow.h), 0); assert.equal(Sea.portSea(M.city.taganrog.h), 0);
+  const P = M.city.novorossiysk.h, Q = M.city.tuapse.h, inf = S.divs(1).filter(u => u.t === 'sr42' && S.pct(u) > .5 && !u.iso); for (const u of S.at(P).slice()) S.place(u, inf[9].h === P ? inf[8].h : inf[9].h); for (const u of S.at(Q).slice()) S.place(u, M.city.moscow.h);
+  const u = inf[0], v = inf[1]; for (const x of [u, v]) { S.place(x, P); x.mp = x.mpm; x.sup = 100; } G.wx.fill(0); G.pool[1].ap = 100; const m0 = S.men(v);
+  assert.ok(!Cmd.run('sea', [[v.id], Q], w).err); assert.equal(v.h, Q); assert.ok(S.men(v) > m0 * .97); assert.ok(Cmd.run('sea', [[v.id], P], w).err, '机动力不够不能马上再装船'); assert.equal(G.pool[1].ap, 100);
+  const R = Sea.seaReach([u]), L = [...R].filter(x => x[1].k === 'land').map(x => x[0]); assert.ok(L.length); assert.ok(L.every(h => G.own[h] === 0 && S.nb(h).some(j => M.ter[j] === 0))); assert.ok(!L.includes(M.city.sevastopol.h) || M.city.sevastopol.pop < 2);
+  const t = L.find(h => !S.enemyAt(h, 1) && !M.cityAt.has(h)), a = S.men(u); assert.ok(!Cmd.run('sea', [[u.id], t], w).err); assert.equal(u.h, t); assert.equal(G.own[t], 1); assert.ok(S.men(u) < a); assert.equal(G.pool[1].ap, 100 - Sea.LAP); assert.equal(Sea.landWait(1, 2), Sea.LCD); assert.equal(u.iso, 0);
+  assert.equal(Su.depots(1).get(t), -1); G.turn += Sea.BEACH + 1; assert.equal(Sea.beaches(1).length, 0); Su.isoCheck(1); assert.ok(u.iso >= 1); Sea.seaStep(1); assert.ok(!G.bh); assert.ok(Cmd.run('sea', [[u.id], Q], w).err);
+  S.newGame('kursk', { seed: 1 }); assert.ok(Sea.boardWhy(S.divs(0).slice(0, 1)));
+});

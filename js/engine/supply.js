@@ -10,6 +10,7 @@ import { attrit } from './combat.js';
 import { armyOf, order } from './army.js';
 import { captured, oil } from './conquest.js';
 import { mobMul, mobStep } from './mob.js';
+import { beaches } from './sea.js';
 
 const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
 /** 城市是否成了孤城：连着的己方土地不到 12 格 */
@@ -32,7 +33,7 @@ export const autoP = q => !q.m && (q.au || q.p === 2);
 /** 运力不够分时的权重：手动定为高或急的补给站先拿到物资 */
 export const heft = q => autoP(q) ? 1 : PRI[q.p];
 export const PRI = [0, .5, 1, 1.6, 2.4];
-export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 15000 + (c ? Math.min(12, c.pop) * 2000 : 0); if (rd === -1) b = c.id === 'leningrad' ? 13000 : 6500; else b *= Math.max(.35, 1 - rd / 210); return b * (1 + EXP * (G.dep[s]?.[h]?.x || 0)); }
+export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 15000 + (c ? Math.min(12, c.pop) * 2000 : 0); if (rd === -1) b = !c ? 2600 : c.id === 'leningrad' ? 13000 : 6500; else b *= Math.max(.35, 1 - rd / 210); return b * (1 + EXP * (G.dep[s]?.[h]?.x || 0)); }
 /** 扩建补给站：花行政点，两周后每级多收四成物资，最多三级；城市丢了就没了 */
 export const EXP = .4, XMAX = 3, XWEEKS = 2, expCost = q => 12 + 8 * (q.x || 0);
 export function expWhy(s, h) {
@@ -50,6 +51,7 @@ export function depots(s, net = network(s)) {
   const o = new Map();
   for (const [h, d] of net) if (M.cityAt.has(h) || G.dep[s][h]) o.set(h, d);
   for (const c of M.cities) if (c.f.includes('p') && !AZOV.has(c.id) && G.own[c.h] === s && !o.has(c.h) && S.active(c.h) && !(s === 0 && c.id === 'kronstadt')) o.set(c.h, -1);
+  for (const b of beaches(s)) if (!o.has(b.h)) o.set(b.h, -1);
   if (s === 1 && G.own[M.city.leningrad.h] === 1 && S.active(M.city.leningrad.h) && !net.has(M.city.leningrad.h)) o.set(M.city.leningrad.h, -1);
   return o;
 }
