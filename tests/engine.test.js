@@ -217,3 +217,8 @@ test('海运与登陆：装船条件、运到港口、抢滩、滩头补给与�
   assert.equal(Su.depots(1).get(t), -1); G.turn += Sea.BEACH + 1; assert.equal(Sea.beaches(1).length, 0); Su.isoCheck(1); assert.ok(u.iso >= 1); Sea.seaStep(1); assert.ok(!G.bh); assert.ok(Cmd.run('sea', [[u.id], Q], w).err);
   S.newGame('kursk', { seed: 1 }); assert.ok(Sea.boardWhy(S.divs(0).slice(0, 1)));
 });
+test('天气预报：概率与实际抽取一致', async () => {
+  const T = await import('../js/engine/turn.js'); S.newGame('typh', { seed: 8 }); const G = S.G; G.turn = 3; const w0 = G.wx.slice(), P = [1, 2].map(n => [0, 1, 2, 3, 4].map(z => T.outlook(z, n))), n = 6000, C = P.map(p => p.map(() => [0, 0, 0, 0, 0]));
+  for (let i = 0; i < n; i++) { G.wx = w0.slice(); G.turn = 3; for (const k of [0, 1]) { G.turn++; T.weather(); G.wx.forEach((w, z) => C[k][z][w]++); } }
+  P.forEach((p, k) => p.forEach((v, z) => { assert.ok(Math.abs(v.reduce((a, b) => a + b, 0) - 1) < 1e-9); v.forEach((x, w) => assert.ok(Math.abs(x - C[k][z][w] / n) < .03, `${k} ${z} ${w} ${x} ${C[k][z][w] / n}`)); }));
+});

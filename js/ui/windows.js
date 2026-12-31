@@ -12,7 +12,8 @@ import { estimate, canAttack, atkCost, riverMul } from '../engine/combat.js';
 import { digs, digLeft, DIG, DNUM } from '../engine/works.js';
 import { depotCap, prodRates, popCap, neck } from '../engine/supply.js';
 import { total, indCap, dirText } from '../engine/air.js';
-import { vp, LVN, leaderCost } from '../engine/turn.js';
+import { vp, LVN, leaderCost, outlook } from '../engine/turn.js';
+import { exposed } from '../engine/sea.js';
 import { conq, will, keyCities, oil, captured, FALL } from '../engine/conquest.js';
 import { compare, diffText, events } from '../engine/annals.js';
 import { NOTE } from '../data/history.js';
@@ -69,6 +70,12 @@ function raidBox(s = me()) {
   const B = raids(s); if (!B.length) return ''; const lost = B.filter(b => b.win).length, L = B.slice().sort((a, b) => b.win - a.win || b.dL.men - a.dL.men).slice(0, 6);
   return `<h3 class="sec">敌方上周的进攻</h3><p style="margin:0 0 6px">共 ${N(B.length)} 次，我方守住 ${N(B.length - lost)} 次，被迫后撤 ${N(lost)} 次。</p><div class="brf">${L.map(b => `<span><button class="p${b.win ? 3 : 0}" data-a="goto:${b.h}">${esc(b.pl)}：${b.win ? '失守' : '守住'}，我方损失 ${wan(b.dL.men)}人，敌方约 ${wan(b.aL.men)}人</button><button data-a="batrep:${b.id}">战报</button></span>`).join('')}</div>`;
 }
+// ---------- 天气 ----------
+const ZN = ['中欧', '北方', '中央', '南方', '黑海与高加索'];
+function wxWin() {
+  const n = Math.min(4, Math.max(1, G.T - G.turn)), day = i => { const d = S.dateOf(G.turn + i); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`; };
+  return { t: '天气预报', w: 760, h: `<p class="wxl">${WXN.map((w, i) => `<span><i class="w${i}"></i>${w}</span>`).join('')}</p>${ZN.map((z, i) => `<h3 class="sec">${z}　<span class="mu" style="font:13px var(--sans)">本周${WXN[G.wx[i]]}</span></h3>${Array.from({ length: n }, (_, k) => { const p = outlook(i, k + 1), b = p.indexOf(Math.max(...p)); return `<div class="wxr"><span>${N(day(k + 1))}</span><div class="wxb" aria-hidden="true">${p.map((x, j) => x >= .005 ? `<i class="w${j}" style="width:${x * 100}%"></i>` : '').join('')}</div><span>${WXN[b]} ${N(Math.round(p[b] * 100) + '%')}</span></div>`; }).join('')}`).join('')}<p class="mu">泥泞时摩托化部队移动消耗增至 3.1 倍，进攻战力打七二折；严寒时江河封冻，飞机几乎停飞。</p>` };
+}
 // ---------- 参谋要点 ----------
 /** 本周最值得处理的事，每条可点击定位 */
 export function brief(s = me()) {
@@ -83,6 +90,8 @@ export function brief(s = me()) {
   const low = own.filter(u => !u.iso && u.sup < 25); if (low.length > 4) { const g = grp(low)[0]; o.push([1, `${low.length} 个单位严重缺补给，${placeName(g[0].h)}附近最集中`, g[0].h]); }
   const weak = own.filter(u => S.pct(u) < .35 && u.st === 0 && F && F[u.h] <= 1); if (weak.length > 2) o.push([1, `${weak.length} 个一线单位满员不到三成五，宜后撤整补`, weak[0].h]);
   if (s === me() && !G.over) { const L = strays(s, u => may(u, V.who())); if (L.length >= 5) o.push([1, `${L.length} 个单位离上级太远，或者上级指挥的单位过多，建议改隶`, L[0][0].h, '', null, L.length]); }
+  if (s === me() && !G.over && G.turn < G.T) { const N = [0, 0, 0, 0, 0]; for (const h of F ? X.front[s] : []) N[M.zone[h]]++; const z = N.map((n, i) => [n, i, outlook(i)[2]]).filter(x => x[0] > 8 && G.wx[x[1]] !== 2 && x[2] >= .5).sort((a, b) => b[0] - a[0])[0]; if (z) o.push([2, `${ZN[z[1]]}地区下周有${Math.round(z[2] * 10)}成可能转为泥泞，摩托化部队要抓紧行动`, -1, 'win:wx']); }
+  const sea = exposed(s); if (sea.length) o.push([1, `${sea[0].n}${sea.length > 1 ? `等 ${sea.length} 座海边城市` : ''}没有守军，敌军可能从海上登陆`, sea[0].h]);
   const P = G.pool[s], ap = Math.floor(P.ap), go = leaving(s).filter(x => x.t <= G.turn + 2); if (go.length) o.push([1, `${go[0].n}${go.length > 1 ? `等 ${go.length} 支部队` : ''}${go[0].t <= G.turn + 1 ? '下周' : '两周后'}调离东线，注意接防`, -1, 'win:rein']);
   if (P.foc && mobOn() && G.turn > 1) { const q = needs(s), [k, v] = Object.entries(q).sort((a, b) => b[1] - a[1])[0]; if (v >= .15 && k !== P.foc && v > (q[P.foc] || 0) + .1) o.push([1, `${NEED[k](P)}，动员重点现在是${P.foc === 'bal' ? '均衡' : FOC[P.foc].n}`, -1, 'win:prod']); }
   if (ap >= 60) { const th = offers(s).some(x => x.open && x.left > 0 && x.ap <= ap); o.push([ap >= 250 ? 1 : 0, ap >= 250 ? `行政点有 ${ap}，超过 300 就会浪费${th ? `，可以从${FROM[s]}抽调部队` : ''}` : `有 ${ap} 行政点未使用，可以${th ? `从${FROM[s]}抽调、` : ''}换将或组建部队`, -1, 'win:rein']); }
@@ -124,7 +133,7 @@ function rep() {
   return { t: title, w: 860, h: `${bar3}
   <div class="two"><div><h3 class="sec" style="margin-top:0">后勤</h3><table><tbody>
   <tr><td>送达补给<td class="r n">${R.sup ? pc(R.sup.del / Math.max(1, R.sup.dem)) : '满额'}</tr><tr><td>补给不足的部队<td class="r n ${R.sup?.low ? 'bad' : ''}">${R.sup?.low || 0}</tr><tr><td>被围的部队<td class="r n ${R.sup?.iso ? 'bad' : ''}">${cur.filter(u => u.iso).length}</tr><tr><td>修复铁路<td class="r n">${(R.rail || 0) * 25} 公里</tr><tr><td>补充兵员<td class="r n">${wan(R.rep?.men || 0)}</tr><tr><td>人力储备<td class="r n">${wan(P.men)}</tr></tbody></table></div>
-  <div><h3 class="sec" style="margin-top:0">天气</h3><table><tbody>${['中欧', '北方', '中央', '南方', '黑海与高加索'].map((z, i) => `<tr><td>${z}<td class="r">${WXN[G.wx[i]]}</tr>`).join('')}</tbody></table></div></div>
+  <div><h3 class="sec" style="margin-top:0">天气</h3><table><tbody>${ZN.map((z, i) => `<tr><td>${z}<td class="r">${WXN[G.wx[i]]}</tr>`).join('')}</tbody></table><button class="sm" data-a="win:wx" style="margin-top:8px">看天气预报</button></div></div>
   ${(H => H.length ? `<h3 class="sec">史实同期</h3><p>${[0, 1].map(z => [z, H.filter(x => x.s === z).map(x => x.c.n)]).filter(x => x[1].length).map(([z, L]) => `<b class="${z ? 'so' : 'ax'}">${S.sname[z]}</b>占领${L.join('、')}。`).join('')}</p>` : '')(events(G.turn - 1, G.turn - 1))}<h3 class="sec">大事记</h3><div class="logbox" style="padding:0">${L.map(l => `<p class="l${l.s}" ${l.h >= 0 ? `role="button" tabindex="0" data-a="goto:${l.h}"` : ''}>${esc(l.m)}</p>`).join('') || '<p class="mu">上周平静。</p>'}</div>`, f: foot };
 }
 // ---------- 部队总表 ----------
@@ -370,7 +379,7 @@ function attackWin() {
 }
 on({ pl: ([k, v], t) => { plan[k] = v == null ? t.checked : v === '1'; draw(); }, plu: ([id], t) => { t.checked ? plan.ids.add(+id) : plan.ids.delete(+id); draw(); } });
 
-const W = { rep, army: armyWin, unit, oob, sup, air, prod, rein, loss, bat, vic, help, sys, choice, duty };
+const W = { rep, army: armyWin, unit, oob, sup, air, prod, rein, loss, bat, vic, help, sys, choice, duty, wx: wxWin };
 export const show = k => { if (k === 'rep') st.rep = 'key'; if (k === 'vic') { st.vic = 'now'; st.annAll = 0; } open(k, W[k]); };
 export const helpAt = k => { st.help = k; show('help'); };
 export { topWin, close, I, depotCap, ratio };

@@ -35,7 +35,7 @@ export function drawTop() {
   const d = S.dateOf(G.turn), e = new Date(+d + 6 * S.DAY), v = vp(), P = G.pool[V.me], ztxt = ['中欧', '北方', '中央', '南方', '黑海'];
   $('#top').innerHTML = `<div class="ttl">东线风云</div>
   <div class="cell date">${N(`${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日至${e.getUTCMonth() === d.getUTCMonth() ? '' : e.getUTCMonth() + 1 + '月'}${e.getUTCDate()}日`)}<small>${esc(G.name)}，第 ${G.turn} 周${conq() ? '，征服模式' : `，共 ${G.T} 周`}</small></div>
-  <div class="cell wx hide1">${ztxt.map((z, i) => `<span>${z}<b>${WXN[G.wx[i]]}</b></span>`).join('')}</div>
+  <div class="cell wx hide1" role="button" tabindex="0" data-a="win:wx" title="天气预报" style="cursor:pointer">${ztxt.map((z, i) => `<span>${z}<b>${WXN[G.wx[i]]}</b></span>`).join('')}</div>
   <div class="cell" role="button" tabindex="0" data-a="win:vic" style="cursor:pointer">${conq() && G.ev.w ? `<div class="wills">${[0, 1].map(s => `<span class="${s ? 'so' : 'ax'}">${s ? '苏联' : '轴心'}<i><b style="width:${G.ev.w[s]}%"></b><em style="left:${FALL}%"></em></i>${N(Math.round(G.ev.w[s]), G.ev.w[s] < 40 ? 'bad' : '')}</span>`).join('')}</div>` : `<small><span class="ax">轴心 ${N(v.a)}</span>　<span class="so">苏联 ${N(v.s)}</span></small><div class="vpbar"><i style="width:${v.a / Math.max(1, v.t) * 100}%"></i></div><small>胜利点</small>`}</div>
   <div class="cell hide2" title="用于改隶、换将、组建部队">${N(Math.floor(P.ap))}<small>行政点</small></div>
   <div class="cell hide2" title="本周剩余的铁路输送能力">${N(Math.floor(P.railcap || 0))}<small>铁路运力</small></div>

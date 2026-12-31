@@ -33,12 +33,19 @@ const WT = {
   3: { 1: [0, 0, 1, 6, 3], 2: [0, 0, 2, 6, 2], 3: [1, 2, 7, 1, 0], 4: [4, 4, 2, 0, 0], 5: [8, 2, 0, 0, 0], 6: [9, 1, 0, 0, 0], 7: [9, 1, 0, 0, 0], 8: [9, 1, 0, 0, 0], 9: [8, 2, 0, 0, 0], 10: [3, 4, 4, 0, 0], 11: [1, 3, 5, 2, 0], 12: [0, 1, 2, 6, 2] },
   4: { 1: [1, 2, 4, 3, 0], 2: [1, 2, 4, 3, 0], 3: [2, 4, 4, 0, 0], 4: [6, 3, 1, 0, 0], 5: [9, 1, 0, 0, 0], 6: [9, 1, 0, 0, 0], 7: [9, 1, 0, 0, 0], 8: [9, 1, 0, 0, 0], 9: [9, 1, 0, 0, 0], 10: [6, 3, 1, 0, 0], 11: [3, 4, 3, 0, 0], 12: [1, 3, 4, 2, 0] },
 };
+/** z 区第 t 周各种天气的权重 */
+function climate(z, t) {
+  const D = S.dateOf(t), m = D.getUTCMonth() + 1, d = D.getUTCDate(), y = ym(t); let p = WT[z][m]; if (y === '4110' && z && z < 4) p = d < 8 ? [6, 3, 1, 0, 0] : [0, 2, 8, 0, 0]; if (y === '4111' && z && z < 4) p = d < 10 ? [0, 1, 8, 1, 0] : [0, 0, 1, 9, 0]; if (y === '4112' && z && z < 4) p = [0, 0, 0, z === 3 ? 6 : 3, z === 3 ? 4 : 7]; if (y === '4201' && z && z < 4) p = [0, 0, 0, 3, 7]; return p;
+}
 export function weather() {
-  const m = S.dateOf(G.turn).getUTCMonth() + 1, d = S.dateOf(G.turn).getUTCDate(), y = ym();
   for (let z = 0; z < 5; z++) {
-    let p = WT[z][m].slice(); if (y === '4110' && z && z < 4) p = d < 8 ? [6, 3, 1, 0, 0] : [0, 2, 8, 0, 0]; if (y === '4111' && z && z < 4) p = d < 10 ? [0, 1, 8, 1, 0] : [0, 0, 1, 9, 0]; if (y === '4112' && z && z < 4) p = [0, 0, 0, z === 3 ? 6 : 3, z === 3 ? 4 : 7]; if (y === '4201' && z && z < 4) p = [0, 0, 0, 3, 7];
-    let t = rng.f() * p.reduce((a, b) => a + b, 0), k = 0; while (k < 4 && (t -= p[k]) > 0) k++; if (rng.p(.35) && p[G.wx[z]] > 0) k = G.wx[z]; G.wx[z] = k;
+    const p = climate(z, G.turn); let t = rng.f() * p.reduce((a, b) => a + b, 0), k = 0; while (k < 4 && (t -= p[k]) > 0) k++; if (rng.p(.35) && p[G.wx[z]] > 0) k = G.wx[z]; G.wx[z] = k;
   }
+}
+/** 天气预报：n 周后 z 区各种天气的概率，与 weather 的抽取方式一致（有三成半的可能维持上周天气） */
+export function outlook(z, n = 1) {
+  let v = [0, 0, 0, 0, 0]; v[G.wx[z]] = 1;
+  for (let i = 1; i <= n; i++) { const p = climate(z, G.turn + i), sum = p.reduce((a, b) => a + b, 0), keep = v.map((x, k) => p[k] > 0 ? x * .35 : 0), kt = keep.reduce((a, b) => a + b, 0); v = p.map((x, k) => x / sum * (1 - kt) + keep[k]); } return v;
 }
 // ---------- 工事 ----------
 function forts(s) {

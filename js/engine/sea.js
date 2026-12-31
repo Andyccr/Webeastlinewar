@@ -77,6 +77,12 @@ export function seaStep(s) {
   G.bh = G.bh.filter(b => b.to >= G.turn && G.own[b.h] === b.s); if (!G.bh.length) delete G.bh;
 }
 
+/** 敌军舰队够得着、附近又没有守军的己方海边城市 */
+export function exposed(s) {
+  if (G.box) return []; const es = 1 - s, W = waters(), hit = new Set(); for (const c of M.cities) if (G.own[c.h] === es && portSea(c.h) && !iced(c.h)) for (const [x, d] of sail(c.h, es, LR)) if (d <= LR) for (const j of nbs(x)) if (!W[j] && S.passable(j) && G.own[j] === s && canLand(es, j)) hit.add(j);
+  return hit.size ? M.cities.filter(c => G.own[c.h] === s && portSea(c.h) && (c.vp >= 2 || c.pop >= 1) && within(c.h, 1).some(j => hit.has(j)) && !within(c.h, 1).some(j => S.combatAt(j, s).length)).sort((a, b) => b.vp - a.vp) : [];
+}
+
 // ---------- 电脑 ----------
 const SOFT = u => mobile(u) && !TOE[u.t].stat && u.st < 2 && !u.iso && S.pct(u) > .6 && u.sup >= 50;
 /** 值得登陆的海岸：敌后港口附近守备空虚、离我方战线不远。返回 [分数, 格] */
