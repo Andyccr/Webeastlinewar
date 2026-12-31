@@ -96,8 +96,10 @@ function paintFar() { const d0 = dpr, d = wantFd(); if (d !== fd) farOk = false;
 function paintFar1(q) {
   const fw = Math.ceil(M.wkm * FAR), fh = Math.ceil(M.hkm * FAR), pw = Math.floor(fw * dpr), ph = Math.floor(fh * dpr), key = [dpr, wxKey, gver].join(); FM.x = M.wkm / 2; FM.y = M.hkm / 2;
   for (const k of ['far', 'gd']) { const c = k === 'far' ? far = far || document.createElement('canvas') : gd.c = gd.c || document.createElement('canvas'); if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; gd.k = ''; farOk = false; } }
-  if (gd.k !== key) { withView(FM.x, FM.y, fw, fh, () => withZ(FAR, () => { const x = c2(gd.c); x.setTransform(dpr, 0, 0, dpr, 0, 0); ground(x, gd.c); })); gd.k = [dpr, wxKey, gver].join(); for (const c of [wc, wt]) if (c) c.width = c.height = 0; }
-  const mx = Math.round((q[2] - q[0]) * .12), my = Math.round((q[3] - q[1]) * .12), R = [Math.max(0, q[0] - mx), Math.max(0, q[1] - my), Math.min(pw, q[2] + mx), Math.min(ph, q[3] + my)]; withZ(FAR, () => strip(far, [R[0], R[1], R[2] - R[0], R[3] - R[1]], overlay, gd.c, FM)); fr = R; farOk = true;
+  if (gd.k !== key) { withView(FM.x, FM.y, fw, fh, () => withZ(FAR, () => { const x = c2(gd.c); x.setTransform(dpr, 0, 0, dpr, 0, 0); ground(x, gd.c); })); gd.k = [dpr, wxKey, gver].join(); farOk = false; for (const c of [wc, wt]) if (c) c.width = c.height = 0; }
+  const mx = Math.round((q[2] - q[0]) * .12), my = Math.round((q[3] - q[1]) * .12), R = [Math.max(0, q[0] - mx), Math.max(0, q[1] - my), Math.min(pw, q[2] + mx), Math.min(ph, q[3] + my)]; const L = [], [a, b, c, d] = fr;
+  if (farOk) { R[0] = Math.min(R[0], a); R[1] = Math.min(R[1], b); R[2] = Math.max(R[2], c); R[3] = Math.max(R[3], d); L.push([R[0], R[1], a - R[0], R[3] - R[1]], [c, R[1], R[2] - c, R[3] - R[1]], [a, R[1], c - a, b - R[1]], [a, d, c - a, R[3] - d]); } else L.push([R[0], R[1], R[2] - R[0], R[3] - R[1]]); // 内容没变时只补画新露出的边
+  withZ(FAR, () => { for (const q of L) strip(far, q, overlay, gd.c, FM); }); fr = R; farOk = true;
 }
 function withZ(z, f) { const z0 = view.z; view.z = z; try { f(); } finally { view.z = z0; } }
 /** 近景：比屏幕多画一圈。平移时只贴图，移出这一圈后把旧画面挪过来，只补画新露出的边；内容变化时地面不重画；缩放手势进行中先拉伸旧画面，停下来再画清楚 */

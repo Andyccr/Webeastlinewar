@@ -36,12 +36,17 @@ let run = 0; // 对局编号，离开对局时使后台流程失效
 async function boot() {
   try {
     const [j] = await Promise.all([fetch('assets/map.json' + (window.SEF_BUILD ? '?v=' + SEF_BUILD.map : '')).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), document.fonts.load('700 20px "Sef Serif"', '东').catch(() => 0), document.fonts.load('600 20px "Barlow Condensed"', '1').catch(() => 0)]);
-    loadMap(j); await Map2.initMap($('#map'), $('#mini')); drawRail(); drawLayers(); bindInput(); await menu(); $('#boot').remove(); window.SEF_BOOT?.ok(); const rm = new URLSearchParams(location.search).get('room'); if (rm) { history.replaceState(null, '', location.pathname); act.mp([rm.slice(0, 8)]); }
+    loadMap(j); await Map2.initMap($('#map'), $('#mini')); drawRail(); drawLayers(); bindInput(); await menu(); $('#boot').remove(); window.SEF_BOOT?.ok(); offline(); const rm = new URLSearchParams(location.search).get('room'); if (rm) { history.replaceState(null, '', location.pathname); act.mp([rm.slice(0, 8)]); }
   } catch (e) { console.error(e); window.SEF_BOOT?.fail('地图没有载入，请检查网络。'); }
 }
 const m = { sid: 'road', side: 0, diff: 1, fow: true, mode: 'scen', hot: false };
 async function menu() {
   const saves = await Save.list(); m.saves = saves; $('#menu').hidden = false; $('#game').hidden = true; drawMenu(); fresh();
+}
+/** 离线缓存：本机调试时不启用，加 ?sw=1 可以强制打开 */
+function offline() {
+  if (!window.SEF_BUILD || !navigator.serviceWorker || /^(localhost|127\.)/.test(location.hostname) && !location.search.includes('sw=1')) return;
+  const go = () => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => r.active?.postMessage({ k: 'ok', b: SEF_BUILD.all })).catch(() => { /* 隐私模式或空间不足 */ }); setTimeout(go, 1500);
 }
 /** 页面开着期间网站更新了，就在主菜单提示 */
 let seenAt = Date.now();

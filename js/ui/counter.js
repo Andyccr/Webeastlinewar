@@ -7,7 +7,9 @@ export const NAT = {
 };
 export const LVX = { XX: 'XX', X: 'X', XXX: 'XXX', II: 'II' };
 export const HQX = ['', 'XXX', 'XXXX', 'XXXXX', 'XXXXXX'];
-const cache = new Map();
+const cache = new Map(); let px = 0;
+/** 缓存按像素数封顶（约 32 MB），满了先丢最早画的，免得手机放大后越玩越占内存 */
+function keep(k, s) { cache.set(k, s); px += s.width * s.height; if (px > 8e6) for (const [a, b] of cache) { cache.delete(a); px -= b.width * b.height; b.width = b.height = 0; if (px < 6e6) break; } }
 
 /** 兵种符号，画在 (x,y,w,h) 框内 */
 export function symbol(c, k, x, y, w, h, col, lv) {
@@ -35,16 +37,16 @@ export function sprite(u, z, o = {}) {
   const T = u.t === 'hq' ? null : TOE[u.t], d = o.det ?? 4;
   const a = o.a, df = o.d, mp = o.mp; const flags = (u.st || 0) + (u.iso && d >= 3 ? 'i' : '') + (o.own && u.sup < 35 ? 'l' : '') + (o.done ? 'D' : '') + (o.sel ? 'S' : '');
   const key = d < 2 ? `?${u.s}|${z}|${flags}` : [u.c, u.g, u.t, u.lv, z, a, df, mp, flags, d >= 3 ? u.ab : ''].join('|');
-  let s = cache.get(key); if (s) return s; if (cache.size > 4000) cache.clear();
+  let s = cache.get(key); if (s) return s;
   s = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(z + 4, z + 4) : Object.assign(document.createElement('canvas'), { width: z + 4, height: z + 4 });
   const c = s.getContext('2d'), [bg, fg] = d < 2 ? (u.s ? NAT.S : NAT.G) : NAT[u.c] || NAT.G; const r = Math.max(1, z * .06);
   c.fillStyle = 'rgba(0,0,0,.45)'; rr(c, 2.5, 3, z, z, r); c.fill();
   const g = c.createLinearGradient(0, 0, 0, z); g.addColorStop(0, tint(bg, 18)); g.addColorStop(1, tint(bg, -14)); c.fillStyle = g; rr(c, .5, .5, z, z, r); c.fill();
   c.strokeStyle = o.sel ? '#ffd76a' : 'rgba(12,14,10,.85)'; c.lineWidth = o.sel ? Math.max(2, z * .06) : 1; c.stroke();
   if (u.g && d >= 2 && z > 18) { c.fillStyle = u.s ? '#f3c74e' : '#20241d'; c.fillRect(1, 1.5, Math.max(2, z * .07), z - 1.5); }
-  if (z < 17) { if (T && d >= 2 && (T.sym === 'arm' || T.sym === 'mech')) { c.fillStyle = fg; c.beginPath(); c.ellipse(z / 2, z / 2, z * .3, z * .18, 0, 0, 7); c.fill(); } else if (!T && d >= 2) { c.fillStyle = fg; c.fillRect(z * .25, z * .35, z * .5, z * .3); } cache.set(key, s); return s; }
+  if (z < 17) { if (T && d >= 2 && (T.sym === 'arm' || T.sym === 'mech')) { c.fillStyle = fg; c.beginPath(); c.ellipse(z / 2, z / 2, z * .3, z * .18, 0, 0, 7); c.fill(); } else if (!T && d >= 2) { c.fillStyle = fg; c.fillRect(z * .25, z * .35, z * .5, z * .3); } keep(key, s); return s; }
   c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
-  if (d < 2) { c.font = `600 ${z * .6}px "Barlow Condensed",sans-serif`; c.fillText('?', z / 2, z * .54); cache.set(key, s); return s; }
+  if (d < 2) { c.font = `600 ${z * .6}px "Barlow Condensed",sans-serif`; c.fillText('?', z / 2, z * .54); keep(key, s); return s; }
   const sw = z * .52, sh = z * .33, sx = (z - sw) / 2, sy = z * .235;
   c.font = `600 ${z * .17}px "Barlow Condensed",sans-serif`; c.fillText(T ? T.lv : HQX[u.lv], z / 2, z * .135);
   symbol(c, T ? T.sym : 'hq', sx, sy, sw, sh, fg, u.lv);
@@ -57,9 +59,9 @@ export function sprite(u, z, o = {}) {
   else if (o.own && T && u.sup < 35) { c.fillStyle = '#f0a62e'; c.beginPath(); c.arc(z - z * .1, z * .1, z * .08, 0, 7); c.fill(); }
   if (u.st === 1) bar(c, z, '#4f86c6'); else if (u.st === 2) bar(c, z, '#e8462c'); else if (u.st === 3) bar(c, z, '#d8dde0');
   if (o.done) { c.fillStyle = 'rgba(10,12,8,.34)'; rr(c, .5, .5, z, z, r); c.fill(); }
-  cache.set(key, s); return s;
+  keep(key, s); return s;
 }
-export const clearSprites = () => cache.clear();
+export const clearSprites = () => { cache.clear(); px = 0; };
 const bar = (c, z, k) => { c.fillStyle = k; c.fillRect(1, z - z * .06, z - 1, z * .06); };
 export function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 export function tint(hex, k) { const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.min(255, v + k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; }
