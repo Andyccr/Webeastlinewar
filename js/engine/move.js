@@ -74,12 +74,22 @@ export function capture(h, s) {
   return true;
 }
 export const listeners = [];
+/** 该格与补给源相连；还没算过补给时一律当作相连 */
+const linked = (h, s) => { const D = X.supd?.[s]; return !D || D[h] < 1e8; };
+/** 离 h 最近、与补给源相连、不挨着敌军的己方格。免得司令部躲进孤岛或包围圈 */
+export function refuge(s, h, max = 99, ok = () => true) {
+  let b = -1, bs = max + 1e-6; for (let j = 0; j < M.N; j++) { if (G.own[j] !== s || !linked(j, s) || !passable(j) || X.zoc[1 - s][j] || enemyAt(j, s) || !ok(j)) continue; const d = dist(j, h) + ((X.fdist?.[s]?.[j] ?? 9) < 3 ? 6 : 0); if (d < bs) { bs = d; b = j; } } return b;
+}
+/** 身边没有友军、与后方断绝两周以上的司令部设法撤回下属或上级附近 */
+export function escapeHQ(s) {
+  const D = S.divs(s); for (const q of S.live(s)) { if (q.t !== 'hq' || q.iso < 4 || D.some(u => dist(u.h, q.h) <= 4)) continue; const L = S.subs(q.id).filter(u => u.h >= 0 && !u.iso), up = S.hqOf(q), to = L[0]?.h ?? (up && !up.iso ? up.h : q.h), h = refuge(s, to, 99, q.c === 'F' ? j => M.lat[j] >= 60.25 : undefined); if (h < 0) continue; place(q, h); q.iso = 0; log('hq', s, `${q.n}司令部从被切断的地区撤出`, h); }
+}
 function displace(u) {
   let best = -1, bs = -1e9; const f = rearHex(u.h, u.s, 4, 12);
-  best = f >= 0 ? f : S.findSpot(u.h, u.s, 0, 30);
+  best = f >= 0 && linked(f, u.s) ? f : refuge(u.s, u.h, 30); if (best < 0) best = f >= 0 ? f : S.findSpot(u.h, u.s, 0, 30);
   if (best >= 0) { place(u, best); log('hq', u.s, `${u.n}司令部仓促转移`, best); } else { S.removeUnit(u, 'hq'); log('hq', u.s, `${u.n}司令部覆灭`, u.h); G.u.forEach(v => { if (v.hq === u.id) v.hq = u.hq; }); }
 }
-function airEvac(a) { const t = a.w.reduce((x, w) => x + w.n, 0); let lost = 0; for (const w of a.w) { const k = Math.round(w.dam * .7 + w.n * .06); w.n -= Math.min(w.n, k); w.dam = 0; lost += k; } G.loss[a.s].air += lost; const f = rearHex(a.h, a.s, 5, 14); if (f >= 0) a.h = f; else { const g = S.findSpot(a.h, a.s, 0, 60); if (g >= 0) a.h = g; } log('air', a.s, `${a.n}机场失守，放弃飞机${lost}架`, a.h); }
+function airEvac(a) { const t = a.w.reduce((x, w) => x + w.n, 0); let lost = 0; for (const w of a.w) { const k = Math.round(w.dam * .7 + w.n * .06); w.n -= Math.min(w.n, k); w.dam = 0; lost += k; } G.loss[a.s].air += lost; const f = rearHex(a.h, a.s, 5, 14); if (f >= 0 && linked(f, a.s)) a.h = f; else { let g = refuge(a.s, a.h, 60); if (g < 0) g = f >= 0 ? f : S.findSpot(a.h, a.s, 0, 60); if (g >= 0) a.h = g; } log('air', a.s, `${a.n}机场失守，放弃飞机${lost}架`, a.h); }
 /** 沿本方控制区向后方找 min..max 距离内、离敌最远的格，优先城市 */
 export function rearHex(h, s, min, max) {
   let f = [h]; const seen = new Set(f); let b = -1, bs = -1e9;

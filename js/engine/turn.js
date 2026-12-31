@@ -10,7 +10,7 @@ import { SCEN } from '../data/scen.js';
 import { RATES } from '../data/oob2.js';
 import * as S from './state.js';
 import { G, X, rng, log, ym, place, setSt, removeUnit, loadRein } from './state.js';
-import { calcMP, sweepControl, capture } from './move.js';
+import { calcMP, sweepControl, capture, escapeHQ } from './move.js';
 import { digStep, digs } from './works.js';
 import { seaStep } from './sea.js';
 import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots, stocked, takeTk } from './supply.js';
@@ -164,7 +164,7 @@ export function beginSide() {
   fdist(0); fdist(1);
   const m0 = G.loss[s].men;
   if (!(G.turn === 1)) {
-    if (s === 0) partisans(); production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
+    if (s === 0) partisans(); production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); escapeHQ(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
   } else { network(s); if (s === 1) { R.sup = supplyPhase(s); R.rep = { men: 0, tk: 0 }; if (G.date0 === '1941-06-22') reinforce(s); } else { isoCheck(0); G.pool[0].railcap = 110; for (const [h, rd] of depots(0)) G.dep[0][h] = { st: 1500, p: 2, rd, in: 0, dem: 0 }; } }
   seaStep(s); choiceStep(s); forts(s); digStep(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
   const w = G.wx;

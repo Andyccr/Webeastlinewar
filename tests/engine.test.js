@@ -68,7 +68,8 @@ test('联机同步：差量还原后与房主一致', async () => {
 test('被围头一周还有大半机动力，之后减半以上；电脑会带被围部队突围', () => {
   start('uran'); const avg = (u, k) => { u.iso = k; let t = 0; for (let i = 0; i < 60; i++) t += V.calcMP(u); return t / 60; };
   const u = S.divs(0).find(u => S.toe(u).mob === 'foot' && u.sup > 60), a = avg(u, 0), b = avg(u, 2), c = avg(u, 3); u.iso = 0; assert.ok(b > a * .6 && b < a * .8, `${a} ${b}`); assert.ok(c < a * .55, `${a} ${c}`);
-  start('uran'); let out = 0, seen = 0; for (let i = 0; i < 24 && !S.G.over; i++) { const w = S.G.side === 0 ? S.divs(0).filter(u => u.iso === 2).map(u => [u, u.h]) : []; side(); for (const [u, h] of w) { seen++; if (!u.dead && u.h !== h) out++; } } assert.ok(seen > 0 && out > seen * .25, `${out}/${seen}`);
+  /* 单局突围率在两成到五成五之间波动，三局合计才稳定 */
+  let out = 0, seen = 0; for (const seed of [7, 8, 9]) { start('uran', { seed }); for (let i = 0; i < 24 && !S.G.over; i++) { const w = S.G.side === 0 ? S.divs(0).filter(u => u.iso === 2).map(u => [u, u.h]) : []; side(); for (const [u, h] of w) { seen++; if (!u.dead && u.h !== h) out++; } } } assert.ok(seen > 0 && out > seen * .25, `${out}/${seen}`);
 });
 test('合力突围：只动点名的被围部队，读档后也有效；后路预警数值合理', () => {
   start('barb'); let g = []; for (let i = 0; i < 12 && g.length < 6; i++) { side(); if (S.G.side === 1) g = S.divs(1).filter(u => u.iso && u.mp > 4); } assert.ok(g.length > 5); Save.restore(Save.pack()); X.supd = null;
@@ -269,3 +270,8 @@ test('补给路线：同一格不会以同样的路程重复入队（重复入�
   const { Heap } = await import('../js/engine/geo.js'), push = Heap.prototype.push; let n = 0, dup = 0, seen = new Set(); Heap.prototype.push = function (k, v) { n++; const q = Math.fround(k) + ':' + v; if (seen.has(q)) dup++; seen.add(q); return push.call(this, k, v); };
   try { for (const sid of ['barb', 'blau', 'uran', 'zita', 'vist']) { start(sid); side(); side(); for (const s of [0, 1]) { const src = new Map([...Sup.depots(s)].map(([h]) => [h, 0])); seen = new Set(); n = dup = 0; const { D } = Sup.field(s, src); assert.equal(dup, 0, `${sid} ${s} 重复 ${dup}`); assert.ok(n > 200 && D.some(x => x > 5 && x < 500)); } } } finally { Heap.prototype.push = push; }
 });
+test('司令部：被切断又没有友军时撤回后方，不会留在孤岛上', async () => {
+  start('zita'); const V2 = await import('../js/engine/move.js'), G = S.G, q = G.u.find(u => u.t === 'hq' && u.s === 0 && u.lv === 1 && S.subs(u.id).some(v => v.h >= 0)), D = Sup.isoCheck(0), div = S.divs(0), isl = [...Array(M.N).keys()].find(h => S.passable(h) && G.own[h] === 0 && D[h] > 1e8 && !S.at(h).length && !div.some(u => dist(u.h, h) <= 4)); assert.ok(isl >= 0);
+  S.place(q, isl); q.iso = 2; V2.escapeHQ(0); assert.equal(q.h, isl, '刚被切断时先不动'); q.iso = 4; V2.escapeHQ(0); assert.ok(q.h !== isl && D[q.h] < 1e8 && G.own[q.h] === 0 && !q.iso); sane('撤出');
+});
+test('芬兰军：电脑只在本土和边境附近作战，五个月后仍然守住', () => { start('barb', { seed: 4 }); const id = new Map(); for (let i = 0; i < 48; i++) { const s = S.G.side, F = S.divs(0).filter(u => u.c === 'F'); for (const u of F) id.set(u.id, u.h); for (const _ of A.aiTurn(s)); if (s === 0) for (const u of S.divs(0)) if (u.c === 'F' && u.h !== id.get(u.id)) assert.ok(within(u.h, 3).some(h => M.cty[h] === 'F'), u.n + ' 走得太远'); T.endSide(); if (!S.G.over) T.beginSide(); } const F = S.divs(0).filter(u => u.c === 'F'); assert.ok(F.length >= 6, '还剩 ' + F.length); assert.equal(S.G.own[M.city.helsinki.h], 0); });
