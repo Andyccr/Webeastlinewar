@@ -87,7 +87,10 @@ export function hexAtLL(lon, lat) {
 }
 export const nbs = h => { const o = []; for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j >= 0) o.push(j); } return o; };
 export function dirTo(a, b) { for (let d = 0; d < 6; d++) if (M.nb[a * 6 + d] === b) return d; return -1; }
-export function within(h, r) {
+const wn = new Map();
+/** h 周围 r 格以内的全部格子，由近及远。结果会重复使用，调用方不能改动 */
+export function within(h, r) { const k = h * 32 + r; let o = wn.get(k); if (!o) { if (wn.size > 4e4) wn.clear(); wn.set(k, o = disc(h, r)); } return o; }
+function disc(h, r) {
   const o = [h], seen = new Set(o); let f = o.slice();
   for (let k = 0; k < r; k++) { const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && !seen.has(j)) { seen.add(j); n.push(j); o.push(j); } } f = n; }
   return o;

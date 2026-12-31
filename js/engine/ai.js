@@ -53,11 +53,14 @@ function pull(s) {
   const F = new Float32Array(M.N), O = objectives(s); for (let i = 0; i < M.N; i++) { if (!M.land[i]) continue; let b = 0; for (const o of O) { const d = dist(i, o.h); const v = o.v / (3 + d); b = Math.max(b, v) ; } F[i] = b; } return F;
 }
 /** 若 s 占据 extra 中的格，敌方有多少战斗值被切断 */
+let ck = null, z2 = null, qu = null; // 一个电脑回合要算上百次，缓冲区反复使用
 function cutValue(s, extra, dp) {
-  const es = 1 - s, ok = new Uint8Array(M.N); const Z = X.zoc[s]; const z2 = new Uint8Array(M.N), blk = new Set(extra); for (const h of extra) for (const j of nbs(h)) z2[j] = 1;
-  let f = [...dp].filter(h => !blk.has(h)); for (const h of f) ok[h] = 1;
-  while (f.length) { const n = []; for (const x of f) { if ((Z[x] || z2[x]) && !X.zoc[es][x] && !dp.has(x)) continue; for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j >= 0 && !ok[j] && M.land[j] && G.own[j] === es && !blk.has(j) && !at(j).some(u => u.s === s)) { ok[j] = 1; n.push(j); } } } f = n; }
-  let v = 0; for (const u of S.divs(es)) if (!ok[u.h] && !u.iso) v += 1 + cv(u, 'd'); return v;
+  const es = 1 - s, N = M.N, nb = M.nb, Z = X.zoc[s], Ze = X.zoc[es]; if (!ck || ck.length !== N) { ck = new Uint8Array(N); z2 = new Uint8Array(N); qu = new Int32Array(N); } else { ck.fill(0); z2.fill(0); }
+  // ck：1 连通，2 被 extra 挡住；z2：1 受 extra 控制，2 补给站
+  for (const h of extra) { ck[h] = 2; for (let d = 0; d < 6; d++) { const j = nb[h * 6 + d]; if (j >= 0) z2[j] = 1; } }
+  let n = 0; for (const h of dp) { z2[h] |= 2; if (ck[h] !== 2) { if (!ck[h]) qu[n++] = h; ck[h] = 1; } }
+  for (let i = 0; i < n; i++) { const x = qu[i]; if ((Z[x] || z2[x] & 1) && !Ze[x] && !(z2[x] & 2)) continue; for (let d = 0; d < 6; d++) { const j = nb[x * 6 + d]; if (j < 0 || ck[j] || !M.land[j] || G.own[j] !== es) continue; const A = X.at.get(j); let own = false; if (A) for (let k = 0; k < A.length; k++) if (A[k].s === s) { own = true; break; } if (!own) { ck[j] = 1; qu[n++] = j; } } }
+  let v = 0; for (const u of S.divs(es)) if (ck[u.h] !== 1 && !u.iso) v += 1 + cv(u, 'd'); return v;
 }
 const good = u => u.t !== 'hq' && u.st < 2 && u.mp > 2 && !TOE[u.t].stat;
 const isM = u => TOE[u.t].mob === 'mot';
@@ -167,9 +170,9 @@ function planAttack(s, h, minR, pass, grp, z = 0) {
   const es = 1 - s, P0 = posture(s), N = nbs(h).filter(j => passable(j) && !S.enemyAt(j, s)); if (!N.length) return null;
   const w = G.wx[M.zone[h]]; const d = Math.max(.05, S.defCV(h, es)) * (combatAt(h, es).every(u => u.iso) ? .8 : 1); const wf = [1, .95, .72, .95, .85][w];
   minR *= (ZN[h] ? W[s].zone : P0.ex > 1 ? 1 : W[s].off) * (1 - Math.min(.4, z / 20));
-  const free = new Map(N.map(j => [j, STACK - stackPts(j)])); const C = []; const near = new Set(within(h, 9));
+  const free = new Map(N.map(j => [j, STACK - stackPts(j)])); const C = [];
   for (const u of mine(s)) {
-    if (!good(u) || (grp ? !grp.has(u.id) || u.fat > 80 : u.fat > (s ? 42 : 58) + Math.min(20, z * 2) || u.sup < 25) || !near.has(u.h) || (isM(u) && u.fuel < 12) || (u.c === 'F' && M.lat[h] < 60.25) || (u.st === 1 && dist(u.h, h) > 1) || dist(u.h, h) * 2 > u.mp + 2) continue;
+    if (dist(u.h, h) > 9 || !good(u) || (grp ? !grp.has(u.id) || u.fat > 80 : u.fat > (s ? 42 : 58) + Math.min(20, z * 2) || u.sup < 25) || (isM(u) && u.fuel < 12) || (u.c === 'F' && M.lat[h] < 60.25) || (u.st === 1 && dist(u.h, h) > 1) || dist(u.h, h) * 2 > u.mp + 2) continue;
     const dl = u.mp >= atkCost(u, true); let best = -1, bc = 1e9;
     if (dirTo(u.h, h) >= 0 && u.mp >= atkCost(u, false)) { best = u.h; bc = 0; } else { if (!grp && X.zoc[es][u.h] && combatAt(u.h, s).length === 1 && !nbs(u.h).some(x => N.includes(x) && combatAt(x, s).length)) { let e = 0; for (const x of nbs(u.h)) e += S.combatAt(x, es).length; if (e > (P0.ex > 1 ? 2 : 0)) continue; } const R = reachC(u); for (const j of N) { const r = R.get(j); if (!r || free.get(j) < TOE[u.t].sz) continue; const rem = u.mp - r.c; if (rem < atkCost(u, false)) continue; const c = r.c + (riverPen(j, h) - 1) * -14; if (c < bc) { bc = c; best = j; } } }
     if (best < 0) continue; const rem = u.mp - (best === u.h ? 0 : reachC(u).get(best).c); C.push({ u, m: isM(u) ? 1 : 0, j: best, v: cv(u, 'a') * riverMul({ h: best }, h), del: rem >= atkCost(u, true), c: bc });

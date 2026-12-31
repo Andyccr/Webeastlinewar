@@ -17,7 +17,9 @@ export const setG = g => { G = g; resetX(); reindex(); };
 
 export const DAY = 864e5;
 export const dateOf = t => new Date(Date.parse(G.date0 + 'T00:00:00Z') + (t - 1) * 7 * DAY);
-export const ym = (t = G.turn) => { const d = dateOf(t); return String(d.getUTCFullYear()).slice(2) + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+let ymD = '', ymC = []; // 电脑回合里每走一步都要问年月，算过的记下来
+export const ym = (t = G.turn) => { if (ymD !== G.date0) { ymD = G.date0; ymC = []; } return ymC[t] || (ymC[t] = ymOf(t)); };
+const ymOf = t => { const d = dateOf(t); return String(d.getUTCFullYear()).slice(2) + String(d.getUTCMonth() + 1).padStart(2, '0'); };
 export const iso = t => dateOf(t).toISOString().slice(0, 10);
 export const turnAt = s => Math.max(1, Math.ceil((Date.parse(s + 'T00:00:00Z') - Date.parse(G.date0 + 'T00:00:00Z')) / (7 * DAY)) + 1);
 const ymn = s => { const y = +s.slice(0, 2), m = +s.slice(2, 4); return y * 12 + m; };
@@ -45,19 +47,23 @@ export function place(u, h) { if (u.h >= 0) take(u); u.h = h; if (h >= 0) put(u)
 export function setSt(u, st) { const h = u.h; if (h >= 0) take(u); u.st = st; if (h >= 0) put(u); }
 /** 败退混乱：到本方下一回合开始前失去控制区 */
 export function setRt(u, v) { if (!!u.rt === !!v) return; const h = u.h; if (h >= 0) take(u); if (v) u.rt = 1; else delete u.rt; if (h >= 0) put(u); }
-export const at = h => X.at.get(h) || [];
-export const combatAt = (h, s) => at(h).filter(u => u.t !== 'hq' && (s == null || u.s === s));
-export const enemyAt = (h, s) => at(h).some(u => u.s !== s && u.t !== 'hq');
-export const stackPts = h => at(h).reduce((a, u) => a + TOE[u.t].sz, 0);
+const NONE = Object.freeze([]);
+export const at = h => X.at.get(h) || NONE;
+export const combatAt = (h, s) => { const A = X.at.get(h), o = []; if (A) for (let i = 0; i < A.length; i++) { const u = A[i]; if (u.t !== 'hq' && (s == null || u.s === s)) o.push(u); } return o; };
+export const enemyAt = (h, s) => { const A = X.at.get(h); if (A) for (let i = 0; i < A.length; i++) if (A[i].s !== s && A[i].t !== 'hq') return true; return false; };
+export const stackPts = h => { const A = X.at.get(h); let n = 0; if (A) for (let i = 0; i < A.length; i++) n += TOE[A[i].t].sz; return n; };
 export const STACK = 6;
 export const U = id => X.byId.get(id);
 export const nb = h => nbs(h);
-export function removeUnit(u, why) { place(u, -1); u.dead = why || 1; u.dt = G.turn; }
+export function removeUnit(u, why) { place(u, -1); u.dead = why || 1; u.dt = G.turn; gone++; }
 /** 覆灭六周以上的部队只保留战史需要的内容，长局存档能小四分之一左右 */
 const KEEP = new Set(['id', 'n', 'ab', 's', 'c', 't', 'g', 'lv', 'h', 'hq', 'w', 'l', 'ks', 'hon', 'dead', 'dt', 'mor', 'exp', 'el', 'th', 'nd']);
 export function trimDead() { for (const u of G.u) if (u.dead && u.sup != null && u.dt <= G.turn - 6) { for (const k in u) if (!KEEP.has(k)) delete u[k]; u.el = {}; u.mor = Math.round(u.mor || 0); u.exp = Math.round(u.exp || 0); } }
-export const live = s => G.u.filter(u => !u.dead && u.h >= 0 && (s == null || u.s === s));
-export const divs = s => live(s).filter(u => u.t !== 'hq');
+// 长局里覆灭的单位占大半，存活名单只在有单位增减时重建
+let gone = 0, al = { u: null, n: 0, g: 0, L: [] };
+const alive = () => { const U = G.u; if (al.u !== U || al.n !== U.length || al.g !== gone) al = { u: U, n: U.length, g: gone, L: U.filter(u => !u.dead) }; return al.L; };
+export const live = s => { const A = alive(), o = []; for (let i = 0; i < A.length; i++) { const u = A[i]; if (u.h >= 0 && (s == null || u.s === s)) o.push(u); } return o; };
+export const divs = s => { const A = alive(), o = []; for (let i = 0; i < A.length; i++) { const u = A[i]; if (u.h >= 0 && u.t !== 'hq' && (s == null || u.s === s)) o.push(u); } return o; };
 
 // ---------- 单位数值 ----------
 export const toe = u => TOE[u.t];

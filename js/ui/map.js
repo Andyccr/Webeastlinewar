@@ -28,14 +28,14 @@ const EDGE = [[5, 0], [4, 5], [3, 4], [2, 3], [1, 2], [0, 1]];
 
 const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 export async function initMap(canvas, minimap) {
-  cv = canvas; cx = cv.getContext('2d'); base = document.createElement('canvas'); bx = base.getContext('2d'); mini = minimap; mx = mini.getContext('2d');
+  cv = canvas; cx = cv.getContext('2d', { alpha: false }); base = document.createElement('canvas'); bx = base.getContext('2d', { alpha: false }); mini = minimap; mx = mini.getContext('2d');
   low.s = await img('assets/map/s_low.webp');
   const w = Math.ceil(M.wkm / 12.5), h = Math.ceil(M.hkm / 12.5); zonePix = { w, h, z: new Int8Array(w * h).fill(-1), i: new Int32Array(w * h) };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let i = hexAtKm(Math.min(M.wkm - 14, Math.max(13, x * 12.5 + 6)), Math.min(M.hkm - 16, Math.max(15, y * 12.5 + 6))); zonePix.z[y * w + x] = i < 0 ? 2 : M.zone[i]; zonePix.i[y * w + x] = i; }
   addEventListener('resize', resize); resize();
 }
 function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; gver++; farOk = near.ok = false; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
-export function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; for (const c of [cv, base]) { c.width = W * dpr; c.height = H * dpr; } farOk = near.ok = false; clamp(); dirty(); }
+export function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; for (const c of [cv, base]) { c.width = W * dpr; c.height = H * dpr; } farOk = near.ok = false; near.gk = ''; clamp(); dirty(); }
 export const minZ = () => Math.max(.18, Math.min(W / M.wkm, H / M.hkm) * .94);
 export function clamp() {
   view.z = Math.max(minZ(), Math.min(5.2, view.z)); const hw = W / 2 / view.z, hh = H / 2 / view.z; let [x0, y0, x1, y1] = [0, 0, M.wkm, M.hkm]; if (G?.box) { const b = boxKm(); x0 = b[0] - 160; y0 = b[1] - 160; x1 = b[2] + 160; y1 = b[3] + 160; } const pad = 140 / view.z;
@@ -45,10 +45,10 @@ export function boxKm() { const [w, s, e, n] = G.box; const p = [llKm(w, n), llK
 export function fit() { if (G.box) { const b = boxKm(); view.x = (b[0] + b[2]) / 2; view.y = (b[1] + b[3]) / 2; view.z = Math.min(W / (b[2] - b[0]), H / (b[3] - b[1])) * .95; } else { view.x = M.wkm / 2; view.y = M.hkm / 2; view.z = minZ(); } clamp(); dirty(); }
 export const sx = k => (k - view.x) * view.z + W / 2, sy = k => (k - view.y) * view.z + H / 2;
 export const hexAt = (px, py) => hexAtKm((px - W / 2) / view.z + view.x, (py - H / 2) / view.z + view.y);
-export function zoomAt(px, py, f) { const kx = (px - W / 2) / view.z + view.x, ky = (py - H / 2) / view.z + view.y; view.z *= f; clamp(); view.x = kx - (px - W / 2) / view.z; view.y = ky - (py - H / 2) / view.z; clamp(); dirty(); }
+export function zoomAt(px, py, f) { const kx = (px - W / 2) / view.z + view.x, ky = (py - H / 2) / view.z + view.y; view.z *= f; clamp(); zoomed(); view.x = kx - (px - W / 2) / view.z; view.y = ky - (py - H / 2) / view.z; clamp(); dirty(); }
 export function pan(dx, dy) { view.x -= dx / view.z; view.y -= dy / view.z; clamp(); dirty(); }
 let fly = 0;
-export function center(h, z) { const x0 = view.x, y0 = view.y, z0 = view.z, x1 = M.cx[h], y1 = M.cy[h], z1 = z ? Math.max(view.z, z) : view.z, t0 = performance.now(), id = ++fly; if (matchMedia('(prefers-reduced-motion: reduce)').matches) { view.x = x1; view.y = y1; view.z = z1; clamp(); return dirty(); } const st = () => { if (id !== fly) return; const k = Math.min(1, (performance.now() - t0) / 320), e = 1 - (1 - k) ** 3; view.z = z0 + (z1 - z0) * e; view.x = x0 + (x1 - x0) * e; view.y = y0 + (y1 - y0) * e; clamp(); dirty(); if (k < 1) requestAnimationFrame(st); }; st(); }
+export function center(h, z) { const x0 = view.x, y0 = view.y, z0 = view.z, x1 = M.cx[h], y1 = M.cy[h], z1 = z ? Math.max(view.z, z) : view.z, t0 = performance.now(), id = ++fly; if (matchMedia('(prefers-reduced-motion: reduce)').matches) { view.x = x1; view.y = y1; view.z = z1; clamp(); return dirty(); } const st = () => { if (id !== fly) return; const k = Math.min(1, (performance.now() - t0) / 320), e = 1 - (1 - k) ** 3; view.z = z0 + (z1 - z0) * e; view.x = x0 + (x1 - x0) * e; view.y = y0 + (y1 - y0) * e; clamp(); if (z1 !== z0) zoomed(); dirty(); if (k < 1) requestAnimationFrame(st); }; st(); }
 export const inView = h => { const x = sx(M.cx[h]), y = sy(M.cy[h]); return x > 60 && x < W - 60 && y > 80 && y < H - 60; };
 /** 重绘：a 仅兵牌与覆盖层 */
 export function dirty(light) { if (!light) dB = true; dA = true; if (!raf) raf = requestAnimationFrame(frame); }
@@ -77,31 +77,72 @@ function masks() {
   const k = G.wx.join(''); if (k === wxKey && snowC != null) return; wxKey = k; const mk = f => { const c = document.createElement('canvas'); c.width = zonePix.w; c.height = zonePix.h; const x = c.getContext('2d'), D = x.createImageData(c.width, c.height), A = new Float32Array(zonePix.z.length); for (let i = 0; i < zonePix.z.length; i++) { A[i] = f(G.wx[zonePix.z[i]]); } for (let n = 0; n < 3; n++) { soft(A, c.width, c.height, 1, c.width); soft(A, c.height, c.width, c.width, 1); } A.forEach((v, i) => { D.data[i * 4 + 3] = v; }); x.putImageData(D, 0, 0); return c; };
   snowC = G.wx.some(w => w >= 3) ? mk(w => w >= 3 ? 255 : 0) : null; mudC = G.wx.some(w => w === 1 || w === 2) ? mk(w => w === 2 ? 255 : w === 1 ? 90 : 0) : null; if (!snowC) snowC = false;
 }
-const FAR = .58; let far = null, farOk = false; const near = { c: null, ok: false, x: 0, y: 0, z: 0, w: 0, h: 0 };
+const FAR = .58; let far = null, farOk = false; 
+/** 近景缓存：g 是地面（卫星图、积雪、泥泞），c 是地面加战线等内容。gk 记录地面对应的缩放和天气，ok 表示 c 的内容是最新的 */
+const near = { c: null, g: null, gk: '', ok: false, x: 0, y: 0, z: 0, w: 0, h: 0 };
 /** 远景：整张地图预先画成一幅，平移缩放时只需贴图 */
 function drawBase() {
   masks(); if (view.z >= FAR) { drawNear(); drawCities(bx, [...vis()], 25 * view.z); return; }
-  if (!farOk) { far = far || document.createElement('canvas'); const o = { ...view }, w0 = W, h0 = H; W = Math.ceil(M.wkm * FAR); H = Math.ceil(M.hkm * FAR); if (far.width !== W * dpr || far.height !== H * dpr) { far.width = W * dpr; far.height = H * dpr; } view.x = M.wkm / 2; view.y = M.hkm / 2; view.z = FAR; paint(far.getContext('2d'), far); W = w0; H = h0; Object.assign(view, o); farOk = true; }
+  if (!farOk || !inFar() || wantFd() !== fd) paintFar();
   bx.setTransform(dpr, 0, 0, dpr, 0, 0); bx.fillStyle = '#1d2a30'; bx.fillRect(0, 0, W, H); bx.imageSmoothingQuality = 'medium'; bx.drawImage(far, sx(0), sy(0), M.wkm * view.z, M.hkm * view.z); drawCities(bx, [...vis()], 25 * view.z);
 }
-/** 近景：比屏幕多画一圈，平移时只需贴图；缩放或内容变化时只画屏幕大小 */
+/** 视野落在远景图上的像素范围，四周多留一些 */
+let fr = [0, 0, 0, 0], fd = 1; const FM = { x: 0, y: 0, z: FAR };
+/** 看全图时远景缓存用一半的分辨率就够清楚，省四分之三的像素。缩放手势进行中不换 */
+const wantFd = () => zooming() && far ? fd : view.z <= FAR / 2 ? dpr / 2 : dpr;
+function farView() { const fw = Math.ceil(M.wkm * FAR) * fd, fh = Math.ceil(M.hkm * FAR) * fd, k = FAR * fd, a = (x, hi) => Math.max(0, Math.min(hi, Math.round(x))), hw = W / 2 / view.z, hh = H / 2 / view.z; return [a((view.x - hw) * k, fw), a((view.y - hh) * k, fh), a((view.x + hw) * k, fw), a((view.y + hh) * k, fh)]; }
+/** 重画远景里看得见的部分。地面只随天气变，存成一幅；战线和图层变化时只重画看得见的范围，拖到外面再补 */
+function paintFar() { const d0 = dpr, d = wantFd(); if (d !== fd) farOk = false; dpr = fd = d; try { paintFar1(farView()); } finally { dpr = d0; } }
+function paintFar1(q) {
+  const fw = Math.ceil(M.wkm * FAR), fh = Math.ceil(M.hkm * FAR), pw = Math.floor(fw * dpr), ph = Math.floor(fh * dpr), key = [dpr, wxKey, gver].join(); FM.x = M.wkm / 2; FM.y = M.hkm / 2;
+  for (const k of ['far', 'gd']) { const c = k === 'far' ? far = far || document.createElement('canvas') : gd.c = gd.c || document.createElement('canvas'); if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; gd.k = ''; farOk = false; } }
+  if (gd.k !== key) { withView(FM.x, FM.y, fw, fh, () => withZ(FAR, () => { const x = c2(gd.c); x.setTransform(dpr, 0, 0, dpr, 0, 0); ground(x, gd.c); })); gd.k = [dpr, wxKey, gver].join(); for (const c of [wc, wt]) if (c) c.width = c.height = 0; }
+  const mx = Math.round((q[2] - q[0]) * .12), my = Math.round((q[3] - q[1]) * .12), R = [Math.max(0, q[0] - mx), Math.max(0, q[1] - my), Math.min(pw, q[2] + mx), Math.min(ph, q[3] + my)]; withZ(FAR, () => strip(far, [R[0], R[1], R[2] - R[0], R[3] - R[1]], overlay, gd.c, FM)); fr = R; farOk = true;
+}
+function withZ(z, f) { const z0 = view.z; view.z = z; try { f(); } finally { view.z = z0; } }
+/** 近景：比屏幕多画一圈。平移时只贴图，移出这一圈后把旧画面挪过来，只补画新露出的边；内容变化时地面不重画；缩放手势进行中先拉伸旧画面，停下来再画清楚 */
 function drawNear() {
-  const n = near, z = view.z, dx = (n.x - view.x) * z, dy = (n.y - view.y) * z;
-  if (!n.ok || n.z !== z || Math.abs(dx) * 2 > n.w - W || Math.abs(dy) * 2 > n.h - H) {
-    const pan = n.ok && n.z === z, m = !pan || W * H * dpr * dpr > 7e6 ? 0 : .3, w0 = W, h0 = H; n.w = W + Math.round(W * m / 2) * 2; n.h = H + Math.round(H * m / 2) * 2; if (!n.c) n.c = document.createElement('canvas'); const pw = Math.round(n.w * dpr), ph = Math.round(n.h * dpr); if (n.c.width !== pw || n.c.height !== ph) { n.c.width = pw; n.c.height = ph; }
-    n.ok = true; n.x = view.x; n.y = view.y; n.z = z; W = n.w; H = n.h; try { paint(n.c.getContext('2d'), n.c); } finally { W = w0; H = h0; } return blitNear(0, 0);
+  const n = near, z = view.z, key = [z, W, H, dpr, wxKey, gver].join(), dx = (n.x - view.x) * z, dy = (n.y - view.y) * z, same = n.gk === key;
+  if (same && Math.abs(dx) * 2 <= n.w - W && Math.abs(dy) * 2 <= n.h - H) { if (!n.ok) { blit(n.c, n.g, 0, 0); paintIn(n.c, overlay); n.ok = true; } return blitNear(dx, dy); }
+  if (!same && zooming() && stretch()) return;
+  if (same) { // 旧画面平移整数个像素，新露出的横条和竖条单独补画
+    const kx = Math.round(dx * dpr), ky = Math.round(dy * dpr), pw = n.c.width, ph = n.c.height; if (Math.abs(kx) < pw * .6 && Math.abs(ky) < ph * .6) {
+      n.x -= kx / (z * dpr); n.y -= ky / (z * dpr); const R = []; if (kx) R.push([kx > 0 ? 0 : pw + kx, 0, Math.abs(kx), ph]); if (ky) R.push([kx > 0 ? kx : 0, ky > 0 ? 0 : ph + ky, pw - Math.abs(kx), Math.abs(ky)]);
+      shift('g', kx, ky); for (const q of R) strip(n.g, q, ground); if (n.ok) { shift('c', kx, ky); for (const q of R) strip(n.c, q, overlay, n.g); } else { blit(n.c, n.g, 0, 0); paintIn(n.c, overlay); n.ok = true; }
+      return blitNear((n.x - view.x) * z, (n.y - view.y) * z);
+    }
   }
-  blitNear(dx, dy);
+  const m = W * H * dpr * dpr > 7e6 ? .1 : .3; n.w = W + Math.round(W * m / 2) * 2; n.h = H + Math.round(H * m / 2) * 2; const pw = Math.round(n.w * dpr), ph = Math.round(n.h * dpr);
+  for (const k of ['g', 'c']) { if (!n[k]) n[k] = document.createElement('canvas'); if (n[k].width !== pw || n[k].height !== ph) { n[k].width = pw; n[k].height = ph; } }
+  n.x = view.x; n.y = view.y; n.z = z; paintIn(n.g, ground); for (const q of [wc, wt]) if (q) q.width = q.height = 0; n.gk = [z, W, H, dpr, wxKey, gver].join(); blit(n.c, n.g, 0, 0); paintIn(n.c, overlay); n.ok = true; blitNear(0, 0);
+}
+/** 以 (x, y) 为中心、w×h 大小临时替换视野，画完还原 */
+function withView(x, y, w, h, f) { const x0 = view.x, y0 = view.y, w0 = W, h0 = H; view.x = x; view.y = y; W = w; H = h; try { f(); } finally { view.x = x0; view.y = y0; W = w0; H = h0; } }
+const paintIn = (c, f) => withView(near.x, near.y, near.w, near.h, () => { const x = c2(c); x.setTransform(dpr, 0, 0, dpr, 0, 0); f(x, c); });
+const c2 = c => c.getContext('2d', { alpha: false });
+const blit = (to, from, x, y) => { const c = c2(to); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(from, x, y); };
+let tmp = null;
+/** 整幅平移：画到备用画布上，再和原来的对调 */
+function shift(k, kx, ky) { const c = near[k]; if (!tmp) tmp = document.createElement('canvas'); if (tmp.width !== c.width || tmp.height !== c.height) { tmp.width = c.width; tmp.height = c.height; } blit(tmp, c, kx, ky); near[k] = tmp; tmp = c; }
+let st = null;
+/** 只画 c 上的一块：地面先画在小画布上再贴过去；其余内容在 under 之上直接画，用裁剪挡住块外 */
+function strip(c, [x, y, w, h], f, under, n = near) {
+  if (w <= 0 || h <= 0) return; const z = n.z, cx = n.x + ((x + w / 2) - c.width / 2) / (z * dpr), cy = n.y + ((y + h / 2) - c.height / 2) / (z * dpr);
+  if (under) { const k = c2(c); k.save(); k.setTransform(1, 0, 0, 1, 0, 0); k.globalAlpha = 1; k.beginPath(); k.rect(x, y, w, h); k.clip(); k.drawImage(under, x, y, w, h, x, y, w, h); k.setTransform(dpr, 0, 0, dpr, x, y); withView(cx, cy, w / dpr, h / dpr, () => f(k, c)); k.restore(); return; }
+  if (!st) st = document.createElement('canvas'); st.width = w; st.height = h; const k = c2(st); withView(cx, cy, w / dpr, h / dpr, () => { k.setTransform(dpr, 0, 0, dpr, 0, 0); f(k, st); }); blit(c, st, x, y);
+}
+// 缩放手势：最近 140 毫秒内缩放过就算还在进行
+let zAt = -1e9, zT = 0; const zooming = () => performance.now() - zAt < 140;
+function zoomed() { zAt = performance.now(); clearTimeout(zT); zT = setTimeout(() => dirty(), 160); }
+const inFar = () => { const q = farView(); return q[0] >= fr[0] && q[1] >= fr[1] && q[2] <= fr[2] && q[3] <= fr[3]; };
+/** 手势中的过渡画面：远景或缩略图垫底，上面拉伸近景缓存。差得太多就返回 false，重新画 */
+function stretch() {
+  const n = near, z = view.z, r = n.ok ? z / n.z : 0, hit = r > .6 && r < 2.2, wide = farOk && z < FAR * 2.2 && inFar(); if (!hit && !wide) return false; const c = bx; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const x = sx(n.x) - n.w * r / 2, y = sy(n.y) - n.h * r / 2, full = hit && x <= 0 && y <= 0 && x + n.w * r >= W && y + n.h * r >= H; c.imageSmoothingQuality = 'low';
+  if (!full) { c.fillStyle = '#1d2a30'; c.fillRect(0, 0, W, H); c.drawImage(farOk && inFar() ? far : lowOf(snowC ? 'w' : 's'), sx(0), sy(0), M.wkm * z, M.hkm * z); } if (hit) c.drawImage(n.c, x, y, n.w * r, n.h * r); return true;
 }
 function blitNear(dx, dy) { bx.setTransform(1, 0, 0, 1, 0, 0); bx.drawImage(near.c, Math.round((dx - (near.w - W) / 2) * dpr), Math.round((dy - (near.h - H) / 2) * dpr)); bx.setTransform(dpr, 0, 0, dpr, 0, 0); }
-/** 地面（卫星图、积雪、泥泞）只随视野和天气变，占重画的大头。同一画面第二次重画时存成一幅，之后直接贴图；远景视野固定，第一次就存 */
-const gd = { c: null, k: '', want: '' }; let gver = 0;
-function paint(c, base) {
-  const k = [view.x, view.y, view.z, W, H, dpr, wxKey, gver].join(), hit = gd.k === k, keep = !hit && (gd.want === k || view.z === FAR && base === far);
-  if (hit) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(gd.c, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0); }
-  else { ground(c, base); gd.want = [view.x, view.y, view.z, W, H, dpr, wxKey, gver].join(); if (keep) { gd.c = gd.c || document.createElement('canvas'); const g = gd.c; if (g.width !== base.width || g.height !== base.height) { g.width = base.width; g.height = base.height; } const x = g.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(base, 0, 0); gd.k = gd.want; for (const q of [wc, wt]) if (q) q.width = q.height = 0; } }
-  overlay(c);
-}
+const gd = { c: null, k: '' }; let gver = 0; // 远景的地面
 function ground(c, base) {
   const z = view.z; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a30'; c.fillRect(0, 0, W, H);
   c.imageSmoothingQuality = 'high'; drawTiles(c, 's');

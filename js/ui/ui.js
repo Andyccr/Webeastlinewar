@@ -16,14 +16,15 @@ document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === 
 
 const stack = []; // 已打开的窗口
 const box = () => $('#wins');
-/** 打开窗口。render 返回 {t 标题, h 正文, f 底栏, w 宽度} */
+/** 打开窗口。render 返回 {t 标题, h 正文, f 底栏, w 宽度, more 长表其余各行的生成函数，窗口打开后分批补进 tbody} */
 export function open(id, render, { modal = false, onClose } = {}) { const i = stack.findIndex(x => x.id === id); if (i >= 0) stack.splice(i, 1); stack.push({ id, render, modal, onClose, back: document.activeElement, top: 0 }); draw(true); }
 export function draw(fresh) {
   const w = stack.at(-1), b = box(); if (!w) { b.innerHTML = ''; return; }
-  const old = $('.bd', b); const keep = fresh ? w.top : old?.scrollTop || 0; const f0 = document.activeElement?.dataset?.a; const r = w.render();
+  const old = $('.bd', b); const keep = fresh ? w.top : old?.scrollTop || 0; const f0 = document.activeElement?.dataset?.a; const r = w.render(); let mo = r.more || [], n0 = keep > 0 ? mo.length : 0; if (n0) { r.h = r.h.replace('<!--more-->', () => mo.map(f => f()).join('')); mo = []; }
   const kept = new Map([...b.querySelectorAll('[data-keep]')].map(i => [i.dataset.keep, [i.value, i === document.activeElement, i.selectionStart]]));
   b.innerHTML = `<div class="scrim" ${w.modal ? '' : 'data-a="scrim"'}><section class="win${r.w < 500 ? ' ask' : ''}" role="dialog" aria-modal="true" aria-label="${esc(r.t)}" style="--w:${r.w || 880}px"><header><h2>${r.t}</h2>${w.modal ? '' : '<button class="x" data-a="close" aria-label="关闭">✕</button>'}</header><div class="bd" tabindex="-1">${r.h}</div>${r.f ? `<footer>${r.f}</footer>` : ''}</section></div>`;
-  const n = $('.bd', b); n.scrollTop = keep; (f0 && b.querySelector(`[data-a="${CSS.escape(f0)}"]`) || $('footer .pri,footer .war', b) || n).focus({ preventScroll: true });
+  const n = $('.bd', b); if (mo.length) { const tb = $('tbody', n); let i = 0; const add = () => { if (!tb.isConnected) return; const t0 = performance.now(); let s = ''; do s += mo[i++](); while (i < mo.length && (i % 40 || performance.now() - t0 < 4)); tb.insertAdjacentHTML('beforeend', s); if (i < mo.length) requestAnimationFrame(add); }; requestAnimationFrame(add); }
+  n.scrollTop = keep; (f0 && b.querySelector(`[data-a="${CSS.escape(f0)}"]`) || $('footer .pri,footer .war', b) || n).focus({ preventScroll: true });
   for (const i of b.querySelectorAll('[data-keep]')) { const k = kept.get(i.dataset.keep); if (k) { i.value = k[0]; if (k[1]) { i.focus({ preventScroll: true }); try { i.setSelectionRange(k[2], k[2]); } catch { /* 非文本框 */ } } } }
 }
 export const isOpen = id => id ? stack.some(x => x.id === id) : stack.length > 0;
