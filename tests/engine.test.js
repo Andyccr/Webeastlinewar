@@ -164,3 +164,10 @@ test('局部战役：目标城市都在图内，防守方开局不会直接获�
 test('征服模式的局部战役：守方按守住的目标计意志，开局双方意志都完好', () => {
   for (const sid in SCEN) if (SCEN[sid].box) { start(sid, { mode: 'conq' }); assert.ok(S.G.ev.w[0] > 95 && S.G.ev.w[1] > 95, sid + S.G.ev.w); }
 });
+test('扩建补给站：扣行政点，两周后每级多收四成，最多三级，城市丢了就没有', () => {
+  start('bagr'); side(); const G = S.G, P = G.pool[1], h = +Object.keys(G.dep[1]).find(h => G.dep[1][h].rd >= 0), q = G.dep[1][h], w = { s: 1, p: null }, c = Sup.depotCap(h, 1, 0);
+  P.ap = 11; assert.ok(Cmd.run('dexp', [h], w).err); P.ap = 100; assert.ok(!Cmd.run('dexp', [h], w).err); assert.equal(P.ap, 88); assert.ok(Cmd.run('dexp', [h], w).err); assert.equal(Sup.depotCap(h, 1, 0), c);
+  G.turn += 2; Sup.supplyPhase(1); assert.equal(q.x, 1); assert.ok(Math.abs(Sup.depotCap(h, 1, 0) / c - 1.4) < 1e-9);
+  q.x = 3; P.ap = 100; assert.ok(Cmd.run('dexp', [h], w).err); assert.ok(Cmd.run('dexp', [-1], w).err); assert.ok(Cmd.run('dexp', [h], { s: 0, p: null }).err);
+  G.own[h] = 0; Sup.supplyPhase(1); assert.ok(!G.dep[1][h]?.x);
+});

@@ -32,7 +32,19 @@ export const autoP = q => !q.m && (q.au || q.p === 2);
 /** 运力不够分时的权重：手动定为高或急的补给站先拿到物资 */
 export const heft = q => autoP(q) ? 1 : PRI[q.p];
 export const PRI = [0, .5, 1, 1.6, 2.4];
-export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 15000 + (c ? Math.min(12, c.pop) * 2000 : 0); if (rd === -1) b = c.id === 'leningrad' ? 13000 : 6500; else b *= Math.max(.35, 1 - rd / 210); return b; }
+export function depotCap(h, s, rd) { const c = M.cityAt.get(h); let b = 15000 + (c ? Math.min(12, c.pop) * 2000 : 0); if (rd === -1) b = c.id === 'leningrad' ? 13000 : 6500; else b *= Math.max(.35, 1 - rd / 210); return b * (1 + EXP * (G.dep[s]?.[h]?.x || 0)); }
+/** 扩建补给站：花行政点，两周后每级多收四成物资，最多三级；城市丢了就没了 */
+export const EXP = .4, XMAX = 3, XWEEKS = 2, expCost = q => 12 + 8 * (q.x || 0);
+export function expWhy(s, h) {
+  const q = G.dep[s][h]; if (!q || q.rd == null || q.rd === -2 || G.own[h] !== s) return '这里没有能用的补给站'; if (q.rd < 0) return '港口靠海运，不能扩建'; if (q.xt) return '已经在扩建'; if ((q.x || 0) >= XMAX) return '已经扩建到最大'; return G.pool[s].ap < expCost(q) ? '行政点不足' : null;
+}
+export function expand(s, h) {
+  const e = expWhy(s, h), q = G.dep[s][h]; if (e) return e; G.pool[s].ap -= expCost(q); q.xt = G.turn + XWEEKS; return null;
+}
+/** 电脑每周扩建一处最拥挤的前方补给站，只用抽调和组建剩下的行政点。全线战役从 1942 年 11 月才开始：更早扩建会让德军在 1942 年走得太远，长征服战失衡 */
+export function aiExpand(s, keep = 20) {
+  const P = G.pool[s], F = X.fdist?.[s]; if (!F) return; let b = -1, bv = 1.25; for (const k in G.dep[s]) { const q = G.dep[s][k]; if (F[k] > 12 || expWhy(s, +k) || P.ap < expCost(q) + keep) continue; const v = (q.dem || 0) / depotCap(+k, s, q.rd); if (v > bv) { bv = v; b = +k; } } if (b >= 0) expand(s, b);
+}
 /** 全部补给站：[h, 铁路距离|-1 海运] */
 export function depots(s, net = network(s)) {
   const o = new Map();
@@ -80,6 +92,7 @@ export function supplyPhase(s) {
   const base = (s ? (y < '4201' ? 150e3 : y < '4301' ? 175e3 : y < '4401' ? 218e3 : 280e3) : (y < '4201' ? 185e3 : y < '4301' ? 200e3 : y < '4401' ? 200e3 : 180e3)) * (G.box ? .5 : 1) * (.55 + .45 * indCap(s)) * mobMul(s, 'rail');
   // 需求：每个单位由最近（卡车路程）的补给站负责
   for (const [h, rd] of dp) { const q = G.dep[s][h] || (G.dep[s][h] = { st: rd < 0 ? 2000 : 1500, p: 2 }); q.rd = rd; q.dem = 0; }
+  for (const h in G.dep[s]) { const q = G.dep[s][h]; if (G.own[h] !== s) { delete q.x; delete q.xt; } else if (q.xt && dp.has(+h) && G.turn >= q.xt) { q.x = (q.x || 0) + 1; delete q.xt; } }
   for (const h in G.dep[s]) if (!dp.has(+h)) { const q = G.dep[s][h]; q.rd = -2; q.dem = 0; q.in = 0; q.st *= .5; if (q.st < 80) delete G.dep[s][h]; }
   const src = new Map([...dp].map(([h, rd]) => [h, rd < 0 ? 3 : 0])); const { D, O } = field(s, src);
   X.supd = X.supd || [null, null]; X.supd[s] = D; X.supo = X.supo || [null, null]; X.supo[s] = O;

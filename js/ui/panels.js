@@ -5,7 +5,7 @@ import { AIR, ROLEN } from '../data/equip.js';
 import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { WXN, railCost, railReach } from '../engine/move.js';
-import { depotCap, PRI, autoP, seaF } from '../engine/supply.js';
+import { depotCap, PRI, autoP, seaF, expWhy, expCost, XMAX } from '../engine/supply.js';
 import { MISSION, STAND, dirText, total } from '../engine/air.js';
 import { vp } from '../engine/turn.js';
 import { conq, FALL } from '../engine/conquest.js';
@@ -74,7 +74,7 @@ export function drawSide() {
   const c = M.cityAt.get(h), T = TER[M.ter[h]], own = G.own[h], d = det(h), mine = S.at(h).filter(u => u.s === V.me), foe = S.at(h).filter(u => u.s !== V.me), land = M.land[h];
   let s = `<div class="hexh"><h2>${esc(land ? placeName(h) : T.n)}</h2><div class="tags"><span>${T.n}，防御 <b>×${S.terMul(h).toFixed(2)}</b></span>${land ? `<span class="${own ? 'so' : 'ax'}">${S.sname[own]}控制</span><span>${COUNTRY[M.cty[h]] || ''}</span><span>${WXN[G.wx[M.zone[h]]]}</span>` : ''}${G.fort[h] >= .5 && (own === V.me || d >= 2) ? `<span>工事 <b>${G.fort[h].toFixed(1)}</b> 级</span>` : ''}${M.rail[h] ? `<span>${G.rail[h] > 0 ? '<span class="bad">铁路毁坏</span>' : '铁路完好'}</span>` : ''}${mine.length ? `<span>堆叠 <b>${S.stackPts(h)}</b>/6</span>` : ''}</div></div>`;
   if (c) { const q = G.city[c.id]; s += `<div class="city"><div>${N(c.pop * 10 >= 1 ? wan(c.pop * 1e5) : '少量')}人口</div><div>${N(c.ind || 0)}工业</div><div>${N(vp().L.find(x => x[0].id === c.id)?.[1] || 0)}胜利点</div><div>${N(Math.round(q.d) + '%', q.d > 40 ? 'bad' : '')}损毁</div></div>`; }
-  const dp = G.dep[V.me][h]; if (dp && own === V.me) s += `<div class="acts" style="display:block;font-size:13px;color:var(--mu)">补给站　库存 ${N(nf(dp.st))} 吨　本周到货 ${N(nf(dp.in || 0))}　需求 ${N(nf(dp.dem || 0))}<div class="row" style="margin-top:5px;gap:3px">优先级 ${priBtns(dp, h)}</div>${seaF(h) < 1 || G.sg?.[M.cityAt.get(h)?.id] ? `<div style="margin-top:5px" class="${seaF(h) < 1 ? 'bad' : 'am'}">孤立港口第 ${N(G.sg[M.cityAt.get(h).id])} 周，海运只能送到正常的 ${N(Math.round(seaF(h) * 100) + '%')}</div>` : ''}</div>`;
+  const dp = G.dep[V.me][h]; if (dp && own === V.me) s += `<div class="acts" style="display:block;font-size:13px;color:var(--mu)">补给站　库存 ${N(nf(dp.st))} 吨　本周到货 ${N(nf(dp.in || 0))}　需求 ${N(nf(dp.dem || 0))}<div class="row" style="margin-top:5px;gap:3px">优先级 ${priBtns(dp, h)}</div>${dp.rd >= 0 ? `<div class="row" style="margin-top:5px">每周最多接收 ${N(nf(depotCap(h, V.me, dp.rd)))} 吨　${expBtn(dp, h)}</div>` : ''}${seaF(h) < 1 || G.sg?.[M.cityAt.get(h)?.id] ? `<div style="margin-top:5px" class="${seaF(h) < 1 ? 'bad' : 'am'}">孤立港口第 ${N(G.sg[M.cityAt.get(h).id])} 周，海运只能送到正常的 ${N(Math.round(seaF(h) * 100) + '%')}</div>` : ''}</div>`;
   if (mine.length && !V.busy) {
     const us = selUnits().filter(u => u.h === h), dv = us.filter(u => u.t !== 'hq'); let b = `<button data-a="selall">全选</button>`;
     if (us.length) b += us.some(u => u.mt != null) ? '<button class="on" data-a="unmarch">取消行军</button>' : `<button data-a="march" title="选一个远处的目的地，每周自动赶路">行军</button>`;
@@ -101,6 +101,8 @@ function landTxt(us, path) {
   return (f < 0 ? '<span class="bad">预计下周后路断绝，得不到补给</span>' : f < BREAK ? `<span class="bad">预计下周补给 ${n}，不够消耗</span>` : f < .65 ? `<span class="am">预计下周补给 ${n}，偏紧</span>` : `<span class="ok">预计下周补给 ${n}，够用</span>`) + (neck >= 7 ? `<br><span class="${neck >= 10 ? 'bad' : 'am'}">后路很窄，${neck >= 10 ? '很可能' : '有可能'}被切断</span>` : '');
 }
 /** 补给站优先级按钮 */
+/** 扩建按钮：在建、已满、海运港口只显示状态 */
+export const expBtn = (q, h, s = V.me) => q.rd < 0 || q.rd == null ? '' : q.xt ? `<span class="mu">${Math.max(1, q.xt - G.turn)} 周后建成</span>` : (q.x || 0) >= XMAX ? '<span class="mu">已扩到最大</span>' : `<button class="sm" data-a="dexp:${h}" ${expWhy(s, h) ? 'disabled' : ''} title="每周能多收四成物资，两周后建成">扩建（${expCost(q)} 行政点）</button>`;
 export const priBtns = (q, h) => [['自动', -1], ['停', 0], ['低', 1], ['中', 2], ['高', 3], ['急', 4]].map(([n, i]) => `<button class="sm ${(autoP(q) ? -1 : q.p) === i ? 'on' : ''}" data-a="dpri:${h}:${i}">${n}</button>`).join('');
 export function tipHtml(h) {
   const d = det(h), A = S.at(h), own = G.own[h] === V.me, T = TER[M.ter[h]]; if (!M.land[h]) return ''; let s = `<h4>${esc(placeName(h))}</h4><span class="mu">${T.n}，${WXN[G.wx[M.zone[h]]]}${G.fort[h] >= 1 && (own || d >= 2) ? `，工事 ${Math.floor(G.fort[h])} 级` : ''}</span>`;

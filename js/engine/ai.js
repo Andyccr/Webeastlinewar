@@ -8,7 +8,7 @@ import * as S from './state.js';
 import { G, X, rng, ym, at, combatAt, stackPts, STACK, cv, passable, place } from './state.js';
 import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob } from './move.js';
 import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
-import { depots, field, network, supplyMap, isoCheck } from './supply.js';
+import { aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.js';
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
 import { rosters, order, prep, center, troops, strays, regroup, makeArmy } from './army.js';
@@ -364,6 +364,7 @@ function admin(s) {
   aiTheater(s);
   // 组建
   if (!G.box) for (let i = 0; i < 4; i++) { const o = BUILD[s].filter(b => S.inYm(b[2], b[3], y) && b[1] <= P.ap - 25 && !['sfr', 'gs', 'sk41', 'sc41', 'sab'].includes(b[0])); if (!o.length || P.men < 120000 || P.arm < 40000 || S.divs(s).length > (s ? 420 : 260)) break; const b = rng.pick(o); buildUnit(s, b[0], b[1]); }
+  if (G.box || y >= '4211') aiExpand(s, G.box ? 20 : 60);
 }
 const sc = l => l.ini + l.adm + Math.max(l.inf, l.mech) + l.mor;
 export { network, field, combatAt, relocate };

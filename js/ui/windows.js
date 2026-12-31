@@ -29,7 +29,7 @@ import { act, on, open, draw, esc, nf, wan, pc, N, D, bar, col, chart, toast, to
 import { games } from './save.js';
 import { replayBtn } from './replay.js';
 import { TABS, page, SY } from './help.js';
-import { logVis, STN, I, priBtns } from './panels.js';
+import { logVis, STN, I, priBtns, expBtn } from './panels.js';
 
 const st = {}; // 各窗口的临时选项
 const tabs = (id, L, cur) => `<div class="tabs">${L.map(([k, n]) => `<button class="${cur === k ? 'on' : ''}" data-a="tab:${id}:${k}">${n}</button>`).join('')}</div>`;
@@ -116,7 +116,7 @@ function oob() {
   return { t: '战斗序列', w: 860, h: `<div class="tree">${top.map(u => node(u, 0)).join('')}${orphan.length ? `<details><summary><b>无隶属部队</b><span class="r n">${orphan.length}</span></summary>${orphan.map(u => node(u, 9)).join('')}</details>` : ''}</div>` };
 }
 // ---------- 后勤 ----------
-const SWHY = { r: ['铁路货运已经用满，补给站分不到足够的物资', '把次要方向的补给站调成“低”，让主攻方向优先'], q: ['部队过于集中，附近补给站的吞吐量不够', '把部队分散到几个补给站附近，或者把最挤的补给站调成“急”'], d: ['不少部队离补给站太远', '让铁道部队朝主攻方向抢修铁路，或者停下来等补给跟上'], t: ['卡车不够', '部队离补给站越近，占用的卡车越少。也可以在“生产”窗口把动员重点放在卡车上'], w: ['天气拖慢了运输', '天气好转后会恢复，坏天气里少安排进攻'] };
+const SWHY = { r: ['铁路货运已经用满，补给站分不到足够的物资', '把次要方向的补给站调成“低”，让主攻方向优先'], q: ['部队过于集中，附近补给站的吞吐量不够', '把最挤的补给站扩建，或者把部队分散到几个补给站附近'], d: ['不少部队离补给站太远', '让铁道部队朝主攻方向抢修铁路，或者停下来等补给跟上'], t: ['卡车不够', '部队离补给站越近，占用的卡车越少。也可以在“生产”窗口把动员重点放在卡车上'], w: ['天气拖慢了运输', '天气好转后会恢复，坏天气里少安排进攻'] };
 /** 上周送不够的主要原因和办法 */
 function supWhy(R) {
   if (!R?.why) return ''; const L = Object.entries(R.why), t = L.reduce((a, x) => a + x[1], 0); if (t < R.dem * .15) return '<p>上周补给基本送到了位。</p>';
@@ -124,7 +124,7 @@ function supWhy(R) {
 }
 function sup() {
   const s = me(), P = G.pool[s], R = G.rpt?.[s]?.sup, k = st.sup || 'dep'; let h = kv([['铁路货运（吨/周）', nf(P.freight || 0)], ['其中已使用', P.freight ? pc(P.freightUse / P.freight) : '0%'], ['卡车', wan(P.trucks)], ['卡车保障率', pc(P.truckF ?? 1), (P.truckF ?? 1) < .7 ? 'bad' : ''], ['送达率', R ? pc(R.del / Math.max(1, R.dem)) : '满额']]) + supWhy(R) + tabs('sup', [['dep', '补给站'], ['rr', '铁道部队']], k);
-  if (k === 'dep') { const L = sorted('d', Object.entries(G.dep[s]).map(([h, q]) => ({ h: +h, ...q })), (q, k) => k === 'n' ? placeName(q.h) : k === 'fd' ? X.fdist?.[s]?.[q.h] ?? 999 : q[k] || 0, 'dem'); h += `<table class="wide">${th('d', [['n', '位置'], ['st', '库存', 1], ['in', '到货', 1], ['dem', '需求', 1], ['rd', '铁路里程', 1], ['fd', '离前线', 1], ['p', '优先级']])}<tbody>${L.map(q => `<tr><td><button class="sm" data-a="goto:${q.h}">${esc(placeName(q.h))}</button><td class="r n">${nf(q.st)}<td class="r n">${nf(q.in || 0)}<td class="r n ${q.dem > (q.in || 0) + q.st ? 'bad' : ''}">${nf(q.dem || 0)}<td class="r n">${q.rd === -2 ? '<span class="bad">断绝</span>' : q.rd < 0 ? '海运' : Math.round(q.rd) * 25}<td class="r n">${(X.fdist?.[s]?.[q.h] ?? 0) * 25}<td><span class="row" style="gap:2px;flex-wrap:nowrap">${priBtns(q, q.h)}</span></tr>`).join('')}</tbody></table>`; }
+  if (k === 'dep') { const L = sorted('d', Object.entries(G.dep[s]).map(([h, q]) => ({ h: +h, ...q })), (q, k) => k === 'n' ? placeName(q.h) : k === 'fd' ? X.fdist?.[s]?.[q.h] ?? 999 : q[k] || 0, 'dem'); h += `<table class="wide">${th('d', [['n', '位置'], ['st', '库存', 1], ['in', '到货', 1], ['dem', '需求', 1], ['rd', '铁路里程', 1], ['fd', '离前线', 1], ['p', '优先级'], ['x', '扩建']])}<tbody>${L.map(q => `<tr><td><button class="sm" data-a="goto:${q.h}">${esc(placeName(q.h))}</button><td class="r n">${nf(q.st)}<td class="r n">${nf(q.in || 0)}<td class="r n ${q.dem > (q.in || 0) + q.st ? 'bad' : ''}">${nf(q.dem || 0)}<td class="r n">${q.rd === -2 ? '<span class="bad">断绝</span>' : q.rd < 0 ? '海运' : Math.round(q.rd) * 25}<td class="r n">${(X.fdist?.[s]?.[q.h] ?? 0) * 25}<td><span class="row" style="gap:2px;flex-wrap:nowrap">${priBtns(q, q.h)}</span><td style="white-space:nowrap">${q.x ? `<b>${q.x}</b> 级　` : ''}${q.rd < 0 || q.xt || q.dem > depotCap(q.h, s, q.rd) * .8 ? expBtn(q, q.h, s) : '<span class="mu">够用</span>'}</tr>`).join('')}</tbody></table>`; }
   else h += `<table class="wide"><thead><tr><th>部队<th class="r">每周能力<th>当前目标<th class="r">上周修复<th></tr></thead>${G.rr.map((r, i) => r.s !== s ? '' : `<tr><td>${esc(r.n)}<td class="r n">${r.p * 25} 公里<td>${r.to >= 0 && r.to != null ? `<button class="sm" data-a="goto:${r.to}">${esc(placeName(r.to))}</button>` : '自行选择'}<td class="r n">${(r.done || 0) * 25} 公里<td class="r"><button class="sm" data-a="rrset:${i}">在地图上指定</button> <button class="sm" data-a="rrauto:${i}">自动</button></tr>`).join('')}</table><p class="mu">此外，每周还有零散的抢修队在铁路网边缘作业。</p>`;
   return { t: '后勤', w: 960, h };
 }

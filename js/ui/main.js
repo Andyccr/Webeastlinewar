@@ -148,7 +148,7 @@ on({
   ref1: ([id]) => { const u = S.U(+id); if (u && u.st < 2) V.do('refit', [[u.id], u.st === 1 ? 0 : 1]); },
   merge: async () => { const r = await V.do('merge', [V.sel.slice()]); if (!r.err) { V.sel = [r.id]; toast(`合编为${r.n}`); refresh(); } },
   evac: async ([id]) => { if (!(await V.do('evac', [id])).err) toast(`${M.city[id].n}开始疏散工业`); },
-  dpri: ([h, p]) => V.do('dpri', [+h, +p]), layerarmy: () => { closeAll(); if (V.layer !== 'army') setLayer('army'); },
+  dpri: ([h, p]) => V.do('dpri', [+h, +p]), dexp: ([h]) => V.do('dexp', [+h]), layerarmy: () => { closeAll(); if (V.layer !== 'army') setLayer('army'); },
   goto: ([h]) => { closeAll(); V.hex = +h; Map2.center(+h, 1.8); refresh(true); },
   gounit: ([id]) => { const u = S.U(+id); if (!u || u.h < 0) return; closeAll(); V.hex = u.h; V.sel = [u.id]; Map2.center(u.h, 1.9); refresh(true); },
   airsel: ([id]) => { const a = G.air.find(x => x.id === +id); if (a?.s === V.me && guard()) { V.air = a.id; V.mode = 'air'; refresh(true); } },
