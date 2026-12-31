@@ -21,9 +21,9 @@ export const stock = s => G.th?.[s] || first(s); // 界面也会读取，不能�
 const add = (s, k, n) => { G.th ||= [first(0), first(1)]; G.th[s][k] += n; };
 /** 可选项目 */
 export const offers = s => thOn() ? Object.entries(TH[s]).map(([k, o]) => ({ k, ...o, left: stock(s)[k], open: S.inYm(o.from || '4106', o.to, ym()) })) : [];
-export function request(s, k) {
-  const o = offers(s).find(x => x.k === k), P = G.pool[s]; if (!o) return '现在不能抽调部队'; if (!o.open) return `${FROM[s]}现在抽不出部队`; if (o.left <= 0) return `${FROM[s]}已经没有这种部队可抽`; if (P.ap < o.ap) return `行政点不足（需 ${o.ap}）`;
-  P.ap -= o.ap; add(s, k, -1); G.rein.push({ t: G.turn + 4, s, c: s ? 'S' : 'G', k: token(s, k), str: o.str, th: k, free: 1 }); return null;
+export function request(s, k, free = 0) {
+  const o = offers(s).find(x => x.k === k), P = G.pool[s]; if (!o) return '现在不能抽调部队'; if (!o.open) return `${FROM[s]}现在抽不出部队`; if (o.left <= 0) return `${FROM[s]}已经没有这种部队可抽`; if (!free && P.ap < o.ap) return `行政点不足（需 ${o.ap}）`;
+  if (!free) P.ap -= o.ap; add(s, k, -1); G.rein.push({ t: G.turn + 4, s, c: s ? 'S' : 'G', k: token(s, k), str: o.str, th: k, free: 1 }); return null;
 }
 /** 抽调来的部队到达时登记 */
 export function arrive(u, r) { const o = TH[u.s][r.th]; u.exp = o.exp + rng.i(7) - 3; u.th = r.th; if (o.back) u.bk = G.turn + o.back; }

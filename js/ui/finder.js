@@ -22,7 +22,7 @@ export function items() {
     if (l?.n && own) o.push({ n: l.n, sub: u.n, a: `gounit:${u.id}`, k: '将领', w: .9 });
   }
   for (const a of G.air) if (a.s === V.me && a.h >= 0) o.push({ n: a.n, sub: `${placeName(a.h)}附近`, a: `goto:${a.h}`, k: '航空队', w: .7 });
-  for (const [k, n] of WINS) o.push({ n, sub: '打开窗口', a: `fwin:${k}`, k: '窗口', w: 1.5 }); for (const [k, n] of LAY) o.push({ n, sub: '切换图层', a: `flay:${k}`, k: '图层', w: 1.2 }); return o.concat(topics());
+  for (const [k, n] of [...WINS, ['choice', '战略抉择']]) o.push({ n, sub: '打开窗口', a: `fwin:${k}`, k: '窗口', w: 1.5 }); for (const [k, n] of LAY) o.push({ n, sub: '切换图层', a: `flay:${k}`, k: '图层', w: 1.2 }); return o.concat(topics());
 }
 /** 匹配程度：完全相同、开头、连续出现、依次出现。数字必须整段相同，避免“16”找出“116” */
 export function score(n, s) {

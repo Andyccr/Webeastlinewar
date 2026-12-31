@@ -29,9 +29,9 @@ export function dig(s, L) {
 /** 停工。当周刚下令的退回行政点 */
 export function undig(s, L) { let n = 0; for (const h of L) { const t = digs(s)[h]; if (t == null) continue; if (t === G.turn) G.pool[s].ap = Math.min(300, G.pool[s].ap + DIG); delete G.dig[s][h]; n++; } return n ? null : '这里没有工程'; }
 /** 还要几周修好 */
-export const digLeft = h => Math.ceil(Math.max(0, DLV - G.fort[h]) / (DSTEP * (G.wx[M.zone[h]] >= 3 ? .6 : 1)) - 1e-6);
+export const digLeft = h => Math.ceil(Math.max(0, DLV - G.fort[h]) / (DSTEP * (G.wx[M.zone[h]] >= 3 ? .6 : 1) * S.mod(G.own[h], 'dig')) - 1e-6);
 /** 每周施工。敌军贴近时停工，丢了就作废 */
 export function digStep(s) {
-  const Q = digs(s), done = []; for (const k in Q) { const h = +k; if (G.own[h] !== s) { delete Q[k]; continue; } if (X.zoc[1 - s][h]) continue; G.fort[h] = Math.min(DLV, G.fort[h] + DSTEP * (G.wx[M.zone[h]] >= 3 ? .6 : 1)); if (G.fort[h] >= DLV - 1e-3) { G.fort[h] = Math.max(G.fort[h], DLV); delete Q[k]; done.push(h); } }
+  const Q = digs(s), done = []; for (const k in Q) { const h = +k; if (G.own[h] !== s) { delete Q[k]; continue; } if (X.zoc[1 - s][h]) continue; G.fort[h] = Math.min(DLV, G.fort[h] + DSTEP * S.mod(s, 'dig') * (G.wx[M.zone[h]] >= 3 ? .6 : 1)); if (G.fort[h] >= DLV - 1e-3) { G.fort[h] = Math.max(G.fort[h], DLV); delete Q[k]; done.push(h); } }
   if (done.length) { const c = done.map(h => [h, M.cityAt.get(h)]).find(x => x[1]); log('event', s, `后方工事完工 ${done.length} 格${c ? `，包括${c[1].n}` : ''}`, c ? c[0] : done[done.length >> 1]); }
 }

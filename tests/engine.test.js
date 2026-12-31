@@ -187,3 +187,11 @@ test('退守：划线、撤到线上、敌军未到时不往前走', async () =>
   const d0 = L.reduce((n, u) => n + dist(u.h, q.ao.h), 0); for (const _ of AI.runArmies(0, [q])); const V = L.filter(u => !u.dead); assert.ok(V.reduce((n, u) => n + dist(u.h, q.ao.h), 0) < d0); assert.ok(Ar.onLine(q) > 0);
   const at = V.filter(u => q.ao.L.includes(u.h)); for (const u of V) u.mp = u.mpm; for (const _ of AI.runArmies(0, [q])); assert.ok(at.every(u => q.ao.L.some(h => dist(h, u.h) <= 2)));
 });
+test('战略抉择：提出、选定生效、逾期按史实、电脑自己决定', async () => {
+  const Ch = await import('../js/engine/choice.js'), { CHOICES } = await import('../js/data/choices.js'), T = await import('../js/engine/turn.js');
+  for (const c of CHOICES) { assert.equal(c.o.filter(o => o.hist).length, 1, c.k); assert.ok(c.o.length >= 2 && c.from <= c.to); for (const o of c.o) for (const f of o.fx) { const [t, ok] = Ch.fxText(f); assert.ok(!/undefined|NaN/.test(t) && typeof ok === 'boolean', t); } }
+  S.newGame('blau', { seed: 5, human: [true, false] }); T.beginSide(); const w = { s: 0, p: null }; assert.deepEqual(Ch.pending(0).map(c => c.k), ['blau']);
+  assert.ok(Cmd.run('choose', ['blau', 9], w).err); assert.ok(!Cmd.run('choose', ['blau', 2], w).err); assert.ok(Cmd.run('choose', ['blau', 1], w).err); assert.ok(Math.abs(S.mod(0, 'men') - 1.12) < 1e-9); S.G.turn += 20; assert.equal(S.mod(0, 'men'), 1);
+  S.newGame('blau', { seed: 5, human: [true, false] }); T.beginSide(); S.G.turn += Ch.WAIT; Ch.choiceStep(0); assert.equal(Ch.pending(0).length, 0); assert.equal(S.G.ch.d[0].au, 1); assert.equal(S.G.ch.d[0].i, Ch.histOf(Ch.byKey('blau')));
+  S.G.side = 1; S.G.turn = 3; Ch.choiceStep(1); assert.equal(Ch.pending(1).length, 0); assert.ok(S.G.ch.d.some(d => d.k === 'step' && d.au === 2));
+});

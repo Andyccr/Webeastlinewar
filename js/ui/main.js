@@ -170,7 +170,7 @@ on({
   gounit: ([id]) => { const u = S.U(+id); if (!u || u.h < 0) return; closeAll(); V.hex = u.h; V.sel = [u.id]; Map2.center(u.h, 1.9); refresh(true); },
   airsel: ([id]) => { const a = G.air.find(x => x.id === +id); if (a?.s === V.me && guard()) { V.air = a.id; V.mode = 'air'; refresh(true); } },
   airgo: ([id], t, e) => { e.preventDefault(); closeAll(); const a = G.air.find(x => x.id === +id); V.air = a.id; V.mode = 'air'; V.hex = a.h; Map2.center(a.h, .9); refresh(true); },
-  airopt: ([id, k], t) => V.do('airopt', [+id, k, t.checked ? 1 : 0]), airall: ([v]) => V.do('airall', [+v]), focus: ([k]) => V.do('focus', [k || null]),
+  airopt: ([id, k], t) => V.do('airopt', [+id, k, t.checked ? 1 : 0]), airall: ([v]) => V.do('airall', [+v]), focus: ([k]) => V.do('focus', [k || null]), choose: async ([k, i]) => { const r = await V.do('choose', [k, +i]); if (!r.err) toast('命令已下达'); },
   laymore: () => { V.opt.lay ^= 1; saveOpt(); $('#layers').classList.toggle('all', !!V.opt.lay); }, actmore: () => { V.more = !V.more; refresh(true); },
   laytog: () => $('#layers').classList.toggle('open'), modex: () => { V.mode = 'move'; V.tgt = null; V.digL = null; refresh(true); },
   mis: ([k]) => { V.mis = k; if (!STAND.includes(k)) V.rep = 0; drawMode(); }, misrep: () => { V.rep = V.rep ? 0 : 1; if (V.rep && !STAND.includes(V.mis)) V.mis = 'rail'; drawMode(); },

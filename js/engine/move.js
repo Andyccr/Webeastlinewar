@@ -21,7 +21,7 @@ export function calcMP(u) {
   b *= leadRoll(u, 'adm') ? 1 : leadRoll(u, 'adm') ? .92 : .82;
   if (u.s === 1) { const y = S.ym(); b *= y < '4108' ? .55 : y < '4110' ? .68 : y < '4203' ? .78 : y < '4211' ? .82 : y < '4307' ? .87 : y < '4406' ? .93 : 1; }
   if (u.st === 2) b *= .6; if (u.iso) b *= u.iso > 2 ? .45 : .7;
-  if (G.S1?.surprise && G.turn === 1 && u.s === 1) b *= .45;
+  if (G.S1?.surprise && G.turn === 1 && u.s === 1) b *= .45; b *= S.mod(u.s, 'mp');
   return Math.max(1, Math.round(b));
 }
 /** 作战节奏：控制区对各时期双方的迟滞系数 */

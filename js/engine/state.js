@@ -30,6 +30,9 @@ export function natMor(c, t = ym()) {
   return v + (G?.ev?.wm?.[c === 'S' ? 1 : 0] || 0);
 }
 
+/** 战略抉择带来的临时增减，返回倍率 */
+export const mod = (s, k) => { let m = 1; for (const x of G.ch?.m || []) if (x.s === s && x.k === k && G.turn < x.to) m += x.v; return Math.max(.2, m); };
+
 // ---------- 索引 ----------
 export function reindex() {
   X.at = new Map(); X.byId = new Map(); X.zoc = [new Uint8Array(M.N), new Uint8Array(M.N)]; X.lead = new Map(); X.hqm = null;

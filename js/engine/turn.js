@@ -15,6 +15,7 @@ import { digStep, digs } from './works.js';
 import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots } from './supply.js';
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
+import { choiceStep } from './choice.js';
 import { weekly, armyOf, order } from './army.js';
 import { holder, conq, conquestTick, initConquest, armistice } from './conquest.js';
 bindLoss((s, E) => bookLoss(s, E, .5));
@@ -153,13 +154,13 @@ export function beginSide() {
   if (!(G.turn === 1)) {
     if (s === 0) partisans(); production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
   } else { network(s); if (s === 1) { R.sup = supplyPhase(s); R.rep = { men: 0, tk: 0 }; if (G.date0 === '1941-06-22') reinforce(s); } else { isoCheck(0); G.pool[0].railcap = 110; for (const [h, rd] of depots(0)) G.dep[0][h] = { st: 1500, p: 2, rd, in: 0, dem: 0 }; } }
-  forts(s); digStep(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
+  choiceStep(s); forts(s); digStep(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
   const w = G.wx;
   for (const u of S.live(s)) {
     if (u.t === 'hq') { u.mpm = u.mp = calcMP(u); continue; }
     const z = w[M.zone[u.h]], D = X.fdist[s][u.h];
     u.fat = Math.max(0, u.fat - (u.moved ? 14 : 24) * (.4 + .6 * (u.f ?? 1)) - (u.st === 1 ? 10 : 0));
-    if (z === 4) { u.fat = Math.min(100, u.fat + (u.s === 0 && u.c !== 'F' && ym() <= '4203' ? 13 : 5)); if (u.s === 0 && u.c !== 'F' && ym() <= '4203' && G.turn > 1) attrit(u, M.cityAt.get(u.h)?.pop ? .004 : .009, 0, 1.4); }
+    if (z === 4) { u.fat = Math.min(100, u.fat + (u.s === 0 && u.c !== 'F' && ym() <= '4203' ? 13 * S.mod(0, 'cold') : 5)); if (u.s === 0 && u.c !== 'F' && ym() <= '4203' && G.turn > 1) attrit(u, (M.cityAt.get(u.h)?.pop ? .004 : .009) * S.mod(0, 'cold'), 0, 1.4); }
     const nm = S.natMor(u.c) + (u.g ? 9 : 0) + (TOE[u.t].sym === 'arm' && s === 0 ? 5 : 0); if (u.mor < nm && u.sup > 30) u.mor = Math.min(nm, u.mor + (u.st === 1 || D > 2 ? 2 : .7)); else if (u.mor > nm + 8 && rng.p(.25)) u.mor--;
     const tr = s ? (ym() < '4301' ? 42 : 52) : 66; if (u.exp < tr && !u.moved) u.exp += u.st === 1 ? 1.4 : .6;
     if (u.st === 2) { if (S.leadRoll(u, 'mor') || rng.p(.35)) { setSt(u, 1); } }
