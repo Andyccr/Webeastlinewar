@@ -122,13 +122,18 @@ export function continueConquest() {
 export function makePeace() { G.over = { r: armistice(), t: G.turn, how: 'peace' }; }
 
 // ---------- 胜利点 ----------
-export function vp() { const g = SCEN[G.sid].goal; let a = 0, t = 0, L = []; for (const c of M.cities) { const v = g ? g[c.id] || 0 : c.vp; if (!v) continue; t += v; const o = G.own[c.h]; if (o === 0) a += v; L.push([c, v, o]); } return { a, s: t - a, t, L }; }
+/** 战损加减分：双方人员损失之比与该剧本的通常水平相比，好一倍约加胜负线跨度的一半；开局样本少时影响小 */
+export function lossVP() {
+  const c = SCEN[G.sid]; if (conq() || G.full || !c.los) return 0; const [a, s] = c.los, k = .15, q = (G.loss[1].men / 1e3 + s * k) / (G.loss[0].men / 1e3 + a * k) / (s / a), w = c.lv[0] - c.lv[3];
+  return Math.round(Math.max(-.5, Math.min(.5, Math.log2(q) * .5)) * w);
+}
+export function vp() { const g = SCEN[G.sid].goal; let a = 0, t = 0, L = []; for (const c of M.cities) { const v = g ? g[c.id] || 0 : c.vp; if (!v) continue; t += v; const o = G.own[c.h]; if (o === 0) a += v; L.push([c, v, o]); } const n = a, b = lossVP(); a = Math.max(0, Math.min(t, a + b)); return { a, s: t - a, t, L, n, b }; }
 export const LVN = ['轴心国决定性胜利', '轴心国小胜', '平局', '苏联小胜', '苏联决定性胜利'];
 /** 柏林陷落的结果；1945 年的剧本还要看攻克得多快 */
 const byFall = c => { const t = G.city.berlin.t || G.turn; return !c.fall || G.full || t <= c.fall[0] ? 4 : t <= c.fall[1] ? 3 : 2; };
 export function verdict(final) {
   if (conq()) return -1; const v = vp(), c = SCEN[G.sid];
-  if (!final) { if (!G.box) { if (G.own[M.city.berlin.h] === 1 && G.turn > (G.city.berlin.t || 0) + 1 && (G.side === 1)) return byFall(c); if (G.own[M.city.moscow.h] === 0 && G.own[M.city.leningrad.h] === 0 && G.own[M.city.stalingrad.h] === 0) return 0; } if (G.box && c.goal && v.a >= v.t * .98) return 0; return -1; }
+  if (!final) { if (!G.box) { if (G.own[M.city.berlin.h] === 1 && G.turn > (G.city.berlin.t || 0) + 1 && (G.side === 1)) return byFall(c); if (G.own[M.city.moscow.h] === 0 && G.own[M.city.leningrad.h] === 0 && G.own[M.city.stalingrad.h] === 0) return 0; } if (G.box && c.goal && v.n >= v.t * .98) return 0; return -1; }
   if (G.full) { const d = dist(M.city.berlin.h, X.front[1].slice().sort((a, b) => dist(a, M.city.berlin.h) - dist(b, M.city.berlin.h))[0]); return v.a > 330 ? 0 : d > 22 ? 1 : d > 10 ? 2 : 3; }
   if (c.fall && G.own[M.city.berlin.h] === 1) return byFall(c); for (let i = 0; i < 4; i++) if (v.a >= c.lv[i]) return i; return 4;
 }

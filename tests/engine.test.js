@@ -139,3 +139,9 @@ test('难度：只改变对电脑的玩家部队，双人或双电脑不变；�
   const e = q([true, false], 0); near(e[0], b[0] * S.EDGE[0]); near(e[1], b[1]); const o = q([false, true], 2); near(o[0], b[0]); near(o[1], b[1] * S.EDGE[2]); assert.deepEqual(q([true, true], 2), b); assert.deepEqual(q([false, false], 0), b);
   start('road', { human: [true, false], diff: 1 }); assert.ok(Cmd.run('diff', [3], { s: 0, p: null }).err); assert.ok(Cmd.run('diff', [2], { s: 0, p: 1 }).err); assert.ok(!Cmd.run('diff', [2], { s: 0, p: null }).err); assert.equal(S.G.diff, 2);
 });
+test('战损分：打得划算加分、不划算扣分，有上限，征服和完整战役不计', () => {
+  start('uran'); const c = SCEN.uran, G = S.G, [a, s] = c.los, cap = Math.round((c.lv[0] - c.lv[3]) / 2), set = (x, y) => { G.loss[0].men = x * 1e3; G.loss[1].men = y * 1e3; return T.vp(); };
+  const v = set(a, s); assert.equal(v.b, 0); assert.equal(v.a, v.n); assert.equal(set(a, s * 9).b, cap); assert.equal(T.vp().a, v.n + cap); assert.equal(set(a * 9, s).b, -cap); assert.ok(set(a, s * 1.4).b > 0 && T.vp().b < cap); assert.equal(T.vp().a + T.vp().s, T.vp().t);
+  assert.ok(Math.abs(set(a / 1e3, s / 1e3 * 3).b) < 5); G.full = true; assert.equal(set(a, s * 9).b, 0); G.full = false; G.mode = 'conq'; assert.equal(T.vp().b, 0);
+  start('vist'); S.G.loss[1].men = 9e6; assert.equal(T.vp().b, 0);
+});
