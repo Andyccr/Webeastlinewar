@@ -207,7 +207,7 @@ on({
   load: async ([k]) => { try { const r = await Save.get(k); if (Net.R) Net.leave(); Save.restore(r.d); if (r.meta.net) { act.mp([]); await Lobby.hostSaved(r.meta.net.cfg, r.meta.net); } else enter(false); } catch (e) { console.warn(e); toast('存档无法读取', 1); } },
   delgame: ([k]) => { const L = Save.games(isOpen('saves') ? m.saves : W.slotList()).find(g => (g[0].gid || g[0].k) === k) || []; confirmBox('删除存档', `“${esc(L[0]?.name || '')}”的 ${L.length} 个存档都会删除，不能恢复。`, () => act.delsave(L.map(x => x.k)), '删除', 'war'); },
   delsave: async L => { await Save.del(L); m.saves = await Save.list(); if (isOpen('saves')) { draw(); drawMenu(); } else slots(); },
-  coach: ([i]) => { coach.up = cs && +i < cs.i; coach(+i); }, coachshow: () => coachShow(), coachx: () => { $('#coach').hidden = true; V.opt[COK()] = 1; saveOpt(); },
+  coach: ([i]) => { coach.up = cs && +i < cs.i; coach(+i); }, coachshow: () => coachShow(), coachmin: () => { if (NARROW.matches) $('#coach').classList.toggle('min'); }, coachx: () => { $('#coach').hidden = true; V.opt[COK()] = 1; saveOpt(); },
 });
 const showSys = act.win; act.win = p => { if (p[0] === 'sys') slots(); showSys(p); };
 async function slots() { W.setSlots(await Save.list()); if (isOpen('sys')) draw(); }
@@ -223,7 +223,7 @@ function next() {
   nv.s.add(u.h); V.mode = 'move'; pickHex(u.h); if (!Map2.inView(u.h) || Map2.view.z < 1) Map2.center(u.h, 1.6);
 }
 function airOrder(h) {
-  const a = G.air.find(x => x.id === V.air), here = G.air.find(x => x.h === h && x.s === V.me); if (here && here !== a) { V.air = here.id; refresh(true); return; } if (!a) return fail('先点选一个航空队的机场');
+  const a = G.air.find(x => x.id === V.air), here = G.air.find(x => x.h === h && x.s === V.me); if (here && here !== a) { V.air = here.id; refresh(true); return; } if (!a) return fail('先点选一个航空队的机场'); if (here && !['lift', 'base'].includes(V.mis)) return toast(`${a.n}就驻在这里，请点选目标格`);
   if (V.rep && STAND.includes(V.mis)) return V.do('airdir', [a.id, { k: V.mis, h }]).then(q => { if (q.err) return; V.rep = 0; toast(`${a.n}：${dirText(a)}。从下周开始每周执行`); refresh(true); });
   const id = run, mis = V.mis; send('air', [a.id, mis, h]).then(q => {
     if (id !== run) return; if (q.err) return fail(q.err); V.undo = []; if (q.base) { toast(`${q.n}转场至${q.pl}，已改为亲自指挥`); return refresh(); }
@@ -381,24 +381,26 @@ act.netleft = () => { clearTimeout(pt); lastPh = ''; if ($('#game').hidden) retu
 on({ netai: () => { const id = run, s = G.side; if (!Net.R?.host || V.busy && Net.mates(s).some(x => x.on)) return; clearTimeout(pt); Net.phase({ k: 'ai', s, t: G.turn }); netPhase(); aiPlay(id); }, mpforce: () => confirmBox('结束本周', `${S.sname[G.side]}还没完成的部署会被跳过。`, () => { closeAll(); netNext(); }, '立即结束') });
 
 // ---------- 引导 ----------
+const NARROW = matchMedia('(max-width: 860px)');
 let cs = null; // 新手引导进度：{ i 第几步, b 开始时的战斗编号, t 回合, ok 已完成 }
 /** 两方各有一套引导，分别记住是否看过 */
 const steps = () => COACH[V.me], COK = () => V.me ? 'coached1' : 'coached';
-function fillIn(t) { const L = vp().L, F = X.front[0], d = c => Math.min(...F.map(h => dist(h, c.h))), far = L.filter(x => x[2] === 1).sort((a, b) => d(a[0]) - d(b[0]))[0] || L[0], big = L.slice().sort((a, b) => b[1] - a[1])[0]; return t.replace('{T}', SCEN[G.sid].T).replace('{A}', far[0].n).replace('{B}', big[0].n); }
+function fillIn(t) { const L = vp().L, F = X.front[0], d = c => Math.min(...F.map(h => dist(h, c.h))), far = L.filter(x => x[2] === 1).sort((a, b) => d(a[0]) - d(b[0]))[0] || L[0], big = L.slice().sort((a, b) => b[1] - a[1])[0]; if (matchMedia('(pointer: coarse)').matches) t = t.replace('滚轮缩放', '双指缩放'); return t.replace('{T}', SCEN[G.sid].T).replace('{A}', far[0].n).replace('{B}', big[0].n); }
 const enemyLand = u => G.own0[u.h] !== V.me && TOE[u.t].mob === 'mot';
 const DID = {
-  sel: () => selUnits().some(u => u.t !== 'hq'), atk: () => G.battles.some(b => b.s === V.me && b.id > cs.b), deep: () => S.divs(V.me).filter(enemyLand).length > cs.d,
+  sel: () => selUnits().some(u => u.t !== 'hq'), atk: () => G.battles.some(b => b.s === V.me && (b.id > cs.b || b.t === cs.t)), deep: () => S.divs(V.me).filter(enemyLand).length > cs.d,
   cut: () => S.divs(1 - V.me).some(u => u.iso), sup: () => V.layer === 'sup', dan: () => V.layer === 'dan', bo: () => cs.tried || S.divs(V.me).filter(u => u.iso).length < cs.iso || S.divs(V.me).some(u => u.iso && u.moved), back: () => S.divs(V.me).some(u => u.moved && !u.iso && cs.at.has(u.id) && cs.at.get(u.id) !== u.h && X.fdist[V.me][u.h] > 1), end: () => G.turn > cs.t,
 };
 function coach(i) {
   const c = $('#coach'), [t, x0, k, show] = steps()[i], x = fillIn(x0), L = steps().length, last = i === L - 1; if (cs?.i !== i) cs = { i, b: Math.max(0, ...G.battles.map(b => b.id)), t: G.turn, d: S.divs(V.me).filter(enemyLand).length, iso: S.divs(V.me).filter(u => u.iso).length, at: new Map(S.divs(V.me).map(u => [u.id, u.h])) };
   if (k === 'bo' && !cs.iso) return coach(i + (coach.up ? -1 : 1));
-  c.hidden = false; c.classList.toggle('ok', !!cs.ok);
-  c.innerHTML = `<h3>${t}</h3><p>${cs.ok ? '<b>做到了。</b>' : ''}${x}</p><div class="row"><span class="mu">${i + 1} / ${L}</span><span class="row">${i ? `<button class="sm" data-a="coach:${i - 1}">上一步</button>` : '<button class="sm" data-a="coachx">跳过引导</button>'}${show && !cs.ok ? `<button class="sm" data-a="coachshow">${show}</button>` : ''}${last ? '<button class="sm pri" data-a="coachx">开始指挥</button>' : `<button class="sm ${k && !cs.ok ? '' : 'pri'}" data-a="coach:${i + 1}">${k && !cs.ok ? '先跳过' : '下一步'}</button>`}</span></div>`;
+  c.hidden = false; c.classList.toggle('ok', !!cs.ok); c.classList.remove('min'); cs.s0 = V.sel.join();
+  c.innerHTML = `<h3 data-a="coachmin">${t}</h3><p>${cs.ok ? '<b>做到了。</b>' : ''}${x}</p><div class="row"><span class="mu">${i + 1} / ${L}</span><span class="row">${i ? `<button class="sm" data-a="coach:${i - 1}">上一步</button>` : '<button class="sm" data-a="coachx">跳过引导</button>'}${show && !cs.ok ? `<button class="sm" data-a="coachshow">${show}</button>` : ''}${last ? '<button class="sm pri" data-a="coachx">开始指挥</button>' : `<button class="sm ${k && !cs.ok ? '' : 'pri'}" data-a="coach:${i + 1}">${k && !cs.ok ? '先跳过' : '下一步'}</button>`}</span></div>`;
 }
 /** 每次界面刷新时检查玩家是否做完了当前这一步 */
 function coachTick() {
-  if (!cs || $('#coach').hidden || cs.ok || Net.R) return; const k = steps()[cs.i][2]; if (!k || !DID[k]()) return; cs.ok = 1; if (k === 'end') { act.coachx(); return; } coach(cs.i); sfx('turn');
+  if (!cs || $('#coach').hidden || cs.ok || Net.R) return; const k = steps()[cs.i][2]; if (!k || !DID[k]()) { if (V.sel.length && V.sel.join() !== cs.s0) { cs.s0 = V.sel.join(); if (NARROW.matches) $('#coach').classList.add('min'); } return; } // 手机上选中部队后收起引导，让出部队面板
+  cs.ok = 1; if (k === 'end') { act.coachx(); return; } coach(cs.i); sfx('turn');
   const i = cs.i; setTimeout(() => { if (cs?.i === i && cs.ok && !$('#coach').hidden && !isOpen()) coach(i + 1); }, 1600);
 }
 /** 在地图上指出适合当前步骤的地方 */

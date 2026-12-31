@@ -280,7 +280,7 @@ function drawArmies(c, hw) {
   const tags = []; for (const q of armies(V.me)) {
     const L = R.get(q.id); if (!L) continue; const o = order(q), a = mid(L), t = q === cur && V.mode === 'target' ? V.hover : q.ao?.h ?? -1; if (V.opt.plan || q === cur) if (t >= 0 && t !== a) arrow(c, sx(M.cx[a]), sy(M.cy[a]), sx(M.cx[t]), sy(M.cy[t]), Math.max(3, Math.min(16, hw * .2)), o === 'mov' || o === 'ret' ? '#4f8fb8' : V.me ? '#c23a22' : '#46606a', q === cur ? .95 : .6);
     if (q.ao?.L && (V.opt.plan || q === cur || lay)) { c.beginPath(); q.ao.L.forEach((h, i) => c[i ? 'lineTo' : 'moveTo'](sx(M.cx[h]), sy(M.cy[h]))); c.lineCap = c.lineJoin = 'round'; for (const [k, w] of [['rgba(248,240,214,.9)', .2], ['#3f7f8f', .12]]) { c.strokeStyle = k; c.lineWidth = Math.max(w * 22, hw * w); c.stroke(); } }
-    if (lay || q === cur && hw > 10) tags.push([a, `${q.n} ${ORD[o].n} ${Math.round(prep(q))}`]);
+    if (lay || q === cur && hw > 10 && !targets().size) tags.push([a, `${q.n} ${ORD[o].n} ${Math.round(prep(q))}`]);
   }
   const B = [...targets().keys()].map(h => [sx(M.cx[h]), sy(M.cy[h]) + hw * .2]); for (const [h, t] of tags) { const x = sx(M.cx[h]); let y = sy(M.cy[h]) - Math.max(14, hw * .6); for (let n = 0; n < 8 && B.some(b => Math.abs(b[0] - x) < 130 && Math.abs(b[1] - y) < 21 + (b.length > 2 ? 0 : 8)); n++) y -= 22; B.push([x, y, 1]); chip(c, x, y, t); }
 }
