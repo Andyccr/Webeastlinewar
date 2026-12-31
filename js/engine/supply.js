@@ -59,13 +59,14 @@ export function depots(s, net = network(s)) {
 export const demand = u => u.t === 'hq' ? 40 : S.men(u) * .042 + S.tanks(u) * 3 + S.guns(u) * 1.2;
 /** 从补给站出发的摩托化距离场 */
 export function field(s, src) {
+  // D 是单精度，下面的累加必须先用 fround 取成单精度再比较，否则同一格会被反复入队，长局里会卡死
   const D = new Float32Array(M.N).fill(1e9), O = new Int32Array(M.N).fill(-1), H = new Heap();
   for (const [h, c0] of src) { D[h] = c0; O[h] = h; H.push(c0, h); }
   const Z = X.zoc[1 - s], tk = tempo(s), leak = s === 0 && ym() < '4406' ? 1 : 0; // 1944 年夏季之前，苏军单支部队的渗透切不断补给线
   while (H.size) {
-    const h = H.pop(), c = H.lastK; if (c > D[h] + 1e-6 || c > 500) continue;
+    const h = H.pop(), c = H.lastK; if (c > D[h] || c > 500) continue;
     if (Z[h] > leak && !X.zoc[s][h] && !src.has(h)) continue;
-    for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j < 0 || !passable(j) || G.own[j] !== s) continue; if (S.enemyAt(j, s)) continue; const mr = M.rail[j] && G.rail[j] <= .6 ? .75 : 1; const n = c + Math.max(1, (stepCost('mot', s, h, d, j) - ((Z[j] ? 2 : 0) + (Z[j] && Z[h] ? 4 : 0)) * tk) * mr); if (n < D[j]) { D[j] = n; O[j] = O[h]; H.push(n, j); } }
+    for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j < 0 || !passable(j) || G.own[j] !== s) continue; if (S.enemyAt(j, s)) continue; const mr = M.rail[j] && G.rail[j] <= .6 ? .75 : 1; const n = Math.fround(c + Math.max(1, (stepCost('mot', s, h, d, j) - ((Z[j] ? 2 : 0) + (Z[j] && Z[h] ? 4 : 0)) * tk) * mr)); if (n < D[j]) { D[j] = n; O[j] = O[h]; H.push(n, j); } }
   }
   return { D, O };
 }
