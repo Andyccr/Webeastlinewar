@@ -11,6 +11,7 @@ import { RATES } from '../data/oob2.js';
 import * as S from './state.js';
 import { G, X, rng, log, ym, place, setSt, removeUnit, loadRein } from './state.js';
 import { calcMP, sweepControl, capture } from './move.js';
+import { digStep, digs } from './works.js';
 import { supplyPhase, railPhase, production, replacements, upgrades, network, isoCheck, depots } from './supply.js';
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
@@ -38,13 +39,13 @@ export function weather() {
 }
 // ---------- 工事 ----------
 function forts(s) {
-  const seen = new Set();
+  const seen = new Set(), Q = digs(s);
   for (const u of S.divs(s)) if (!seen.has(u.h)) {
     seen.add(u.h); const L = S.combatAt(u.h, s), still = L.filter(v => !v.moved && v.st !== 2); const f = G.fort[u.h]; if (!still.length) continue; const D = X.fdist[s][u.h]; if (D > 4) continue;
     const c = M.cityAt.get(u.h), cap = c?.pop >= 5 ? 4 : L.some(v => TOE[v.t].sym === 'fort') ? 4 : D <= 1 ? 3 : 2; if (f >= cap) continue;
     const pw = still.reduce((a, v) => a + TOE[v.t].sz / 2 * (.4 + .6 * S.pct(v)) * (v.sup > 30 ? 1 : .4), 0); const od = order(armyOf(L[0])), eng = od === 'def' || od === 'hold' ? 1.3 : 1; let g = .42 * Math.min(1.8, pw) * eng / (1 + f * 1.15) * (G.wx[M.zone[u.h]] >= 3 ? .6 : 1); G.fort[u.h] = Math.min(cap, f + g);
   }
-  for (let i = 0; i < M.N; i++) if (G.own[i] === s && G.fort[i] > 0 && !seen.has(i) && X.fdist[s][i] > 3 && !M.cityAt.get(i)?.f.includes('f')) G.fort[i] = Math.max(0, G.fort[i] - .06);
+  for (let i = 0; i < M.N; i++) if (G.own[i] === s && G.fort[i] > 0 && !seen.has(i) && Q[i] == null && X.fdist[s][i] > 3 && !M.cityAt.get(i)?.f.includes('f')) G.fort[i] = Math.max(0, G.fort[i] - .06);
 }
 // ---------- 增援 ----------
 function railTown(s, want) {
@@ -152,7 +153,7 @@ export function beginSide() {
   if (!(G.turn === 1)) {
     if (s === 0) partisans(); production(s); R.rail = railPhase(s); reinforce(s); alarm(s); upgrades(s); R.sup = supplyPhase(s); R.rep = replacements(s); airTurn(s, null); fdist(s);
   } else { network(s); if (s === 1) { R.sup = supplyPhase(s); R.rep = { men: 0, tk: 0 }; if (G.date0 === '1941-06-22') reinforce(s); } else { isoCheck(0); G.pool[0].railcap = 110; for (const [h, rd] of depots(0)) G.dep[0][h] = { st: 1500, p: 2, rd, in: 0, dem: 0 }; } }
-  forts(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
+  forts(s); digStep(s); G.rec[s] = Object.fromEntries(Object.entries(G.rec[s]).map(([h, v]) => [h, v - 1]).filter(x => x[1] > 0));
   const w = G.wx;
   for (const u of S.live(s)) {
     if (u.t === 'hq') { u.mpm = u.mp = calcMP(u); continue; }

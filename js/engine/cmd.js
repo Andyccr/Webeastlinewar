@@ -12,6 +12,7 @@ import { mission, MISSION, setDir } from './air.js';
 import { isoCheck, expand } from './supply.js';
 import { fdist, evacuate, mergeCorps, changeLeader, leaderCost, reassign, buildUnit } from './turn.js';
 import { suggest } from './ai.js';
+import { plan, dig, undig } from './works.js';
 import { request, delay } from './theater.js';
 import { FOC, mobOn, setFoc } from './mob.js';
 import { armyOf, isArmy, setOrder, makeArmy, joinArmy, mergeArmy, strays, regroup } from './army.js';
@@ -44,6 +45,8 @@ const C = {
   merge([ids], w) { const r = mergeCorps(units(ids, w)); return typeof r === 'string' ? E(r) : { id: r.id, n: r.n }; },
   evac([id], w) { if (!Object.hasOwn(M.city, id)) return E('无效城市'); const e = evacuate(id, w.s); return e ? E(e) : {}; },
   dexp([h], w) { const e = int(h) ? expand(w.s, h) : '无效的补给站'; return e ? E(e) : {}; },
+  dig([a, b], w) { if (!hx(a) || !hx(b)) return E('请在地图上选一段'); const L = plan(w.s, a, b), e = dig(w.s, L); return e ? E(e) : { n: L.length }; },
+  undig([ids], w) { const e = undig(w.s, Array.isArray(ids) ? ids.slice(0, 40).filter(hx) : []); return e ? E(e) : {}; },
   dpri([h, p], w) { const q = int(h) && G.dep[w.s][h]; if (!q || !(p >= -1 && p <= 4)) return E('无效的补给站'); if (p < 0) { delete q.m; q.au = 1; } else { q.p = p; q.m = 1; delete q.au; } return {}; },
   air([id, k, h], w) {
     const a = G.air.find(x => x.id === id && x.s === w.s); if (!a || !hx(h)) return E('无效的航空队');

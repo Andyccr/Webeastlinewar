@@ -171,3 +171,11 @@ test('扩建补给站：扣行政点，两周后每级多收四成，最多三�
   q.x = 3; P.ap = 100; assert.ok(Cmd.run('dexp', [h], w).err); assert.ok(Cmd.run('dexp', [-1], w).err); assert.ok(Cmd.run('dexp', [h], { s: 0, p: null }).err);
   G.own[h] = 0; Sup.supplyPhase(1); assert.ok(!G.dep[1][h]?.x);
 });
+test('防线工程：扣行政点、按周施工到 2 级、当周停工退点、失地作废', async () => {
+  const W = await import('../js/engine/works.js'); start('zita'); side(); const G = S.G, P = G.pool[1], w = { s: 1, p: null }; P.ap = 200;
+  const own = [...Array(M.N).keys()].filter(h => !W.digWhy(1, h) && X.fdist[1][h] === 5), a = own[0], b = own.find(h => dist(h, a) === 4 && W.plan(1, a, h).length), n = W.plan(1, a, b).length;
+  assert.equal(Cmd.run('dig', [a, b], w).n, n); assert.equal(P.ap, 200 - n * W.DIG); assert.ok(Cmd.run('dig', [a, -1], w).err); assert.ok(Cmd.run('dig', [a, b], { s: 0, p: null }).err);
+  assert.ok(!Cmd.run('undig', [[a]], w).err); assert.equal(P.ap, 200 - (n - 1) * W.DIG); assert.ok(!Cmd.run('dig', [a, a], w).err);
+  G.own[b] = 0; for (let i = 0; i < 8; i++) W.digStep(1); assert.equal(G.fort[a], 2); assert.equal(W.digs(1)[a], undefined); assert.equal(W.digs(1)[b], undefined); assert.ok(G.fort[b] < 2);
+  P.ap = 2; assert.ok(Cmd.run('dig', [own[9], own[9]], w).err);
+});

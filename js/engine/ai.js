@@ -1,5 +1,6 @@
 // 电脑指挥官：态势评估 -> 突破 -> 纵深穿插与合围 -> 布线防御/后撤 -> 司令部与行政
 import { ready, resRange, helpCV } from './reserve.js';
+import { DIG, dig, digWhy } from './works.js';
 import { M, TER, nbs, dist, within, dirTo } from './geo.js';
 import { aiTheater } from './theater.js';
 import { TOE, BUILD } from '../data/toe.js';
@@ -17,7 +18,7 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
 const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1 };
-export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10 }];
+export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, dig: 4, hm: .9, rsv: 1, bo: 2 }, { ...BASE, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10, dig: 4 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
 /** 城市在本剧本里值多少胜利点 */
 const pts = c => { const g = SCEN[G.sid].goal; return g ? g[c.id] || 0 : c.vp; };
@@ -368,6 +369,14 @@ function admin(s) {
   // 组建
   if (!G.box) for (let i = 0; i < 4; i++) { const o = BUILD[s].filter(b => S.inYm(b[2], b[3], y) && b[1] <= P.ap - 25 && !['sfr', 'gs', 'sk41', 'sc41', 'sab'].includes(b[0])); if (!o.length || P.men < 120000 || P.arm < 40000 || S.divs(s).length > (s ? 420 : 260)) break; const b = rng.pick(o); buildUnit(s, b[0], b[1]); }
   if (G.box || y >= '4211') aiExpand(s, G.box ? 20 : 60);
+  if (W[s].dig) aiDig(s, W[s].dig, D);
+}
+/** 压力大的地段，在身后两三格的好地形上预先修工事 */
+function aiDig(s, n, D) {
+  const P = G.pool[s], es = 1 - s, keep = G.box ? 10 : 45; n = Math.min(n, Math.floor((P.ap - keep) / DIG)); if (n < 1 || posture(s).ex > .7) return;
+  const eA = influence(es, 'a', 3), oD = influence(s, 'd', 2), Q = new Map(), g = SCEN[G.sid].goal;
+  for (const f of X.front[s]) { const r = eA[f] / Math.max(.6, oD[f]); if (r < 1 || eA[f] < 6) continue; for (const h of within(f, 3)) { if (D[h] < 1 || D[h] > 3 || digWhy(s, h)) continue; const c = M.cityAt.get(h), v = Math.min(3, r) + (S.terMul(h) - 1) * 1.5 + river(h, s) * .8 + (c ? Math.min(3, (g ? g[c.id] || 0 : c.vp) * .15) : 0) + G.fort[h] * .3 - Math.abs(D[h] - 2) * .3; if (v > (Q.get(h) || 0)) Q.set(h, v); } }
+  dig(s, [...Q].sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]));
 }
 const sc = l => l.ini + l.adm + Math.max(l.inf, l.mech) + l.mor;
 export { network, field, combatAt, relocate };

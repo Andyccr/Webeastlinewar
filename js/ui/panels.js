@@ -5,6 +5,7 @@ import { AIR, ROLEN } from '../data/equip.js';
 import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { WXN, railCost, railReach } from '../engine/move.js';
+import { digs, digWhy, digLeft } from '../engine/works.js';
 import { depotCap, PRI, autoP, seaF, expWhy, expCost, XMAX } from '../engine/supply.js';
 import { MISSION, STAND, dirText, total } from '../engine/air.js';
 import { vp } from '../engine/turn.js';
@@ -49,7 +50,7 @@ function endBtn() {
 export function drawMode() {
   const el = $('#modebar'); if (V.busy || G.over) { el.innerHTML = G.over ? '<button class="pri" data-a="win:vic">查看战役结局</button>' : ''; el.hidden = !G.over; return; } el.hidden = false;
   const B = (k, n, key) => `<button data-a="mode:${k}" class="${V.mode === k ? 'on' : ''}">${n}<kbd>${key}</kbd></button>`; let h = B('move', '移动<u>与进攻</u>', 'M') + B('rail', '铁路<u>运输</u>', 'R') + B('air', '航空<u>任务</u>', 'A'), hint = '';
-  if (V.mode === 'target' || V.mode === 'repair' || V.mode === 'march') { el.innerHTML = `<span class="hint show">${V.mode === 'march' ? '行军：在己方后方点选目的地' : V.mode === 'target' ? `${esc(S.U(V.tgt?.id)?.n || '')}：在地图上点选目标` : '点选要修通的铁路目标格'}</span><button data-a="modex">取消</button>`; return; }
+  if (['target', 'repair', 'march', 'dig'].includes(V.mode)) { el.innerHTML = `<span class="hint show">${V.mode === 'dig' ? V.dig < 0 ? '修防线：点选一端' : `从${esc(placeName(V.dig))}开始，点选另一端` : V.mode === 'march' ? '行军：在己方后方点选目的地' : V.mode === 'target' ? `${esc(S.U(V.tgt?.id)?.n || '')}：在地图上点选目标` : '点选要修通的铁路目标格'}</span><button data-a="modex">取消</button>`; return; }
   if (V.mode === 'air') { const a = G.air.find(x => x.id === V.air); h += '<i class="sep"></i>' + Object.entries(MISSION).map(([k, m]) => `<button data-a="mis:${k}" class="${V.mis === k ? 'on' : ''}" title="${m.d}">${m.n}</button>`).join('') + `<button data-a="mis:base" class="${V.mis === 'base' ? 'on' : ''}">转场</button><i class="sep"></i><button data-a="misrep" class="${V.rep ? 'on' : ''}" title="把这个任务定为长期任务，每周自动对目标附近执行">每周重复</button>`; hint = a ? V.rep && STAND.includes(V.mis) ? `${a.n}：点选每周${MISSION[V.mis].n}的地区` : `${a.n}：${a.dir ? `长期任务是${dirText(a)}。` : ''}点选目标格` : '点选一个航空队的机场'; }
   else if (V.mode === 'rail') { const us = selUnits(); hint = us.length ? (V.rail?.size > 1 ? `需运力 ${us.reduce((a, u) => a + railCost(u), 0)}，点选蓝色范围内的目的地` : '该部队不在连通的铁路上') : '先选中要装车的部队'; }
   else { const n = S.divs(V.me).filter(u => u.mp >= 4 && !u.moved && !u.hd && u.mt == null && u.st !== 3).length; hint = V.sel.length ? '点黄色范围移动，点红色格进攻' : `尚有 ${n} 个单位未行动`; }
@@ -84,6 +85,7 @@ export function drawSide() {
   const ord = L => L.slice().sort((a, b) => (a.t === 'hq') - (b.t === 'hq') || S.cv(b, 'd') - S.cv(a, 'd')); s += ord(mine).map(u => unitCard(u)).join('');
   if (foe.length) s += d < 1 ? '' : ord(d < 2 ? foe.slice(0, 1) : foe).map(u => unitCard(u, d)).join('');
   for (const a of G.air) if (a.h === h && (a.s === V.me || d >= 2)) s += `<div class="uc" role="button" tabindex="0" data-a="airsel:${a.id}"><svg viewBox="0 0 24 24" width="38" height="38" style="grid-row:1/4;fill:${a.s ? '#d9694d' : '#93a39f'}"><path d="${I.air}"/></svg><h4>${esc(a.n)}</h4><span class="cv">${a.s === V.me ? total(a) : '约' + Math.round(total(a) / 50) * 50}<small> 架</small></span><span class="sub">${a.s === V.me ? a.w.map(w => `${AIR[w.m].n} ${w.n}`).join('，') : Object.entries(a.w.reduce((o, w) => (o[ROLEN[AIR[w.m].role]] = 1, o), {})).map(x => x[0]).join('、')}</span></div>`;
+  if (land && own === V.me && !G.over) { const Q = digs(V.me); if (Q[h] != null) s += `<div class="acts"><span class="mu">正在修工事，约 ${N(digLeft(h))} 周后完工${X.zoc[1 - V.me][h] ? '（敌军贴近，已停工）' : ''}</span> <button data-a="undig:${h}">停工</button></div>`; else if (!V.busy && !mine.length && !digWhy(V.me, h)) s += `<div class="acts"><button data-a="digmode:${h}" title="花行政点提前修一段工事，部队退下来就能用">从这里修防线</button></div>`; }
   if (land && !mine.length && !foe.length) s += `<div class="empty">此格没有${own === V.me ? '' : '发现'}部队。</div>`; if (foe.length && d < 1) s += '<div class="empty">敌情不明。</div>';
   el.innerHTML = s; el.scrollTop = same ? top : 0;
 }
