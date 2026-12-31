@@ -15,7 +15,7 @@ import { supplyPhase, railPhase, production, replacements, upgrades, network, is
 import { airTurn, bindLoss } from './air.js';
 import { bookLoss, attrit } from './combat.js';
 import { weekly, armyOf, order } from './army.js';
-import { conq, conquestTick, initConquest, armistice } from './conquest.js';
+import { holder, conq, conquestTick, initConquest, armistice } from './conquest.js';
 bindLoss((s, E) => bookLoss(s, E, .5));
 
 /** 到战线的格距（本方区域内） */
@@ -133,7 +133,7 @@ export const LVN = ['轴心国决定性胜利', '轴心国小胜', '平局', '�
 const byFall = c => { const t = G.city.berlin.t || G.turn; return !c.fall || G.full || t <= c.fall[0] ? 4 : t <= c.fall[1] ? 3 : 2; };
 export function verdict(final) {
   if (conq()) return -1; const v = vp(), c = SCEN[G.sid];
-  if (!final) { if (!G.box) { if (G.own[M.city.berlin.h] === 1 && G.turn > (G.city.berlin.t || 0) + 1 && (G.side === 1)) return byFall(c); if (G.own[M.city.moscow.h] === 0 && G.own[M.city.leningrad.h] === 0 && G.own[M.city.stalingrad.h] === 0) return 0; } if (G.box && c.goal && v.n >= v.t * .98) return 0; return -1; }
+  if (!final) { if (!G.box) { if (G.own[M.city.berlin.h] === 1 && G.turn > (G.city.berlin.t || 0) + 1 && (G.side === 1)) return byFall(c); if (G.own[M.city.moscow.h] === 0 && G.own[M.city.leningrad.h] === 0 && G.own[M.city.stalingrad.h] === 0) return 0; } if (G.box && c.goal) { const def = holder() === 0; if (!def && v.n >= v.t * .98) return 0; if (def && v.n <= v.t * .02) return 4; } return -1; }
   if (G.full) { const d = dist(M.city.berlin.h, X.front[1].slice().sort((a, b) => dist(a, M.city.berlin.h) - dist(b, M.city.berlin.h))[0]); return v.a > 330 ? 0 : d > 22 ? 1 : d > 10 ? 2 : 3; }
   if (c.fall && G.own[M.city.berlin.h] === 1) return byFall(c); for (let i = 0; i < 4; i++) if (v.a >= c.lv[i]) return i; return 4;
 }

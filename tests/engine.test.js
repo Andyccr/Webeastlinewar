@@ -157,3 +157,10 @@ test('复盘：逐仗累计与总损失对得上，逐周分数变化加起来�
   for (const s of [0, 1]) { const q = R.losses(s); assert.ok(q.att + q.def + q.cap <= q.all * 1.03, `${s} ${JSON.stringify(q)}`); assert.ok(G.tly[s].top.every(x => x.win) && G.tly[s].low.every(x => !x.win)); }
   const t = Save.pack(); Save.restore(t); assert.deepEqual(S.G.tly, G.tly);
 });
+test('局部战役：目标城市都在图内，防守方开局不会直接获胜，丢光目标时提前结束', () => {
+  for (const sid in SCEN) if (SCEN[sid].box) { start(sid); const g = SCEN[sid].goal; for (const k in g) assert.ok(M.city[k] && S.active(M.city[k].h), `${sid}:${k}`); assert.equal(T.verdict(false), -1, sid); }
+  start('minsk'); for (const k in SCEN.minsk.goal) S.G.own[M.city[k].h] = 1; assert.equal(T.verdict(false), 4); start('road'); for (const k in SCEN.road.goal) S.G.own[M.city[k].h] = 0; assert.equal(T.verdict(false), 0);
+});
+test('征服模式的局部战役：守方按守住的目标计意志，开局双方意志都完好', () => {
+  for (const sid in SCEN) if (SCEN[sid].box) { start(sid, { mode: 'conq' }); assert.ok(S.G.ev.w[0] > 95 && S.G.ev.w[1] > 95, sid + S.G.ev.w); }
+});

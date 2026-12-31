@@ -13,11 +13,13 @@ export const FALL = 20; // 意志降到此线并持续两周即投降
 const LOSS = [6.5e6, 20e6]; // 人员损失达到此数时，厌战扣减封顶
 export const conq = () => G.mode === 'conq';
 const power = s => S.divs(s).reduce((a, u) => a + S.cv(u, 'd'), 0);
+/** 局部剧本的防守方：开局握有多数目标分的一方。守方靠守住目标，攻方靠保住兵力 */
+export function holder() { let v = 0; const g = SCEN[G.sid].goal; for (const k in g) v += G.own0[M.city[k].h] === 0 ? g[k] : -g[k]; return v > 0 ? 0 : 1; }
 /** 该方要地：局部剧本用剧本目标，整个东线用 WILL */
 export function keyCities(s) {
   if (!G.box) return Object.entries(WILL[s]).filter(([k]) => M.city[k]).map(([k, w]) => [M.city[k], w]);
-  const g = SCEN[G.sid].goal, t = Object.values(g).reduce((a, b) => a + b, 0); if (s) return Object.entries(g).map(([k, w]) => [M.city[k], w / t * 85]);
-  const L = M.cities.filter(c => S.active(c.h) && G.own0[c.h] === 0 && c.vp >= 1), n = L.reduce((a, c) => a + c.vp, 0); return L.map(c => [c, c.vp / Math.max(1, n) * 40]);
+  const own = c => G.own0[c.h] === s; if (s === holder()) { const L = Object.entries(SCEN[G.sid].goal).map(([k, w]) => [M.city[k], w]).filter(x => own(x[0])), n = L.reduce((a, x) => a + x[1], 0); return L.map(([c, w]) => [c, w / n * 85]); }
+  const L = M.cities.filter(c => S.active(c.h) && own(c) && c.vp >= 1), n = L.reduce((a, c) => a + c.vp, 0); return L.map(c => [c, c.vp / Math.max(1, n) * 40]);
 }
 /** 占领的稳固程度：四周内逐步算足，占领军补给被切断时只算四成，防止孤军偷袭定胜负 */
 export function hold(c, s) { const t = G.city[c.id].t; if (G.box || t == null) return 1; const d = X.supd?.[1 - s]?.[c.h]; return Math.min(1, (G.turn - t + 1) / 4) * (d != null && d > 1e8 ? .4 : 1); }
@@ -26,7 +28,7 @@ export function will(s) {
   const L = [], C = keyCities(s).filter(([c]) => G.own[c.h] !== s); let v = 100; const cut = (n, d, h) => { if (d < .05) return; v -= d; L.push([n, d, h]); };
   for (const [c, w] of C) { const k = hold(c, s); cut(`${c.n}失守${k < 1 ? '（尚未站稳）' : ''}`, w * k, c.h); }
   const p = power(s), q = power(1 - s);
-  if (G.box) { const p0 = G.ev.p0?.[s] || p; cut('野战部队耗尽', Math.min(1, Math.max(0, 1 - p / Math.max(1, p0) - .15) / .55) * (s ? 45 : 80)); }
+  if (G.box) { const p0 = G.ev.p0?.[s] || p; cut('野战部队耗尽', Math.min(1, Math.max(0, 1 - p / Math.max(1, p0) - .15) / .55) * (s === holder() ? 45 : 80)); }
   else {
     cut('人员损失引起的厌战', 15 * Math.min(1, G.loss[s].men / LOSS[s])); cut('野战军濒临崩溃', Math.min(1, Math.max(0, .35 - p / Math.max(1, q)) / .3) * 25);
     if (s === 0 && ym() >= '4501') { const y = ym(), m = (+y.slice(0, 2) - 45) * 12 + +y.slice(2); cut('西线盟军攻入本土', Math.min(45, m * 2.5)); }
