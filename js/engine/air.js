@@ -116,6 +116,11 @@ export function autoAir(s, maxPer = 2) {
   }
   return out;
 }
+/** 前线航空兵的规模上限：逐年扩充 */
+const LIMIT = [y => 3800, y => y < '4301' ? 8000 : y < '4401' ? 9500 : y < '4501' ? 11000 : 12500], SPARE = 600;
+/** 每周的飞行事故与机体损耗：新手多的部队损耗大，雨雪天飞得少 */
+const wear = w => .05 * (1 - w.exp / 100);
+const making = (s, m, y) => AIRPROD[s].some(z => z[0] === m && S.inYm(z[1], z[2], y));
 /** 基地转场与每回合恢复、补充 */
 export function airTurn(s, distF) {
   const y = S.ym(), P = G.pool[s], cap = indCap(s);
@@ -125,14 +130,18 @@ export function airTurn(s, distF) {
     if (a.s !== s) continue; a.mv = 0;
     for (const w of a.w) {
       const T = AIR[w.m]; w.fat = Math.max(0, w.fat * .45 - 4); const fx = rng.round(w.dam * .5); w.dam -= fx;
+      if (!G.box && G.turn > 1) { const x = Math.min(w.n, rng.round(w.n * wear(w))); w.n -= x; w.dam = Math.min(w.dam, w.n); G.loss[s].air += x; }
       w.full = Math.max(w.full || w.n, 30); let need = Math.round((w.full - w.n) * .22);
       if (need > 0) { const x = Math.min(need, Math.floor(P.air[w.m] || 0)); w.n += x; P.air[w.m] = (P.air[w.m] || 0) - x; if (x) w.exp = (w.exp * (w.n - x) + (s ? 38 : y < '4301' ? 62 : 48) * x) / w.n; }
-      const bm = best[T.role]; if (bm && bm !== w.m && AIR[bm].a + AIR[bm].b > T.a + T.b + .4 && !AIRPROD[s].some(z => z[0] === w.m && S.inYm(z[1], z[2], y)) && P.air[bm] > 30 && w.n < w.full * .8) { P.air[w.m] = (P.air[w.m] || 0) + w.n; const n = Math.min(w.full, Math.floor(P.air[bm])); w.m = bm; w.n = n; w.dam = 0; P.air[bm] -= n; }
+      const bm = best[T.role]; if (bm && bm !== w.m && AIR[bm].a + AIR[bm].b > T.a + T.b + .4 && !making(s, w.m, y) && P.air[bm] > 30 && (w.n < w.full * .8 || P.air[bm] >= w.full)) { P.air[w.m] = (P.air[w.m] || 0) + w.n; const n = Math.min(w.full, Math.floor(P.air[bm])); w.m = bm; w.n = n; w.dam = 0; P.air[bm] -= n; }
     }
+    for (let i = a.w.length - 1; i > 0; i--) { const w = a.w[i], q = a.w.findIndex(z => z.m === w.m); if (q < i) { const z = a.w[q], n = z.n + w.n; if (n) { z.exp = (z.exp * z.n + w.exp * w.n) / n; z.fat = (z.fat * z.n + w.fat * w.n) / n; } z.n = n; z.dam += w.dam; z.full = (z.full || z.n) + (w.full || w.n); a.w.splice(i, 1); } } // 换装后机型相同的机群合并
     if (a.auto) relocate(a, distF);
   }
   // 富余飞机补建机群
-  if (S.ym() > '4108' && !G.box && G.air.reduce((n, a) => n + (a.s === s ? total(a) : 0), 0) < (s ? 13500 : 3800)) for (const m in P.air) if (P.air[m] > 90 && AIR[m]) { const c = G.air.filter(a => a.s === s && a.w.length < 9 && total(a) < 1500 && !['RAF', 'VPV'].includes(a.k)).sort((a, b) => total(a) - total(b))[0]; if (c) { const w = c.w.find(z => z.m === m); if (w) { w.n += 40; w.full = Math.max(w.full || 0, w.n); } else c.w.push({ m, n: 40, dam: 0, exp: s ? 40 : 58, fat: 0, full: 60 }); P.air[m] -= 40; } }
+  if (S.ym() > '4108' && !G.box && G.air.reduce((n, a) => n + (a.s === s ? total(a) : 0), 0) < LIMIT[s](y)) for (const m in P.air) if (P.air[m] > 90 && AIR[m] && (!s || making(s, m, y))) { const c = G.air.filter(a => a.s === s && (a.w.length < 9 || a.w.some(z => z.m === m)) && total(a) < 1500 && !['RAF', 'VPV'].includes(a.k)).sort((a, b) => total(a) - total(b))[0]; if (c) { const w = c.w.find(z => z.m === m); if (w) { w.n += 40; w.full = Math.max(w.full || 0, w.n); } else c.w.push({ m, n: 40, dam: 0, exp: s ? 40 : 58, fat: 0, full: 60 }); P.air[m] -= 40; } }
+  // 备用飞机太多时，多出来的转给训练和后方部队
+  if (!G.box) for (const m in P.air) if (P.air[m] > SPARE) P.air[m] -= (P.air[m] - SPARE) * (making(s, m, y) ? .06 : .15);
 }
 /** 集团军的中心位置 */
 function center(id) { const L = armyU(id); if (!L.length) return -1; let b = -1, bs = 1e9; for (const u of L) { let t = 0; for (const v of L) t += dist(u.h, v.h); if (t < bs) { bs = t; b = u.h; } } return b; }

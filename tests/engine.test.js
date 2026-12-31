@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import fs
 import { loadMap, M, dist, nbs, within } from '../js/engine/geo.js';
 loadMap(JSON.parse(fs.readFileSync(new URL('../assets/map.json', import.meta.url))));
 const S = await import('../js/engine/state.js'), T = await import('../js/engine/turn.js'), Sup = await import('../js/engine/supply.js'), A = await import('../js/engine/ai.js'), V = await import('../js/engine/move.js'), C = await import('../js/engine/combat.js'), Save = await import('../js/ui/save.js');
-const { SCEN } = await import('../js/data/scen.js'), { TOE, BUILD } = await import('../js/data/toe.js'), { EQ } = await import('../js/data/equip.js');
+const { SCEN } = await import('../js/data/scen.js'), { TOE, BUILD } = await import('../js/data/toe.js'), { EQ, AIR } = await import('../js/data/equip.js');
 const X = S.X; const start = (sid, o = {}) => { S.newGame(sid, { seed: 7, human: [false, false], ...o }); T.beginSide(); return S.G; };
 const side = () => { for (const _ of A.aiTurn(S.G.side)); T.endSide(); if (!S.G.over) T.beginSide(); };
 /** 每个状态都必须满足的约束 */
@@ -28,6 +28,10 @@ test('库存战车够用时组建更省行政点、到达即满装；库存不�
   start('zita'); const P = S.G.pool[1], q = S.G.u.find(u => u.t === 'hq' && u.lv === 2 && u.s === 1); P.ap = 100; for (const e in P.eq) P.eq[e] = 0; assert.equal(Sup.buildCost(1, 'tc43', 22), 22);
   P.eq.t34 = 200; P.eq.t70 = 50; P.eq.su76 = 20; assert.equal(Sup.buildCost(1, 'tc43', 22), 17); assert.equal(Sup.buildCost(1, 'sr43', 9), 9); assert.equal(T.buildUnit(1, 'tc43', 17), null); assert.deepEqual([P.eq.t34, P.eq.t70, P.eq.su76], [40, 0, 0]);
   const r = S.G.rein.at(-1); for (let i = 0; i < 9 && !S.G.u.some(u => u.n === r.n); i++) side(); const u = S.G.u.find(u => u.n === r.n); assert.ok(u && u.el.t34 >= 150, '到达时战车满编'); assert.ok(q);
+});
+test('空军：停产机型换装、同型合并，多余的备用飞机转走，前线规模不超上限', () => {
+  start('zita'); const G = S.G, a = G.air.find(a => a.s === 1 && a.w.some(w => AIR[w.m].role === 'f')), P = G.pool[1]; a.w.push({ m: 'mig3', n: 60, dam: 0, exp: 40, fat: 0, full: 60 }); P.air.la5 = 5000; P.air.yak9 = 5000; for (let i = 0; i < 4; i++) side();
+  assert.ok(!a.w.some(w => w.m === 'mig3'), '米格-3 已换装'); for (const q of G.air) assert.equal(new Set(q.w.map(w => w.m)).size, q.w.length, q.n); assert.ok(P.air.yak9 < 5000 && P.air.la5 < 5000); for (const q of G.air) for (const w of q.w) assert.ok(w.n >= 0 && w.dam >= 0 && w.dam <= w.n, q.n);
 });
 test('短剧本能打到结局', () => { start('road'); for (let i = 0; i < 40 && !S.G.over; i++) side(); assert.ok(S.G.over && S.G.over.r >= 0 && S.G.over.r <= 4); });
 const Q = await import('../js/engine/conquest.js');
