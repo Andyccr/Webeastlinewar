@@ -13,6 +13,7 @@ import { aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
 import { rosters, order, prep, center, troops, strays, regroup, makeArmy } from './army.js';
+import { route } from './march.js';
 import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from './turn.js';
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
@@ -110,6 +111,7 @@ export function* runArmies(s, qs, { rest = false, ok = () => true, style = 1 } =
   try {
     for (const q of qs) {
       const o = order(q), L = troops(q).filter(ok); if (o === 'free' || !L.length) continue; for (const u of L) done.add(u.id); ONLY = new Set(L.map(u => u.id)); GOAL = -1;
+      if (o === 'ret' && !pressed(s, q.ao.L)) { yield* retire(s, L, q.ao.L); continue; }
       if (o === 'mov') { yield* march(s, L, q.ao.h); continue; } if (o === 'res') { yield* rest2(s, L); continue; }
       if (o === 'att') { GOAL = q.ao.h; FORCE = { att: Math.min(2.1, P0.att), ex: Math.max(.6, P0.ex), wd: 5 }; if (G.wx[2] === 2) FORCE.att += .5; } else FORCE = { att: 99, ex: 0, wd: o === 'hold' ? 99 : P0.wd };
       yield* aiTurn(s, { air: false });
@@ -125,6 +127,25 @@ function* march(s, L, to) {
     if (!good(u) || dist(u.h, to) <= 2) continue; const f = u.h, d = dist(f, to);
     if (d > 6 && u.mp >= u.mpm * .5 && G.pool[s].railcap >= railCost(u)) { let b = -1, bd = d - 3; for (const h of railReach(f, s).keys()) { const q = dist(h, to); if (q < bd && D[h] >= 1 && canStack(h, [u])) { bd = q; b = h; } } if (b >= 0 && railMove([u], b).ok) { yield { k: 'rail', u, f, to: b }; continue; } }
     const R = reach([u]), net = network(s); let b = -1, bs = d; for (const [h, r] of R) { if (!canStack(h, [u]) || G.own[h] !== s) continue; const q = dist(h, to) + (X.zoc[es][h] ? 2 : 0) + r.c * .01 - (d > 12 && net.has(h) ? 3 : 0); if (q < bs) { bs = q; b = h; } }
+    if (b >= 0 && b !== f) { const r = moveStack([u], b, R); if (r) yield { k: 'move', u, f, path: r.path }; }
+  }
+}
+/** 敌军已经压到防线上或突破了一部分，改按防御处理：补缺口、压力过大时继续后撤 */
+const pressed = (s, L) => L.filter(h => G.own[h] !== s || X.zoc[1 - s][h]).length >= L.length * .3;
+/** 退守：全军撤到划定的防线，按长度和敌情分配，富余的机动部队留在线后作预备队 */
+function* retire(s, L, line) {
+  const es = 1 - s, D = fdist(s), P = line.filter(h => passable(h) && G.own[h] === s); if (!P.length) return; fdist(es); rc.v = -1; rc.m.clear();
+  const eA = influence(es, 'a', 3), ids = new Set(L.map(u => u.id)), have = new Map(), put = (h, v) => have.set(h, (have.get(h) || 0) + v), val = u => Math.max(.7, Math.min(4.5, cv(u, 'd') * (s ? .75 : .42)));
+  for (const u of S.divs(s)) if (!ids.has(u.id) || !good(u)) put(u.h, val(u)); const cover = h => { let v = have.get(h) || 0; for (const j of nbs(h)) v += (have.get(j) || 0) * .4; return v; };
+  const w = new Map(P.map(h => [h, 1 + Math.min(3, eA[h] * .1) + (M.cityAt.has(h) ? .5 : 0)])), far = u => { let d = 1e9; for (const h of P) d = Math.min(d, dist(h, u.h)); return d; };
+  // 步兵先占位置，机动部队走得快，补在后面
+  for (const u of L.filter(good).sort((a, b) => isM(a) - isM(b) || far(a) - far(b))) {
+    const k = isM(u) ? .05 : .11, v = val(u); let t = -1, ts = -1e9; for (const h of P) { if (h !== u.h && !canStack(h, [u])) continue; const c = (w.get(h) - cover(h)) * 2.2 - dist(h, u.h) * k + (h === u.h ? .7 : 0); if (c > ts) { ts = c; t = h; } } if (t < 0) continue;
+    if (isM(u) && w.get(t) - cover(t) < -.2) { let b = -1, bs = -1e9; for (const h of within(t, 2)) if (G.own[h] === s && D[h] > D[t] && !X.zoc[es][h] && canStack(h, [u]) && !w.has(h)) { const c = -(have.get(h) || 0) - dist(h, u.h) * .05 + (M.rail[h] ? .1 : 0); if (c > bs) { bs = c; b = h; } } if (b >= 0) t = b; }
+    put(t, v); if (t === u.h) continue; const f = u.h, d = dist(f, t);
+    if (d > 8 && u.mp >= u.mpm * .5 && !X.zoc[es][f] && G.pool[s].railcap >= railCost(u)) { let b = -1, bd = d - 6; for (const h of railReach(f, s).keys()) { const q = dist(h, t); if (q < bd && D[h] >= 2 && canStack(h, [u])) { bd = q; b = h; } } if (b >= 0 && railMove([u], b).ok) { yield { k: 'rail', u, f, to: b }; continue; } }
+    const R = reach([u]); let b = -1; if (R.has(t)) b = t; else { const r = route([u], t); if (r) for (let i = r.path.length - 1; i > 0 && b < 0; i--) if (R.has(r.path[i]) && canStack(r.path[i], [u])) b = r.path[i]; }
+    if (b < 0) { let bs = d + (X.zoc[es][f] ? 2 : 0); for (const [h, r] of R) if (G.own[h] === s && canStack(h, [u])) { const q = dist(h, t) + (X.zoc[es][h] ? 2 : 0) + r.c * .01; if (q < bs) { bs = q; b = h; } } }
     if (b >= 0 && b !== f) { const r = moveStack([u], b, R); if (r) yield { k: 'move', u, f, path: r.path }; }
   }
 }
@@ -150,7 +171,7 @@ function plan(s, P, pf, ok) {
   for (const x of L) { if (k > 0 && x.ok) { k--; x.q.ao = { o: 'att', h: x.t }; mark(Z, x.U, x.t); } else x.q.ao = { o: 'def' }; } return Z;
 }
 /** 参谋部为玩家拟定各集团军任务，返回涉及的集团军数 */
-export function suggest(s, ok) { fdist(s); fdist(1 - s); const L = [...rosters(s).keys()].map(S.U).filter(q => q.h >= 0 && ok(q)); plan(s, posture(s), pull(s), ok); return L.length; }
+export function suggest(s, ok) { fdist(s); fdist(1 - s); const L = [...rosters(s).keys()].map(S.U).filter(q => q.h >= 0 && order(q) !== 'ret' && ok(q)); plan(s, posture(s), pull(s), q => order(q) !== 'ret' && ok(q)); return L.length; }
 /** 依托江河：面向敌占区的河边占比，大河加倍 */
 function river(h, s) { let v = 0, n = 0; for (let d = 0; d < 6; d++) { const j = M.nb[h * 6 + d]; if (j < 0 || !M.land[j] || G.own[j] === s) continue; n++; v += M.riv[h * 6 + d]; } return n ? v / n : 0; }
 /** 把部队当面、朝向目标的六角格标为主攻地段 */

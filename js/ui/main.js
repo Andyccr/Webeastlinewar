@@ -14,8 +14,8 @@ import { network, isoCheck } from '../engine/supply.js';
 import { beginSide, endSide, fdist, continueConquest, makePeace } from '../engine/turn.js';
 import { aiTurn, runArmies, breakoutBy } from '../engine/ai.js';
 import { may } from '../engine/cmd.js';
-import { digs, digWhy, digLeft, plan as planDig, DIG } from '../engine/works.js';
-import { armies, order, rosters, strays } from '../engine/army.js';
+import { digs, digWhy, digLeft, plan as planDig, trace, DIG } from '../engine/works.js';
+import { armies, order, rosters, strays, LMAX } from '../engine/army.js';
 import * as Net from '../net/room.js';
 import { send as send0 } from '../net/room.js';
 import * as Lobby from './lobby.js';
@@ -132,6 +132,11 @@ async function moveTo(h) {
 }
 /** 远程行军：设定目的地，本周先走一段，以后每周自动前进 */
 /** 划防线：先点一端再点另一端，确认后动工 */
+/** 退守：点选防线两端 */
+function retTo(h) {
+  if (G.own[h] !== V.me || X.zoc[1 - V.me][h] || !S.passable(h)) return fail('防线要划在己方后方，不能紧挨敌军'); if (V.dig < 0) { V.dig = h; return refresh(true); }
+  const t = V.tgt, a = V.dig, L = trace(V.me, a, h).length; V.do('order', [t.id, t.o, a, h]).then(r => { if (r.err) return; const q = S.U(t.id), n = rosters(q.s).get(q.id)?.length || 0; V.mode = 'move'; V.digL = null; V.tgt = null; toast(`${q.n}将退守${placeName(a)}到${placeName(h)}，防线 ${L} 格${L > n * 2 ? `，只有 ${n} 个师旅，可能守不严` : ''}`); refresh(true); act.army([q.id]); });
+}
 function digTo(h) {
   if (V.dig < 0) { const e = digWhy(V.me, h); if (e && !/已经/.test(e)) return fail(e); V.dig = h; return refresh(true); }
   const a = V.dig, L = planDig(V.me, a, h), n = L.length; if (!n) return fail(digWhy(V.me, h) || '这一段没有可以动工的地方'); V.digL = L; Map2.dirty(true); const w = Math.max(...L.map(digLeft)), ap = G.pool[V.me].ap;
@@ -212,7 +217,7 @@ function click(h, right) {
   if (V.mode === 'target') { const t = V.tgt; V.do('order', [t.id, t.o, h]).then(q => { if (!q.err) { V.mode = 'move'; toast(`${S.U(t.id).n}的目标定为${placeName(h)}`); refresh(true); act.army([t.id]); } }); return; }
   if (V.mode === 'air') return airOrder(h);
   if (V.mode === 'march') return marchTo(h);
-  if (V.mode === 'dig') return digTo(h);
+  if (V.mode === 'dig') return digTo(h); if (V.mode === 'ret') return retTo(h);
   if (V.mode === 'rail' && V.sel.length && h !== selUnits()[0]?.h && (V.rail?.has(h) || right)) return railTo(h);
   if (foe && V.mode === 'move' && (right || (V.sel.length && selUnits().some(u => u.t !== 'hq' && dist(u.h, h) === 1)))) { V.hex = h; return strike(h); }
   if (right && V.sel.length && V.mode === 'move' && h !== selUnits()[0]?.h && V.reach && !V.reach.has(h) && G.own[h] === V.me) return marchTo(h);
@@ -220,7 +225,7 @@ function click(h, right) {
   pickHex(h);
 }
 function hover(h, x, y) {
-  if (h !== V.hover && V.mode === 'dig') { V.hover = h; V.digL = h >= 0 && V.dig >= 0 ? planDig(V.me, V.dig, h) : null; Map2.dirty(true); }
+  if (h !== V.hover && (V.mode === 'dig' || V.mode === 'ret')) { V.hover = h; V.digL = h >= 0 && V.dig >= 0 ? V.mode === 'ret' ? trace(V.me, V.dig, h).slice(0, LMAX) : planDig(V.me, V.dig, h) : null; Map2.dirty(true); }
   if (h !== V.hover) { V.hover = h; const R = V.reach, us = selUnits(); if (h >= 0 && V.mode === 'move' && R?.has(h) && us.length && h !== us[0].h) { V.path = pathTo(R, h); V.pathC = `余 ${Math.max(0, Math.floor(Math.min(...us.map(u => u.mp)) - R.get(h).c))}`; } else V.path = null; Map2.dirty(true); }
   const t = $('#tip'), s = h >= 0 && !isOpen() ? tipHtml(h) : ''; if (!s) { t.hidden = true; return; } t.innerHTML = s; t.hidden = false; const w = t.offsetWidth, k = t.offsetHeight; t.style.left = Math.min(innerWidth - w - 8, x + 18) + 'px'; t.style.top = (y + 20 + k > innerHeight ? y - k - 12 : y + 20) + 'px';
 }

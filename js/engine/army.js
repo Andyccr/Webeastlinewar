@@ -1,6 +1,7 @@
 // 集团军：任务、战役准备度、编组。集团军即二级司令部（lv 2），下属军部的部队也算在内
 import { M, dist, within, placeName } from './geo.js';
 import { TOE } from '../data/toe.js';
+import { trace } from './works.js';
 import * as S from './state.js';
 import { G, X, log, place } from './state.js';
 
@@ -10,6 +11,7 @@ export const ORD = {
   att: { n: '进攻', d: '向目标突破。进攻加成来自战役准备，每次战斗都会消耗准备', t: 1 },
   def: { n: '防御', d: '守住当前战线，不主动出击。筑垒加快三成' },
   hold: { n: '死守', d: '守住当前战线，任何情况下都不后撤。筑垒加快三成' },
+  ret: { n: '退守', d: '撤到你在后方划的防线，沿线展开并守住。筑垒加快三成', t: 2 },
   mov: { n: '机动', d: '全军转移到目标附近，优先使用铁路', t: 1 },
   res: { n: '休整', d: '撤到二线整补。补员加快三成半，战役准备积累最快' },
 };
@@ -26,7 +28,7 @@ export const prep = q => q?.prep || 0;
 /** 战役准备带来的进攻倍率：最多加两成二，非进攻任务只发挥一半 */
 export function prepMul(us) { let t = 0; for (const u of us) { const q = armyOf(u); if (q) t += prep(q) * (order(q) === 'att' ? 1 : .5); } return 1 + .22 * t / Math.max(1, us.length) / 100; }
 export function spend(us, delib) { for (const q of new Set(us.map(armyOf))) if (q) q.prep = Math.max(0, prep(q) - (delib ? 5 : 3)); }
-const GAIN = { free: 7, att: 8, def: 7, hold: 6, mov: 3, res: 15 };
+const GAIN = { free: 7, att: 8, def: 7, hold: 6, ret: 5, mov: 3, res: 15 };
 /** 每周开始时积累准备：取决于补给、指挥官行政能力和任务 */
 export function weekly(s) {
   for (const [id, L] of rosters(s)) { const q = S.U(id); const f = L.reduce((a, u) => a + (u.f ?? 1), 0) / L.length, st = L.reduce((a, u) => a + Math.min(1, S.pct(u)), 0) / L.length; q.prep = Math.min(100, prep(q) + GAIN[order(q)] * (.2 + .8 * f) * (.4 + .6 * st) * (S.leadRoll(q, 'adm') ? 1.25 : .85)); }
@@ -37,8 +39,10 @@ export function initArmies(start) { const p = START_PREP[start] || [40, 40]; for
 
 export function center(L) { let x = 0, y = 0; for (const u of L) { x += M.cx[u.h]; y += M.cy[u.h]; } x /= L.length; y /= L.length; let b = L[0]?.h ?? -1, d = 1e9; for (const u of L) { const k = Math.hypot(M.cx[u.h] - x, M.cy[u.h] - y); if (k < d) { d = k; b = u.h; } } return b; }
 /** 下达任务。返回错误文本或 null */
-export function setOrder(q, o, h = -1) {
+export const LMAX = 40; // 退守防线最多多少格
+export function setOrder(q, o, h = -1, b = -1) {
   if (!isArmy(q) || !Object.hasOwn(ORD, o)) return '不是有效的集团军'; if (ORD[o].t && !(h >= 0 && S.passable(h))) return '请在地图上指定目标';
+  if (o === 'ret') { const L = b >= 0 && S.passable(b) && G.own[h] === q.s && G.own[b] === q.s ? trace(q.s, h, b) : []; if (!L.length) return '两端要在己方后方，中间不能紧挨敌军'; if (L.length > LMAX) return `防线太长，最多 ${LMAX * 25} 公里`; q.ao = { o, h: L[L.length >> 1], L }; return null; }
   if (o === 'free') { delete q.ao; return null; } q.ao = ORD[o].t ? { o, h } : { o }; return null;
 }
 export const orderText = q => { const a = q.ao; return a ? ORD[a.o].n + (a.h >= 0 ? `：${placeName(a.h)}` : '') : ORD.free.n; };
@@ -53,6 +57,8 @@ export function makeArmy(s, us) {
 export function joinArmy(q, us) { us = us.filter(u => u.s === q.s && u.t !== 'hq' && armyOf(u) !== q); if (!us.length) return '没有需要调动的部队'; const c = Math.ceil(us.length / 3), P = G.pool[q.s]; if (P.ap < c) return `行政点不足（需 ${c}）`; P.ap -= c; for (const u of us) u.hq = q.id; S.countSubs(); return null; }
 /** 撤销集团军，部队与军部并入另一个集团军 */
 export function mergeArmy(a, b) { if (!isArmy(a) || !isArmy(b) || a === b || a.s !== b.s) return '请选择另一个集团军'; const P = G.pool[a.s]; if (P.ap < COST.merge) return `行政点不足（需 ${COST.merge}）`; P.ap -= COST.merge; for (const u of S.subs(a.id)) u.hq = b.id; for (const k in a.su || {}) b.su[k] = Math.min(4, (b.su[k] || 0) + a.su[k]); const l = X.lead.get(a.ld); if (l) l.hq = 0; S.removeUnit(a, 'merge'); S.countSubs(); log('hq', b.s, `${a.n}撤销，部队并入${b.n}`, b.h); return null; }
+/** 退守的部队里已经到达防线的数目 */
+export const onLine = (q, L = troops(q)) => { const P = q.ao?.L; return P ? L.filter(u => P.some(h => dist(h, u.h) <= 1)).length : 0; };
 /** 汇总，供窗口与电脑使用 */
 export function summary(q, L = troops(q)) {
   const D = X.fdist?.[q.s]; let en = 0; const seen = new Set(); for (const u of L) for (const h of within(u.h, 2)) if (!seen.has(h)) { seen.add(h); for (const e of S.combatAt(h, 1 - q.s)) en += S.cv(e, 'd'); }

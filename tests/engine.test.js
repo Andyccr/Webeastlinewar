@@ -179,3 +179,11 @@ test('防线工程：扣行政点、按周施工到 2 级、当周停工退点�
   G.own[b] = 0; for (let i = 0; i < 8; i++) W.digStep(1); assert.equal(G.fort[a], 2); assert.equal(W.digs(1)[a], undefined); assert.equal(W.digs(1)[b], undefined); assert.ok(G.fort[b] < 2);
   P.ap = 2; assert.ok(Cmd.run('dig', [own[9], own[9]], w).err);
 });
+test('退守：划线、撤到线上、敌军未到时不往前走', async () => {
+  const Ar = await import('../js/engine/army.js'), AI = await import('../js/engine/ai.js'); start('uran'); const G = S.G, w = { s: 0, p: null }, D = X.fdist[0];
+  const [id, L] = [...Ar.rosters(0)].filter(([, L]) => L.filter(u => D[u.h] <= 2).length >= 6 && L.every(u => !u.iso)).sort((a, b) => a[1].length - b[1].length)[0], c = Ar.center(L), q = S.U(id);
+  const own = [...Array(M.N).keys()].filter(h => G.own[h] === 0 && D[h] >= 5 && D[h] <= 7 && dist(h, c) <= 9 && !X.zoc[1][h] && S.passable(h)); let a = -1, b = -1; for (const x of own) for (const y of own) if (a < 0 && dist(x, y) === 5 && !Cmd.run('order', [id, 'ret', x, y], w).err) { a = x; b = y; }
+  assert.ok(a >= 0); assert.equal(q.ao.L[0], a); assert.equal(q.ao.L.at(-1), b); assert.ok(Cmd.run('order', [id, 'ret', a], w).err);
+  const d0 = L.reduce((n, u) => n + dist(u.h, q.ao.h), 0); for (const _ of AI.runArmies(0, [q])); const V = L.filter(u => !u.dead); assert.ok(V.reduce((n, u) => n + dist(u.h, q.ao.h), 0) < d0); assert.ok(Ar.onLine(q) > 0);
+  const at = V.filter(u => q.ao.L.includes(u.h)); for (const u of V) u.mp = u.mpm; for (const _ of AI.runArmies(0, [q])); assert.ok(at.every(u => q.ao.L.some(h => dist(h, u.h) <= 2)));
+});

@@ -2,7 +2,7 @@
 import { M, dist, placeName } from '../engine/geo.js';
 import * as S from '../engine/state.js';
 import { G } from '../engine/state.js';
-import { ORD, COST, armies, armyOf, rosters, order, prep, orderText, summary, center } from '../engine/army.js';
+import { ORD, COST, armies, armyOf, rosters, order, prep, orderText, summary, center, onLine } from '../engine/army.js';
 import { V, selUnits } from './view.js';
 import { badge } from './counter.js';
 import * as Net from '../net/room.js';
@@ -22,8 +22,8 @@ export function armyWin() {
 function detail(z, dis, team) {
   const q = z.q, o = order(q), mine = own(q), d = dis || (mine ? '' : 'disabled');
   return `<div class="det"><div class="ords">${Object.entries(ORD).map(([k, v]) => `<button class="${o === k ? 'on' : ''}" data-a="armord:${q.id}:${k}" ${d} title="${v.d}">${v.n}</button>`).join('')}</div><p class="mu">${ORD[o].d}。${mine ? '' : `现由${esc(Net.nameOf(q.pl))}指挥，你不能更改。`}</p>
-  <div class="kv">${[['兵力', wan(z.men)], ['坦克', nf(z.tk)], ['平均满员', pc(z.fill), z.fill < .6 ? 'bad' : ''], ['一线单位', z.front], ['当面敌军战力', z.en ? '约 ' + Math.round(z.en / 5) * 5 : '无'], ['被围', z.iso, z.iso ? 'bad' : ''], ['超出指挥范围', z.far, z.far ? 'bad' : ''], ['直属 / 上限', `${q.nd || 0}/${S.cmdCap(q)}`, over(q) ? 'bad' : ''], ['未行动', z.idle]].map(([n, v, c]) => `<div>${N(v, c)}${n}</div>`).join('')}</div>
-  <div class="row"><button class="pri" data-a="armrun:${q.id}" ${d || (o === 'free' || !z.n ? 'disabled' : '')}>执行任务</button><button data-a="goto:${z.c}" ${z.n ? '' : 'disabled'}>在地图上查看</button>${q.ao?.h >= 0 ? `<button data-a="goto:${q.ao.h}">查看目标</button>` : ''}<button data-a="dossier:${q.id}">司令部与换将</button><button data-a="armmrg:${q.id}" ${d}>并入其他集团军</button>${team ? `<label class="row">指挥 <select data-c="armgive:${q.id}" ${dis}><option value="">共同指挥</option>${Net.mates(V.me).map(p => `<option value="${p.p}" ${q.pl === p.p ? 'selected' : ''}>${esc(p.n)}</option>`).join('')}</select></label>` : ''}</div>
+  <div class="kv">${[['兵力', wan(z.men)], ['坦克', nf(z.tk)], ['平均满员', pc(z.fill), z.fill < .6 ? 'bad' : ''], ['一线单位', z.front], ['当面敌军战力', z.en ? '约 ' + Math.round(z.en / 5) * 5 : '无'], ['被围', z.iso, z.iso ? 'bad' : ''], ['超出指挥范围', z.far, z.far ? 'bad' : ''], ['直属 / 上限', `${q.nd || 0}/${S.cmdCap(q)}`, over(q) ? 'bad' : ''], ['未行动', z.idle], ...q.ao?.L ? [['已到防线', `${onLine(q, z.L)}/${z.n}`]] : []].map(([n, v, c]) => `<div>${N(v, c)}${n}</div>`).join('')}</div>
+  <div class="row"><button class="pri" data-a="armrun:${q.id}" ${d || (o === 'free' || !z.n ? 'disabled' : '')}>执行任务</button><button data-a="goto:${z.c}" ${z.n ? '' : 'disabled'}>在地图上查看</button>${q.ao?.h >= 0 ? `<button data-a="goto:${q.ao.h}">${o === 'ret' ? '查看防线' : '查看目标'}</button>` : ''}<button data-a="dossier:${q.id}">司令部与换将</button><button data-a="armmrg:${q.id}" ${d}>并入其他集团军</button>${team ? `<label class="row">指挥 <select data-c="armgive:${q.id}" ${dis}><option value="">共同指挥</option>${Net.mates(V.me).map(p => `<option value="${p.p}" ${q.pl === p.p ? 'selected' : ''}>${esc(p.n)}</option>`).join('')}</select></label>` : ''}</div>
   ${st.merge === q.id ? `<h3 class="sec">并入哪个集团军（${COST.merge} 行政点，${esc(q.n)}随后撤销）</h3><div class="row">${near(q.s, z.c, q).map(p => `<button class="sm" data-a="armmrg2:${q.id}:${p.id}">${esc(p.n)}</button>`).join('')}</div>` : ''}
   <details><summary class="mu" style="cursor:pointer;padding:8px 0 4px">下辖部队</summary><table>${z.L.sort((a, b) => S.cv(b) - S.cv(a)).map(u => `<tr data-a="gounit:${u.id}"><td style="width:36px">${badge(u, 26)}<td>${esc(u.n)}${u.iso ? ' <span class="bad">被围</span>' : ''}<td class="r n">${S.cv(u, 'a').toFixed(1)} / ${S.cv(u, 'd').toFixed(1)}<td class="r n">满员 ${pc(S.pct(u))}<td class="r n">机动 ${Math.floor(u.mp)}</tr>`).join('')}</table></details></div>`;
 }
@@ -32,7 +32,7 @@ function joinWin() { const us = selUnits().filter(u => u.t !== 'hq'); if (!us.le
 
 on({
   army: ([id]) => { st.cur = +id; st.merge = 0; open('army', armyWin); document.querySelector('.arm.on')?.scrollIntoView({ block: 'nearest' }); }, armsel: ([id]) => { st.cur = st.cur === +id ? 0 : +id; st.merge = 0; draw(); },
-  armord: ([id, o]) => { if (ORD[o].t) { const q = S.U(+id), x = rosters(q.s).get(q.id); closeAll(); V.tgt = { id: +id, o }; V.mode = 'target'; V.sel = []; if (x) act.goto([center(x)]); V.mode = 'target'; act.redraw(); } else V.do('order', [+id, o]); },
+  armord: ([id, o]) => { if (ORD[o].t) { const q = S.U(+id), x = rosters(q.s).get(q.id); closeAll(); const m = ORD[o].t > 1 ? 'ret' : 'target'; V.tgt = { id: +id, o }; V.dig = -1; V.digL = null; V.mode = m; V.sel = []; if (x) act.goto([center(x)]); V.mode = m; act.redraw(); } else V.do('order', [+id, o]); },
   armsug: async () => { const r = await V.do('suggest', []); if (!r.err) toast(`已为 ${r.n} 个集团军拟定任务，可以逐个修改`); },
   armfree: async () => { for (const q of armies(V.me)) if (own(q) && order(q) !== 'free') { const r = await V.do('order', [q.id, 'free']); if (r.err) break; } },
   armrun: ([id]) => act.runarmy(id ? +id : 0), armmrg: ([id]) => { st.merge = st.merge === +id ? 0 : +id; draw(); },
