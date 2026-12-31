@@ -116,7 +116,7 @@ function landTxt(us, path) {
 }
 /** 补给站优先级按钮 */
 /** 扩建按钮：在建、已满、海运港口只显示状态 */
-export const expBtn = (q, h, s = V.me) => q.rd < 0 || q.rd == null ? '' : q.xt ? `<span class="mu">${Math.max(1, q.xt - G.turn)} 周后建成</span>` : (q.x || 0) >= XMAX ? '<span class="mu">已扩到最大</span>' : `<button class="sm" data-a="dexp:${h}" ${expWhy(s, h) ? 'disabled' : ''} title="每周能多收四成物资，两周后建成">扩建（${expCost(q)} 行政点）</button>`;
+export const expBtn = (q, h, s = V.me) => q.rd < 0 || q.rd == null ? '' : q.xt ? `<span class="mu">${Math.max(1, q.xt - G.turn)} 周后建成</span>` : (q.x || 0) >= XMAX ? '<span class="mu">已扩到最大</span>' : `<button class="sm" data-a="dexp:${h}" ${expWhy(s, h) ? 'disabled' : ''} title="花行政点扩建，每周能多收四成物资，两周后建成">扩建（${expCost(q)} 点）</button>`;
 export const priBtns = (q, h) => [['自动', -1], ['停', 0], ['低', 1], ['中', 2], ['高', 3], ['急', 4]].map(([n, i]) => `<button class="sm ${(autoP(q) ? -1 : q.p) === i ? 'on' : ''}" data-a="dpri:${h}:${i}">${n}</button>`).join('');
 export function tipHtml(h) {
   const d = det(h), A = S.at(h), own = G.own[h] === V.me, T = TER[M.ter[h]]; if (!M.land[h]) return ''; let s = `<h4>${esc(placeName(h))}</h4><span class="mu">${T.n}，${WXN[G.wx[M.zone[h]]]}${G.fort[h] >= 1 && (own || d >= 2) ? `，工事 ${Math.floor(G.fort[h])} 级` : ''}</span>`;

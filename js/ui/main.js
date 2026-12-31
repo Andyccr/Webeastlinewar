@@ -69,7 +69,7 @@ function drawMenu() {
   <label><input type="checkbox" data-c="mfow" ${m.fow ? 'checked' : ''}>战争迷雾（敌情需要侦察）</label><button class="go" data-a="start">开始战役</button></div></div>`;
 }
 on({
-  mset: ([k, ...v]) => { m[k] = JSON.parse(v.join(':')); const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; if (k === 'sid' && innerWidth <= 860) $('#menu .go').scrollIntoView({ behavior: 'smooth', block: 'end' }); }, mfow: (p, t) => { m.fow = t.checked; },
+  mset: ([k, ...v]) => { m[k] = JSON.parse(v.join(':')); const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; if (k === 'sid' && innerWidth <= 860 && innerHeight > innerWidth) $('#menu .go').scrollIntoView({ behavior: 'smooth', block: 'end' }); }, mfow: (p, t) => { m.fow = t.checked; },
   start: () => { const human = m.side === 2 ? [true, true] : [m.side === 0, m.side === 1]; S.newGame(m.sid, { human, diff: m.diff, fow: m.fow, mode: m.mode }); enter(true); },
   mpopen: () => { Lobby.setDefaults({ sid: m.sid, mode: m.mode === 'camp' && !SCEN[m.sid].full ? 'scen' : m.mode, diff: m.diff, fow: m.fow }); act.mp([]); }, mpsaves: () => { const L = (m.saves || []).filter(x => x.net); open('saves', () => ({ t: '用存档开房', w: 720, h: L.length ? W.slotTable(L, 1) : '<p class="mu">还没有联机存档。你当房主的对局每周会自动保存一次。</p>' })); },
   saves: () => { open('saves', () => ({ t: '存档', w: 720, h: W.slotTable(m.saves || [], 1) + '<div class="row" style="margin-top:12px"><button data-a="import">导入存档文件</button></div>' })); },
@@ -381,7 +381,7 @@ act.netleft = () => { clearTimeout(pt); lastPh = ''; if ($('#game').hidden) retu
 on({ netai: () => { const id = run, s = G.side; if (!Net.R?.host || V.busy && Net.mates(s).some(x => x.on)) return; clearTimeout(pt); Net.phase({ k: 'ai', s, t: G.turn }); netPhase(); aiPlay(id); }, mpforce: () => confirmBox('结束本周', `${S.sname[G.side]}还没完成的部署会被跳过。`, () => { closeAll(); netNext(); }, '立即结束') });
 
 // ---------- 引导 ----------
-const NARROW = matchMedia('(max-width: 860px)');
+const NARROW = matchMedia('(max-width: 860px), (max-height: 500px) and (orientation: landscape)');
 let cs = null; // 新手引导进度：{ i 第几步, b 开始时的战斗编号, t 回合, ok 已完成 }
 /** 两方各有一套引导，分别记住是否看过 */
 const steps = () => COACH[V.me], COK = () => V.me ? 'coached1' : 'coached';
