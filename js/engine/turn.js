@@ -70,6 +70,8 @@ export function neediestHQ(s, c) { // 选下级最少的集团军
   const D = X.fdist[s]; const thr = q => { let e = 0; for (const h of X.front[s]) if (dist(h, q.h) <= 6) for (const j of nbs(h)) if (G.own[j] !== s) e += S.combatAt(j, 1 - s).length; return e; };
   return L.map(q => [n.get(q.id) / (6 + thr(q)) + rng.f() * .25 + 4 * Math.max(0, (q.nd || 0) / S.cmdCap(q) - .8), q]).sort((a, b) => a[0] - b[0])[0][1];
 }
+/** 就地组建的守备师编入最近、还带得动的集团军 */
+const nearHQ = (s, h) => G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.lv === 2 && u.h >= 0 && u.c === (s ? 'S' : 'G')).map(q => [dist(q.h, h) + 6 * Math.max(0, (q.nd || 0) + 1 - S.cmdCap(q)), q]).sort((a, b) => a[0] - b[0])[0]?.[1];
 function spawn(s, tok, str, hint) {
   const used = new Set(G.used); for (const u of G.u) if (!u.dead) { used.add(u.s + u.n); } const p = S.parseTok(tok, s, used, ym());
   if (G.u.some(u => !u.dead && u.s === s && u.n === p.n)) return null;
@@ -93,7 +95,7 @@ function alarm(s) {
   for (const k in ALARM) {
     const [sd, ...L] = ALARM[k], c = M.city[k]; if (sd !== s || !c || G.ev['al_' + k] || G.own[c.h] !== s || !S.active(c.h) || X.fdist[s][c.h] > 7 || (s === 1 ? ym() > '4212' : ym() < '4306')) continue;
     G.ev['al_' + k] = G.turn; let n = 0;
-    for (const t of L) { const h = S.findSpot(c.h, s, TOE[t].sz, 3); if (h < 0) break; const no = 700 + rng.i(280); const u = S.mkUnit({ t, c: s ? 'S' : 'G', n: s ? `${c.n}民兵第${++n}师` : `${c.n}要塞第${++n}师`, ab: String(no), g: 0 }, s, neediestHQ(s, s ? 'S' : 'G')?.id || 0, .8, s ? 24 : 38); G.u.push(u); X.byId.set(u.id, u); place(u, h); }
+    for (const t of L) { const h = S.findSpot(c.h, s, TOE[t].sz, 3); if (h < 0) break; const no = 700 + rng.i(280); const u = S.mkUnit({ t, c: s ? 'S' : 'G', n: s ? `${c.n}民兵第${++n}师` : `${c.n}要塞第${++n}师`, ab: String(no), g: 0 }, s, nearHQ(s, c.h)?.id || 0, .8, s ? 24 : 38); G.u.push(u); X.byId.set(u.id, u); place(u, h); }
     G.fort[c.h] = Math.min(4, G.fort[c.h] + 1.5); if (n) log('event', s, `${c.n}告急，就地组建${n}个守备师，城防得到加强`, c.h);
   }
 }
@@ -194,7 +196,7 @@ export function endSide() {
   if (s === 1) { if (mid >= 0) { G.over = { r: mid, t: G.turn }; return; } if (G.turn >= G.T) { fdist(1); G.over = { r: verdict(true), t: G.turn }; return; } G.turn++; S.trimDead(); G.side = 0; if (G.S1) G.S1.surprise = 0; } else { if (mid >= 0) { snapshot(); G.over = { r: mid, t: G.turn }; return; } G.side = 1; }
 }
 // ---------- 行政操作 ----------
-export function buildUnit(s, toe, cost, at) { const P = G.pool[s]; if (P.ap < cost) return '行政点不足'; const T = TOE[toe]; let n = 400 + rng.i(500); while (G.u.some(u => u.n.includes('第' + n))) n++; if (T.sz !== 2 || T.lv === 'XXX' || T.lv === 'X' || T.lv === 'II') n = 100 + rng.i(180); P.ap -= cost; const eq = stocked(s, toe) ? takeTk(s, T.el) : undefined; const name = `第${n}${T.n.replace(/^\d+(年\d+月)?型/, '').replace(/（.*?）/, '')}`; G.rein.push({ t: G.turn + 3, s, c: s ? 'S' : 'G', toe, n: name, ab: String(n), at, free: 1, ...(eq && { eq }) }); return null; }
+export function buildUnit(s, toe, cost, at) { const P = G.pool[s]; if (P.ap < cost) return '行政点不足'; const T = TOE[toe]; let n = 400 + rng.i(500); if (T.sz !== 2 || T.lv === 'XXX' || T.lv === 'X' || T.lv === 'II') n = 100 + rng.i(180); P.ap -= cost; const eq = stocked(s, toe) ? takeTk(s, T.el) : undefined; const kind = T.n.replace(/^\d+(年\d+月)?型/, '').replace(/（.*?）/, ''); while (S.taken(s, `第${n}${kind}`)) n++; const name = `第${n}${kind}`; G.rein.push({ t: G.turn + 3, s, c: s ? 'S' : 'G', toe, n: name, ab: String(n), at, free: 1, ...(eq && { eq }) }); return null; }
 export function changeLeader(hq, l) { const P = G.pool[hq.s], c = leaderCost(hq, l); if (P.ap < c) return '行政点不足'; P.ap -= c; const o = X.lead.get(hq.ld); if (o) o.hq = 0; if (l.hq) { const q = X.byId.get(l.hq); if (q) { q.ld = o?.id || 0; if (o) o.hq = q.id; } } hq.ld = l.id; l.hq = hq.id; return null; }
 export const leaderCost = (hq, l) => { const o = X.lead.get(hq.ld); return Math.max(2, (o?.pol || 4) + hq.lv * 2 - 2 + (l.hq ? 4 : 0)); };
 export function reassign(u, hq) { const P = G.pool[u.s], c = u.t === 'hq' ? 4 : 1; if (P.ap < c) return '行政点不足'; if (u.id === hq.id || S.chain(hq).includes(u)) return '不能隶属于自己的下级'; if (u.t === 'hq' && hq.lv <= u.lv) return '上级司令部级别过低'; P.ap -= c; u.hq = hq.id; S.countSubs(); return null; }

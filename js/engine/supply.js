@@ -88,6 +88,8 @@ export function neck(s) {
   f = all; let k = 0; while (f.length) { k++; const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (own(j)) { E[j] = k; n.push(j); } } f = n; }
   return E;
 }
+/** 部队存粮的每周变化。后路通着、只是到货少的部队，存粮停在与到货相称的水平（到货四成约停在 30），不会一直掉到零 */
+export const FLOOR = 75; export const drift = (v, f) => { const n = v - 37 + 80 * f, k = FLOOR * f; return cl(n >= k ? n : v >= k ? k : Math.min(k, Math.max(n, v + 12))); };
 /** 每回合补给分配 */
 export function supplyPhase(s) {
   sieges(s);
@@ -125,7 +127,7 @@ export function supplyPhase(s) {
   P.railGap = rep.why.r / Math.max(1, rep.dem);
   const ol = P.oil = oil(s);
   for (const u of L) {
-    if (u.t === 'hq') continue; const f = u.f || 0; u.sup = cl(u.sup - 37 + 80 * f); u.amm = cl(u.amm - 4 + 58 * f); u.fuel = cl(u.fuel + 72 * f * ol - 2);
+    if (u.t === 'hq') continue; const f = u.f || 0; u.sup = u.iso ? cl(u.sup - 37 + 80 * f) : drift(u.sup, f); u.amm = cl(u.amm - 4 + 58 * f); u.fuel = cl(u.fuel + 72 * f * ol - 2);
     if (u.iso >= 1) { const c = M.cityAt.get(u.h); if (c?.pop >= 5) { const k = 3 * Math.max(0, u.iso - 6); u.sup = Math.max(u.sup, 32 - k); u.amm = Math.max(u.amm, 25 - k); } }
     if (u.sup < 15) { attrit(u, u.iso ? Math.min(.11, .02 + .02 * u.iso) : .007, 0, u.iso ? 1.6 : 1); u.mor = Math.max(15, u.mor - (u.iso ? 2 : 0)); }
   }
@@ -216,4 +218,4 @@ export function replacements(s) {
   return out;
 }
 /** 编制升级 */
-export function upgrades(s) { const y = ym(); for (const u of S.divs(s)) { const q = TOE[u.t].up; if (!q || y < q[1] || u.iso || (X.fdist?.[s]?.[u.h] ?? 5) < 1) continue; if (!rng.p(u.st === 1 ? .5 : .14) || S.stackPts(u.h) - TOE[u.t].sz + TOE[q[0]].sz > S.STACK) continue; const o = TOE[q[0]].el; for (const e in u.el) if (!(e in o) && EQ[e].cat !== 'tk') { const n = u.el[e]; const P = G.pool[s]; P.men += n * EQ[e].men; P.arm += n * EQ[e].c; delete u.el[e]; } for (const e in o) if (u.el[e] > o[e]) { const x = u.el[e] - o[e]; G.pool[s].men += x * EQ[e].men; if (EQ[e].sp) G.pool[s].eq[e] = (G.pool[s].eq[e] || 0) + x; else G.pool[s].arm += x * EQ[e].c; u.el[e] = o[e]; } u.t = q[0]; if (q[0] === 'tb41') { u.n = u.n.replace('坦克师', '坦克旅'); } S.reindex(); } }
+export function upgrades(s) { const y = ym(); for (const u of S.divs(s)) { const q = TOE[u.t].up; if (!q || y < q[1] || u.iso || (X.fdist?.[s]?.[u.h] ?? 5) < 1) continue; if (!rng.p(u.st === 1 ? .5 : .14) || S.stackPts(u.h) - TOE[u.t].sz + TOE[q[0]].sz > S.STACK) continue; const o = TOE[q[0]].el; for (const e in u.el) if (!(e in o) && EQ[e].cat !== 'tk') { const n = u.el[e]; const P = G.pool[s]; P.men += n * EQ[e].men; P.arm += n * EQ[e].c; delete u.el[e]; } for (const e in o) if (u.el[e] > o[e]) { const x = u.el[e] - o[e]; G.pool[s].men += x * EQ[e].men; if (EQ[e].sp) G.pool[s].eq[e] = (G.pool[s].eq[e] || 0) + x; else G.pool[s].arm += x * EQ[e].c; u.el[e] = o[e]; } u.t = q[0]; if (q[0] === 'tb41') { const o = u.n; u.n = ''; let n = o.replace('坦克师', '坦克旅'); while (S.taken(s, n)) n = n.replace(/\d+/, x => +x + 1); u.n = n; u.ab = n.match(/\d+/)?.[0] ?? u.ab; } S.reindex(); } }

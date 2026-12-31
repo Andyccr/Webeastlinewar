@@ -157,6 +157,13 @@ export function parseTok(tok, side, used, y) {
   used.add(side + n);
   return { t, c, n, ab, g };
 }
+/** 番号是否已被现役部队或途中的增援占用 */
+export const taken = (s, n) => G.u.some(u => u.s === s && u.n === n && !u.dead) || G.rein.some(r => r.s === s && r.n === n);
+/** 编制表里同一番号出现两次时，后一个改用空闲番号 */
+function uniq(p, tok, side, seen, used) {
+  if (seen.has(p.n)) { const k = tok.match(/^[a-z]+/i)[0], [a, b] = NUMR[k] || [400, 999]; for (let n = b; n >= a; n--) { const m = p.n.replace(p.ab, n); if (seen.has(m) || used.has(side + k + '#' + n)) continue; p.n = m; p.ab = String(n); used.add(side + k + '#' + n); break; } }
+  seen.add(p.n);
+}
 function freeNum(k, used, side) { const [a, b] = NUMR[k] || [400, 999]; for (let i = 0; i < 400; i++) { const n = rng.i(b - a + 1) + a; const nm = side ? '第' + n + SOVT[k][1] : null; if (!used.has(side + k + '#' + n) && !(nm && (used.has(side + nm) || used.has(side + '近卫' + nm)))) { used.add(side + k + '#' + n); return n; } } return b + rng.i(500); }
 
 export function mkUnit(p, side, hq, str, exp, tk = str) {
@@ -210,7 +217,7 @@ export function newGame(sid, opt = {}) {
     for (const [s, lo, la, r] of B.pocket || []) for (const h of within(hexAtLL(lo, la), r)) if (M.land[h]) G.own[h] = s;
   }
   G.own0 = G.own.slice();
-  const y = ym(1), used = new Set();
+  const y = ym(1), used = new Set(), seen = new Set();
   // 预登记全部固定番号，避免自动编号重复
   for (const q of B.hq) for (const k of (q.u || '').split(' ')) if (k && !k.includes('*')) used.add((q.s || 0) + k.replace(/^([a-z]+)(\d+).*/i, '$1#$2'));
   const hqs = {}, inBox = h => !G.box || X.act[h];
@@ -233,7 +240,7 @@ export function newGame(sid, opt = {}) {
     });
     const N = toks.length, fr = B.fort || 0;
     const ord = toks.map((k, i) => {
-      const p = parseTok(k, s, used, y), T = TOE[p.t]; let sf = B.str[s], tf = B.tank[s];
+      const p = parseTok(k, s, used, y), T = TOE[p.t]; uniq(p, k, s, seen, used); let sf = B.str[s], tf = B.tank[s];
       if (s === 0 && p.c !== 'G') sf = Math.min(.95, sf + .05);
       if (sid !== 'barb' && T.sym === 'fort') sf = .9;
       const own = cs.length ? cs[Math.min(cs.length - 1, Math.floor(i * cs.length / N))].id : H.id;
