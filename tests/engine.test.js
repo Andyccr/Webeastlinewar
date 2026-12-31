@@ -33,6 +33,10 @@ test('空军：停产机型换装、同型合并，多余的备用飞机转走�
   start('zita'); const G = S.G, a = G.air.find(a => a.s === 1 && a.w.some(w => AIR[w.m].role === 'f')), P = G.pool[1]; a.w.push({ m: 'mig3', n: 60, dam: 0, exp: 40, fat: 0, full: 60 }); P.air.la5 = 5000; P.air.yak9 = 5000; for (let i = 0; i < 4; i++) side();
   assert.ok(!a.w.some(w => w.m === 'mig3'), '米格-3 已换装'); for (const q of G.air) assert.equal(new Set(q.w.map(w => w.m)).size, q.w.length, q.n); assert.ok(P.air.yak9 < 5000 && P.air.la5 < 5000); for (const q of G.air) for (const w of q.w) assert.ok(w.n >= 0 && w.dam >= 0 && w.dam <= w.n, q.n);
 });
+test('加强炮火准备：扣军备、只限准备进攻、军备不够就不打', () => {
+  start('zita'); while (S.G.side !== 1) side(); const P = S.G.pool[1], L = []; for (const u of S.divs(1)) for (const h of nbs(u.h)) if (S.combatAt(h, 0).length && C.canAttack(u, h, true)) { L.push([u, h]); break; } assert.ok(L.length > 3);
+  const go = (i, o) => { const [u, h] = L[i], a = P.arm, c = C.barCost([u]), r = C.attack([u], h, o); return [a - P.arm, c, r]; }; let [d, c, r] = go(0, { delib: true, bar: true }); assert.ok(c > 0 && d === c && r.bar === c && r.mods.includes('加强炮火准备')); const ok = L.slice(1).findIndex(([u, h]) => !u.dead && C.canAttack(u, h, true) && S.combatAt(h, 0).length) + 1; assert.ok(ok > 0); P.arm = 5; [d, c, r] = go(ok, { delib: true, bar: true }); assert.ok(d === 0 && !r.bar);
+});
 test('短剧本能打到结局', () => { start('road'); for (let i = 0; i < 40 && !S.G.over; i++) side(); assert.ok(S.G.over && S.G.over.r >= 0 && S.G.over.r <= 4); });
 const Q = await import('../js/engine/conquest.js');
 test('征服模式：要地比重合计 100，且城市都存在', () => { for (const w of Q.WILL) { assert.equal(Object.values(w).reduce((a, b) => a + b, 0), 100); for (const k in w) assert.ok(M.city[k], k); } });

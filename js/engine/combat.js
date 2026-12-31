@@ -15,6 +15,8 @@ export const COST = { hasty: { foot: 4, cav: 4, mot: 6 }, delib: { foot: 8, cav:
 export const atkCost = (u, delib) => COST[delib ? 'delib' : 'hasty'][TOE[u.t].mob];
 export const canAttack = (u, h, delib) => u.t !== 'hq' && u.st !== 2 && u.st !== 3 && !TOE[u.t].stat && dirTo(u.h, h) >= 0 && u.mp >= atkCost(u, delib) && !(u.c === 'F' && M.lat[h] < 60.25);
 export function riverMul(u, h) { const r = M.riv[u.h * 6 + dirTo(u.h, h)], w = G.wx[M.zone[h]]; return !r || w === 4 || (w === 3 && r === 1) ? 1 : r === 1 ? .85 : .62; }
+/** 加强炮火准备要花的军备：按参战部队的火炮和迫击炮计 */
+export const barCost = us => Math.round(us.reduce((t, u) => { for (const e in u.el) if (EQ[e].r >= 2 && (EQ[e].cat === 'art' || EQ[e].cat === 'hw')) t += u.el[e] * EQ[e].c; return t; }, 0) / 4) * 10;
 const wxAtk = () => 1;
 /** 预估：返回双方战斗值与比率（不含随机与支援） */
 export function estimate(us, h, delib) {
@@ -83,7 +85,7 @@ function reasons({ a, d }, x, all) {
 }
 
 /** 执行进攻，返回战报 */
-export function attack(us, h, { delib = true, airOn = true } = {}) {
+export function attack(us, h, { delib = true, airOn = true, bar = false } = {}) {
   const s = us[0].s, ds = 1 - s, df = combatAt(h, ds); us = us.filter(u => canAttack(u, h, delib)); if (!us.length || !df.length) return null;
   const cap0 = G.loss[ds].cap, est = estimate(us, h, delib), w = G.wx[M.zone[h]];
   const rv = commit(h, ds, est.r), A = side(us, 1, h), D = side([...df, ...rv], 0, h);
@@ -97,8 +99,10 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   if (ga?.bomb) fire([], D, 9, Math.sqrt(cover), .05, 1, { sf: ga.bomb * 1.9, hf: ga.bomb * .22 });
   if (gd?.bomb) fire([], A, 9, 1, .05, 0, { sf: gd.bomb * 1.7, hf: gd.bomb * .2 });
   for (const L of [A, D]) for (const x of L) x.nb = x.n - x.dis; // 轰炸后、交火前
+  const bc = bar && delib ? barCost(us) : 0; bar = bc > 0 && G.pool[s].arm >= bc; if (bar) { G.pool[s].arm -= bc; mods.push('加强炮火准备'); }
   const K = delib ? .05 : .036, xa = 1.12;
   const eng = (suA.pio || 0) + (suA.sap || 0); const cv2 = Math.max(1, cover * (1 - Math.min(.25, eng * .08)));
+  if (bar) for (const rd of [3, 2, 3, 2]) fire(A, D, rd, Math.max(1, cv2 * .7), K, 1); // 多打几轮远程和支援炮火，集中射击也更容易摧毁掩体
   for (const rd of delib ? [3, 2, 1, 0] : [2, 1, 0]) { fire(D, A, rd, xa, K * 16, 0); fire(A, D, rd, cv2, K, 1); }
   if (s === 1) { const k = S.ym() < '4406' ? 1.9 : 1.4; for (const x of A) { const d = Math.min(x.n, x.dead * (k - 1)); x.dead += d; x.n -= d; } } // 苏军强攻代价
   // 结算战斗值
@@ -116,11 +120,11 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   const apply = (L, s) => { const by = new Map(); for (const x of L) if (x.u) { const l = by.get(x.u) || by.set(x.u, {}).get(x.u); const d = Math.min(x.u.el[x.e], rng.round(x.dead)); x.u.el[x.e] -= d; if (d) l[x.e] = d; } for (const [u, l] of by) bookLoss(s, l, .5); };
   apply(A, s); apply(D, ds);
   for (const [su, L] of [[suA, A], [suD, D]]) for (const [q, k, c] of su._ || []) for (let i = 0; i < c; i++) if (rng.p(.05)) { q.su[k]--; if (!q.su[k]) delete q.su[k]; }
-  const rep = { id: G.nid++, t: G.turn, s, h, pl: placeName(h), delib, est: est.r, why: facts, ca: +ca.toFixed(1), cd: +cd.toFixed(1), r: +ratio.toFixed(2), win, mods, au: us.map(u => [u.id, u.n]), du: df.map(u => [u.id, u.n]), ...(rv.length ? { rv: rv.map(u => [u.id, u.n]) } : {}), aEl: elBrief(A), dEl: elBrief(D), a0, d0, aL: tot(A), dL: tot(D), suA: Object.entries(suA).filter(x => x[0] !== '_'), suD: Object.entries(suD).filter(x => x[0] !== '_'), ga, gd, ret: [], from: [...new Set(us.map(u => u.h))] };
+  const rep = { id: G.nid++, t: G.turn, s, h, pl: placeName(h), delib, ...(bar ? { bar: bc } : {}), est: est.r, why: facts, ca: +ca.toFixed(1), cd: +cd.toFixed(1), r: +ratio.toFixed(2), win, mods, au: us.map(u => [u.id, u.n]), du: df.map(u => [u.id, u.n]), ...(rv.length ? { rv: rv.map(u => [u.id, u.n]) } : {}), aEl: elBrief(A), dEl: elBrief(D), a0, d0, aL: tot(A), dL: tot(D), suA: Object.entries(suA).filter(x => x[0] !== '_'), suD: Object.entries(suD).filter(x => x[0] !== '_'), ga, gd, ret: [], from: [...new Set(us.map(u => u.h))] };
   for (const u of us) { u.mp = Math.max(0, u.mp - atkCost(u, delib)); u.amm = Math.max(0, u.amm - (delib ? 16 : 9)); if (TOE[u.t].mob === 'mot') u.fuel = Math.max(0, u.fuel - 6); u.fat = Math.min(100, u.fat + (delib ? 10 : 7) * (s && S.ym() < '4406' ? 1.35 : 1)); u.moved = 1; }
   for (const u of [...df, ...rv]) { u.amm = Math.max(0, u.amm - 9); u.fat = Math.min(100, u.fat + 6); u.fought = G.turn; }
   for (const u of rv) { u.mp = Math.floor(u.mp * .4); u.fat = Math.min(100, u.fat + 4); if (win) u.l++; else u.w++; }
-  G.fort[h] = Math.max(0, G.fort[h] - (delib ? .35 : .15));
+  G.fort[h] = Math.max(0, G.fort[h] - (delib ? bar ? .7 : .35 : .15));
   const atkH = rep.from;
   if (win) {
     const L = df.slice().sort((a, b) => cv(b, 'd') - cv(a, 'd'));

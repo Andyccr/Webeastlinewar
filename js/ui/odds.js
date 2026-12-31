@@ -4,7 +4,7 @@ import { gaps } from '../engine/gap.js';
 import { SCEN } from '../data/scen.js';
 import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
-import { estimate, canAttack } from '../engine/combat.js';
+import { estimate, canAttack, barCost } from '../engine/combat.js';
 import { dangers } from '../engine/threat.js';
 import { reserves, helpCV } from '../engine/reserve.js';
 import { V, det, selUnits, blur } from './view.js';
@@ -19,10 +19,10 @@ export function odds(us, h) {
   const e = estimate(J, h, delib), k = blur(1, F[0], det(h)); const r = e.a / (e.d * k); return { r, p: chance(J, h, delib, e.a / (e.d * k + foeHelp(h)), e.a), delib, n: J.length };
 }
 /** 攻克的把握（0 到 1）。系数由上万次模拟进攻拟合，再用没参与拟合的对局核对；只用玩家看得到的情况，守军后方的支援部队按当时的平均水平计 */
-export function chance(us, h, delib, r, a) {
+export function chance(us, h, delib, r, a, bar) {
   const s = us[0].s, y = S.ym(), late = Math.max(0, Math.min(1, ((y.slice(0, 2) - 41) * 12 + +y.slice(2) - 16) / 18)), /* 1942 年春到 1943 年秋，守军的支援部队逐渐增多 */ Q = new Set(), A = new Set(); let su = 0, mot = 0; if (s === 0 && G.turn === 1 && G.S1?.surprise) r /= .6;
   for (const u of us) { if (S.toe(u).mob === 'mot') mot++; let q = S.hqOf(u), n = 0, m = q; while (q && n++ < 2) { if (!Q.has(q.id) && q.su && q.h >= 0 && dist(q.h, u.h) <= S.cmdRange(q)) { Q.add(q.id); for (const k in q.su) su += Math.min(3, q.su[k]); } q = S.hqOf(q); } while (m && m.lv < 2) m = S.hqOf(m); A.add(m?.id); }
-  const z = -7.04 + 6.88 * Math.log(Math.max(.05, r)) + .47 * Math.log(Math.max(.3, a)) + (delib ? -1.25 : 0) + s * .28 - (A.size > 1 ? .07 : 0) + (S.combatAt(h, 1 - s).every(u => u.iso) ? 1.46 : 0) + 1.73 * Math.log1p(su) / Math.sqrt(Math.max(1, a)) - .44 * (TER[M.ter[h]].def - 1) + (det(h) >= 2 ? .23 * G.fort[h] : 0) + .76 * mot / us.length + late * (s ? .41 : -2.38);
+  const z = -7.04 + 6.88 * Math.log(Math.max(.05, r)) + .47 * Math.log(Math.max(.3, a)) + (delib ? -1.25 : 0) + s * .28 - (A.size > 1 ? .07 : 0) + (S.combatAt(h, 1 - s).every(u => u.iso) ? 1.46 : 0) + 1.73 * Math.log1p(su) / Math.sqrt(Math.max(1, a)) - .44 * (TER[M.ter[h]].def - 1) + (det(h) >= 2 ? .23 * G.fort[h] : 0) + .76 * mot / us.length + late * (s ? .41 : -2.38) + (bar && delib ? 1.5 * Math.log1p(barCost(us) / 250 / Math.max(1, a)) : 0);
   return 1 / (1 + Math.exp(-z));
 }
 export const around = h => nbs(h).flatMap(j => S.combatAt(j, V.me));

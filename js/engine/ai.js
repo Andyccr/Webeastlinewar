@@ -11,7 +11,7 @@ import { reach, moveStack, canStack, railReach, railMove, railCost, rearHex, mob
 import { flow, sources } from './gap.js';
 import { aiSea } from './sea.js';
 import { aiDrop, kept } from './drop.js';
-import { attack, atkCost, canAttack, estimate, riverMul } from './combat.js';
+import { attack, atkCost, canAttack, estimate, riverMul, barCost } from './combat.js';
 import { buildCost, stocked, aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.js';
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
@@ -69,6 +69,8 @@ function cutValue(s, extra, dp) {
   let v = 0; for (const u of S.divs(es)) if (ck[u.h] !== 1 && !u.iso) v += 1 + cv(u, 'd'); return v;
 }
 const good = u => u.t !== 'hq' && u.st < 2 && u.mp > 2 && !u.sl && !u.dl && (ONLY || !kept(u)) && !TOE[u.t].stat;
+/** 军备富余，舍得加强炮火准备 */
+const rich = us => { const P = G.pool[us[0].s]; return P.arm - barCost(us) > Math.max(100000, 12 * (P.armW || 0)); };
 const isM = u => TOE[u.t].mob === 'mot';
 
 export function* aiTurn(s, opt = {}) {
@@ -85,7 +87,7 @@ export function* aiTurn(s, opt = {}) {
       for (const [u, h, R] of pl.moves) if (u.h !== h) { const R2 = reach([u]); if (R2.has(h) && canStack(h, [u])) { const f = u.h; const mv = moveStack([u], h, R2); if (mv) yield { k: 'move', u, f, path: mv.path }; } }
       const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, t.h) >= 0 && canAttack(u, t.h, pl.delib)); if (!us.length || !combatAt(t.h, es).length) continue;
       const e = estimate(us, t.h, pl.delib); if (e.r < (W[s].pc ? needR(s, t.h, e.d, dare(W[s].pc, prize(t.h, s, E)), pl.delib) * .93 * (W[s].rh ? 1 + helpCV(t.h, es) / e.d : 1) : minR * .85)) continue;
-      const rep = attack(us, t.h, { delib: pl.delib }); any++; n++; if (rep) yield { k: 'battle', rep };
+      const rep = attack(us, t.h, { delib: pl.delib, bar: pl.delib && e.r < 6 && rich(us) }); any++; n++; if (rep) yield { k: 'battle', rep };
       if (rep?.win && !combatAt(t.h, es).length) { // 前出占领
         const mv = us.filter(u => u.mp > 3 && !u.dead).sort((a, b) => b.mp - a.mp || cv(b, 'd') - cv(a, 'd')).slice(0, 2); for (const u of mv) { const R2 = reach([u]); if (R2.has(t.h) && canStack(t.h, [u]) && (isM(u) || enD[t.h] < 8 * cv(u, 'd') + 6)) { const f = u.h, r = moveStack([u], t.h, R2); if (r) yield { k: 'move', u, f, path: r.path }; if (!isM(u)) break; } }
       }
@@ -277,7 +279,7 @@ function* punch(s, L, T, bo) {
         const pl = planAttack(s, h, bo, 9, ids); if (!pl) continue;
         for (const [u, j] of pl.moves) if (u.h !== j) { const R = reach([u]); if (R.has(j) && canStack(j, [u])) { const f = u.h, r = moveStack([u], j, R); if (r) yield { k: 'move', u, f, path: r.path }; } }
         const us = pl.moves.map(m => m[0]).filter(u => dirTo(u.h, h) >= 0 && canAttack(u, h, pl.delib)); if (!us.length || !combatAt(h, es).length || estimate(us, h, pl.delib).r < bo * .85) continue;
-        const rep = attack(us, h, { delib: pl.delib }); if (!rep) continue; hit = 1; yield { k: 'battle', rep };
+        const rep = attack(us, h, { delib: pl.delib, bar: pl.delib && rich(us) }); if (!rep) continue; hit = 1; yield { k: 'battle', rep };
         if (rep.win && !combatAt(h, es).length) for (const u of us.filter(u => !u.dead && u.mp > 2).sort((a, b) => b.mp - a.mp).slice(0, 2)) { const R = reach([u]); if (R.has(h) && canStack(h, [u])) { const f = u.h, r = moveStack([u], h, R); if (r) yield { k: 'move', u, f, path: r.path }; } }
         break;
       }

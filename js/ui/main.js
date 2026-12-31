@@ -171,7 +171,7 @@ function dropTo(h) {
 function strike(h) { if (!guard()) return; const C = W.candidates(h); if (!C.length) return fail('周围没有能进攻的我方部队'); if (!S.combatAt(h, 1 - V.me).length) return; W.planAttack(h); }
 on({
   assault: async () => {
-    const h = W.plan.h, us = W.joiners(); if (!us.length || !guard()) return; const id = run, iso = cutOff(); close('attack'); sfx('battle'); V.wait = 1; const q = await send('attack', [us.map(u => u.id), h, W.plan.delib, W.plan.air, W.plan.adv]); V.wait = 0; if (id !== run) return; if (q.err) { fail(q.err); return refresh(); }
+    const h = W.plan.h, us = W.joiners(); if (!us.length || !guard()) return; const id = run, iso = cutOff(); close('attack'); sfx('battle'); V.wait = 1; const q = await send('attack', [us.map(u => u.id), h, W.plan.delib, W.plan.air, W.plan.adv, W.plan.bar]); V.wait = 0; if (id !== run) return; if (q.err) { fail(q.err); return refresh(); }
     const r = q.rep; V.undo = []; setReveal(h); if (r.ga && r.ga.n) { const a = G.air.find(x => x.s === V.me && r.ga.by.includes(x.n)); if (a) Map2.play({ k: 'air', a: a.h, b: h, s: V.me, dur: 900 }); }
     V.reach = null; V.wait = 1; refresh(true); await Map2.play({ k: 'boom', h, from: q.from, s: V.me, dur: 1000, txt: `${W.ratio(r.r)} ${r.win ? '攻克' : '受阻'}` }); V.wait = 0; if (id !== run) return;
     if (q.go && S.U(q.go.id)) { await Map2.play({ k: 'move', u: S.U(q.go.id), path: q.go.path, d: 4, dur: 240 }); if (id !== run) return; }

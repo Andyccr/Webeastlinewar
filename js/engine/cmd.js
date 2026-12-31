@@ -41,8 +41,8 @@ const C = {
     return { st: r.st, path: r.path, from, wk: Math.max(1, Math.ceil((L.cost - left) / mp)) };
   },
   hold([ids, v], w) { for (const u of units(ids, w)) if (v) { u.hd = 1; delete u.mt; } else delete u.hd; return {}; },
-  attack([ids, h, delib, air, adv], w) {
-    const us = units(ids, w).filter(u => canAttack(u, h, !!delib)); if (!us.length) return E('没有能参战的部队'); if (!S.combatAt(h, 1 - w.s).length) return E('那里已经没有敌军'); const from = [...new Set(us.map(u => u.h))], rep = attack(us, h, { delib: !!delib, airOn: !!air }); if (!rep) return E('进攻无法发起'); clearPlan(us); let go = null;
+  attack([ids, h, delib, air, adv, bar], w) {
+    const us = units(ids, w).filter(u => canAttack(u, h, !!delib)); if (!us.length) return E('没有能参战的部队'); if (!S.combatAt(h, 1 - w.s).length) return E('那里已经没有敌军'); const from = [...new Set(us.map(u => u.h))], rep = attack(us, h, { delib: !!delib, airOn: !!air, bar: !!bar }); if (!rep) return E('进攻无法发起'); clearPlan(us); let go = null;
     if (rep.win && adv && !S.combatAt(h, 1 - w.s).length) for (const u of us.filter(u => !u.dead && u.mp > 0).sort((a, b) => b.mp - a.mp)) { const R = reach([u]); if (R.has(h) && canStack(h, [u])) { const p = moveStack([u], h, R); if (p) { go = { id: u.id, path: p.path }; break; } } }
     isoCheck(1 - w.s); return { rep, from, go, sel: us.filter(u => !u.dead).map(u => u.id) };
   },
