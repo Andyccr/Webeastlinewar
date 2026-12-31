@@ -88,6 +88,8 @@ export function neck(s) {
   f = all; let k = 0; while (f.length) { k++; const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (own(j)) { E[j] = k; n.push(j); } } f = n; }
   return E;
 }
+/** 离补给站越远送到越少。1942 年 11 月起长途追击更吃力；征服和完整战役里，苏军要到 1944 年夏季才有足够的卡车，在那之前更明显（剧本另有校准，不受影响） */
+export const thin = (d, s, y) => d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : s && y < '4406' && !G.box && (G.mode === 'conq' || G.mode === 'camp') ? 14 : 28));
 /** 部队存粮的每周变化。后路通着、只是到货少的部队，存粮停在与到货相称的水平（到货四成约停在 30），不会一直掉到零 */
 export const FLOOR = 75; export const drift = (v, f) => { const n = v - 37 + 80 * f, k = FLOOR * f; return cl(n >= k ? n : v >= k ? k : Math.min(k, Math.max(n, v + 12))); };
 /** 每回合补给分配 */
@@ -119,8 +121,8 @@ export function supplyPhase(s) {
     }
     q.st = Math.max(0, q.st - need * Math.min(1, r)); if (q.rd < 0) r = Math.min(1, r) * seaF(+o);
     for (const u of us) {
-      const w = G.wx[M.zone[u.h]], d = D[u.h] / [1, 1.2, 2, 1.2, 1.45][w]; let f = r * (d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : 28))) * (.4 + .6 * tf) * [1, .97, .75, .93, .84][w];
-      if (u.t !== 'hq') { const a = Math.min(1, r), b = d <= 8 ? 1 : Math.max(.2, 1 - (d - 8) / (y < '4211' ? 60 : 28)), d1 = D[u.h] <= 8 ? 1 : Math.max(.2, 1 - (D[u.h] - 8) / (y < '4211' ? 60 : 28)), t = .4 + .6 * tf, W = rep.why; W[k1 < 1e3 ? 'r' : 'q'] += u.dem * (1 - a); W.d += u.dem * a * (1 - d1); W.t += u.dem * a * d1 * (1 - t); W.w += Math.max(0, u.dem * (a * d1 * t - a * b * t * [1, .97, .75, .93, .84][w])); }
+      const w = G.wx[M.zone[u.h]], d = D[u.h] / [1, 1.2, 2, 1.2, 1.45][w]; let f = r * (thin(d, s, y)) * (.4 + .6 * tf) * [1, .97, .75, .93, .84][w];
+      if (u.t !== 'hq') { const a = Math.min(1, r), b = thin(d, s, y), d1 = thin(D[u.h], s, y), t = .4 + .6 * tf, W = rep.why; W[k1 < 1e3 ? 'r' : 'q'] += u.dem * (1 - a); W.d += u.dem * a * (1 - d1); W.t += u.dem * a * d1 * (1 - t); W.w += Math.max(0, u.dem * (a * d1 * t - a * b * t * [1, .97, .75, .93, .84][w])); }
       f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
     }
   }

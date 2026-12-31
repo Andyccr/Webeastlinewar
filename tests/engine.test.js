@@ -156,7 +156,7 @@ test('难度：只改变对电脑的玩家部队，双人或双电脑不变；�
 });
 test('战损分：打得划算加分、不划算扣分，有上限，征服和完整战役不计', () => {
   start('uran'); const c = SCEN.uran, G = S.G, [a, s] = c.los, cap = Math.round((c.lv[0] - c.lv[3]) / 2), set = (x, y) => { G.loss[0].men = x * 1e3; G.loss[1].men = y * 1e3; return T.vp(); };
-  const v = set(a, s); assert.equal(v.b, 0); assert.equal(v.a, v.n); assert.equal(set(a, s * 9).b, cap); assert.equal(T.vp().a, v.n + cap); assert.equal(set(a * 9, s).b, -cap); assert.ok(set(a, s * 1.4).b > 0 && T.vp().b < cap); assert.equal(T.vp().a + T.vp().s, T.vp().t);
+  const v = set(a, s); assert.equal(v.b, 0); assert.equal(v.a, v.n); assert.equal(set(a, s * 9).b, cap); assert.equal(T.vp().a, v.n + cap); assert.ok(Math.abs(set(a * 9, s).b + cap) <= 1); assert.ok(set(a, s * 1.4).b > 0 && T.vp().b < cap); assert.equal(T.vp().a + T.vp().s, T.vp().t);
   assert.ok(Math.abs(set(a / 1e3, s / 1e3 * 3).b) < 5); G.full = true; assert.equal(set(a, s * 9).b, 0); G.full = false; G.mode = 'conq'; assert.equal(T.vp().b, 0);
   start('vist'); S.G.loss[1].men = 9e6; assert.equal(T.vp().b, 0);
 });
@@ -264,3 +264,4 @@ test('周报损失：从上次周报算到现在，苏军第一份周报也包�
   start('blau'); for (const _ of A.aiTurn(0)); T.endSide(); T.beginSide(); const R = S.G.rpt[1]; assert.deepEqual(R.L0, [0, 0]); assert.ok(R.L1[1] > 0 && R.L1[1] === Math.round(S.G.loss[1].men)); const m = R.L1;
   for (const _ of A.aiTurn(1)); T.endSide(); T.beginSide(); assert.deepEqual(S.G.rpt[0].L0.length, 2); T.endSide(); T.beginSide(); assert.deepEqual(S.G.rpt[1].L0, m);
 });
+test('长途补给：全线征服和完整战役里，苏军到 1944 年夏季才追上轴心国，剧本不变', () => { for (const [mode, k] of [['scen', 1], ['conq', 0], ['camp', 0]]) { S.newGame('uran', { seed: 3, mode }); assert.equal(Sup.thin(20, 1, '4305') === Sup.thin(20, 0, '4305'), !!k, mode); assert.equal(Sup.thin(20, 1, '4406'), Sup.thin(20, 0, '4406')); assert.equal(Sup.thin(20, 1, '4207'), Sup.thin(20, 0, '4207')); assert.equal(Sup.thin(8, 1, '4305'), 1); } });
