@@ -183,6 +183,19 @@ export function production(s) {
   for (const c of M.cities) { const q = G.city[c.id]; if (q.d > 0) q.d = Math.max(0, q.d - 1.2); }
   if (y > '4112' && s === 1) for (const c of M.cities) if (c.ind && M.cty[c.h] === 'S' && G.own[c.h] === 0) { const q = G.city[c.id]; if (q.ev && q.ev < 100) q.ev = Math.min(100, q.ev + 1); }
 }
+/** 从战车库存里凑齐 el 要的坦克和自行火炮（型号可以替代），凑到八成五就算够；返回取走的型号和数量，不够返回 null */
+export function takeTk(s, el, dry) {
+  const P = G.pool[s], o = {}; let need = 0, got = 0;
+  for (const e in el) if (EQ[e].cat === 'tk') { let n = el[e]; need += n; for (const a of SUBST[e] || [e]) { const x = Math.min(n, Math.max(0, Math.floor(P.eq[a] || 0) - (o[a] || 0))); if (x > 0) { o[a] = (o[a] || 0) + x; n -= x; got += x; } if (n <= 0) break; } }
+  if (got < need * .85) return null; if (!dry) for (const a in o) P.eq[a] -= o[a]; return o;
+}
+const TKU = 40, CUT = .75;
+/** 库存战车够装备这种部队（只对战车部队而言） */
+export const stocked = (s, t) => TOE[t].tk >= TKU && !!takeTk(s, TOE[t].el, 1);
+/** 组建需要的行政点：现成战车够用时打七五折 */
+export const buildCost = (s, t, ap) => stocked(s, t) ? Math.ceil(ap * CUT) : ap;
+/** 支援营团当前的装备 */
+export const suEl = k => { const T = SU[k]; return T.up && ym() >= T.up[1] ? { [T.up[0]]: 21 } : T.el; };
 export function replacements(s) {
   const P = G.pool[s], D = X.fdist?.[s], out = { men: 0, tk: 0 }; const y = ym();
   const L = S.divs(s).filter(u => !u.iso && u.st !== 3 && (u.f ?? 1) > .3).map(u => { const p = S.pct(u); const d = D ? D[u.h] : 5; const rf = u.st === 1 && d >= 3; const T = TOE[u.t]; let r = rf ? .34 : u.st === 1 ? .16 : d >= 3 ? .13 : u.fought >= G.turn - 1 ? .07 : .10; if (p < .4 && !rf) r *= .8; if (order(armyOf(u)) === 'res') r *= 1.35; return { u, p, r: r * (.5 + .5 * (u.f ?? 1)), k: (rf ? -1 : 0) + p + (T.sym === 'arm' || T.sym === 'mech' ? -.15 : 0) - (u.g ? .1 : 0) }; }).sort((a, b) => a.k - b.k);
@@ -199,7 +212,7 @@ export function replacements(s) {
     if (nm > 0) { out.men += nm; const rx = s ? (y < '4201' ? 26 : y < '4301' ? 32 : 38) : y < '4301' ? 55 : y < '4401' ? 45 : 36; const w = nm / Math.max(m0 + nm, 1); u.exp = u.exp * (1 - w) + Math.max(rx, Math.min(u.exp, rx)) * w; }
   }
   // 直属支援部队补充
-  for (const q of G.u) if (q.t === 'hq' && q.s === s && !q.dead && q.lv === 2 && q.su && rng.p(.08) && P.arm > 6000) { const o = Object.keys(SU).filter(k => SU[k].s === s && (!SU[k].from || SU[k].from <= y) && (q.su[k] || 0) < 3 && k !== 'tig'); const k = rng.pick(o); const n = Object.values(q.su).reduce((a, b) => a + b, 0); if (k && n < 10) { q.su[k] = (q.su[k] || 0) + 1; P.arm -= SU[k].c * 10; } }
+  for (const q of G.u) if (q.t === 'hq' && q.s === s && !q.dead && q.lv === 2 && q.su && rng.p(.08) && P.arm > 6000) { const o = Object.keys(SU).filter(k => SU[k].s === s && (!SU[k].from || SU[k].from <= y) && (q.su[k] || 0) < 3 && k !== 'tig' && takeTk(s, suEl(k), 1)); const k = rng.pick(o); const n = Object.values(q.su).reduce((a, b) => a + b, 0); if (k && n < 10) { takeTk(s, suEl(k)); q.su[k] = (q.su[k] || 0) + 1; P.arm -= SU[k].c * 10; } }
   return out;
 }
 /** 编制升级 */

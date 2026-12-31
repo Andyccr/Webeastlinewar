@@ -72,9 +72,9 @@ export const PROD = [
 // 战斗中的替补升级链：缺某型装备时可用的代用型号
 export const SUBST = {
   pz3: ['pz3', 'pz3l', 'pz38', 'pz4'], pz38: ['pz38', 'pz3', 'pz3l'], pz2: ['pz2', 'pz38', 'ac'], pz4: ['pz4', 'pz4g', 'pz3'], pz3l: ['pz3l', 'pz4g', 'pz3', 'pz4'], pz4g: ['pz4g', 'pz3l', 'stugg', 'pz4', 'pz3', 'hetz'],
-  pz5: ['pz5', 'pz4g', 'stugg'], pz6: ['pz6', 'pz6b', 'pz5'], pz6b: ['pz6b', 'pz6'], stug: ['stug', 'stugg'], stugg: ['stugg', 'hetz', 'stug', 'mard'], mard: ['mard', 'hetz', 'stugg'], hetz: ['hetz', 'mard', 'stugg'], r2: ['r2', 'pz38'],
+  pz5: ['pz5', 'pz4g', 'stugg'], pz6: ['pz6', 'pz6b', 'pz5'], pz6b: ['pz6b', 'pz6'], stug: ['stug', 'stugg'], stugg: ['stugg', 'hetz', 'stug', 'mard', 'pz4g', 'pz3l'], mard: ['mard', 'hetz', 'stugg'], hetz: ['hetz', 'mard', 'stugg'], r2: ['r2', 'pz38'],
   t26: ['t26', 't60', 'bt7', 'llt'], bt7: ['bt7', 't60', 't26'], t28: ['kv1'], kv1: ['kv1', 't34', 'is2'], t34: ['t34', 't3485', 'llt', 'kv1'], t3485: ['t3485', 't34', 'llt'], t60: ['t60', 't70', 't26', 'bt7', 'llt'], t70: ['t70', 't60', 't34', 'llt', 't3485'], llt: ['llt', 't34'],
-  is2: ['is2', 'kv1'], su76: ['su76'], su85: ['su85', 'su76'], isu: ['isu', 'kv1'], ac: ['ac'],
+  is2: ['is2', 'kv1'], su76: ['su76'], su85: ['su85', 'su76', 'isu'], isu: ['isu', 'kv1'], ac: ['ac'],
 };
 
 // 飞机：role f战斗 b轰炸 t对地 r侦察 x运输, a 空战, b 投弹, rg 航程(格)

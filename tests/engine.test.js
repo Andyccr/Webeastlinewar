@@ -24,6 +24,11 @@ test('移动：扣除机动力、占领土地、不超过堆叠', () => { start(
 test('战斗：双方都有损失，弹药与机动力下降', () => { start('barb'); let n = 0; for (const u of S.divs(0)) { const h = nbs(u.h).find(j => S.combatAt(j, 1).length); if (h == null || !C.canAttack(u, h, true)) continue; const m0 = S.men(u), a0 = u.amm; const r = C.attack([u], h); assert.ok(r.a0.men > 0 && r.d0.men > 0); assert.ok(S.men(u) <= m0 && u.amm < a0); assert.equal(r.win, r.r >= 2 || r.r === 2); if (++n > 25) break; } assert.ok(n > 5); sane('战斗后'); });
 test('被围部队得不到补给', () => { start('uran'); for (let i = 0; i < 12 && !S.divs().some(u => u.iso > 2); i++) side(); const u = S.divs().find(u => u.iso > 2); assert.ok(u); assert.ok(S.supF(u) < 1); });
 test('组建与换将扣除行政点', () => { start('barb'); const P = S.G.pool[0]; P.ap = 30; assert.equal(T.buildUnit(0, 'gs', 10), null); assert.equal(P.ap, 20); const q = S.G.u.find(u => u.t === 'hq' && u.lv === 2 && u.s === 0), l = S.mkLeader(0, null, 3); assert.equal(T.changeLeader(q, l), null); assert.equal(q.ld, l.id); assert.ok(P.ap < 20); });
+test('库存战车够用时组建更省行政点、到达即满装；库存不够时照旧', () => {
+  start('zita'); const P = S.G.pool[1], q = S.G.u.find(u => u.t === 'hq' && u.lv === 2 && u.s === 1); P.ap = 100; for (const e in P.eq) P.eq[e] = 0; assert.equal(Sup.buildCost(1, 'tc43', 22), 22);
+  P.eq.t34 = 200; P.eq.t70 = 50; P.eq.su76 = 20; assert.equal(Sup.buildCost(1, 'tc43', 22), 17); assert.equal(Sup.buildCost(1, 'sr43', 9), 9); assert.equal(T.buildUnit(1, 'tc43', 17), null); assert.deepEqual([P.eq.t34, P.eq.t70, P.eq.su76], [40, 0, 0]);
+  const r = S.G.rein.at(-1); for (let i = 0; i < 9 && !S.G.u.some(u => u.n === r.n); i++) side(); const u = S.G.u.find(u => u.n === r.n); assert.ok(u && u.el.t34 >= 150, '到达时战车满编'); assert.ok(q);
+});
 test('短剧本能打到结局', () => { start('road'); for (let i = 0; i < 40 && !S.G.over; i++) side(); assert.ok(S.G.over && S.G.over.r >= 0 && S.G.over.r <= 4); });
 const Q = await import('../js/engine/conquest.js');
 test('征服模式：要地比重合计 100，且城市都存在', () => { for (const w of Q.WILL) { assert.equal(Object.values(w).reduce((a, b) => a + b, 0), 100); for (const k in w) assert.ok(M.city[k], k); } });

@@ -9,7 +9,7 @@ import { G, X } from './state.js';
 import { reach, moveStack, canStack, railMove } from './move.js';
 import { attack, canAttack } from './combat.js';
 import { mission, MISSION, setDir } from './air.js';
-import { isoCheck, expand } from './supply.js';
+import { isoCheck, expand, buildCost, takeTk, suEl } from './supply.js';
 import { fdist, evacuate, mergeCorps, changeLeader, leaderCost, reassign, buildUnit } from './turn.js';
 import { suggest, dutyOk } from './ai.js';
 import { plan, dig, undig } from './works.js';
@@ -65,8 +65,8 @@ const C = {
   reassign([a, b], w) { const u = S.U(a), q = S.U(b); if (!may(u, w)) return E(NOT); if (!q || q.t !== 'hq' || q.dead || q.s !== w.s) return E('无效的司令部'); const e = reassign(u, q); return e ? E(e) : {}; },
   tidy(_, w) { const n = regroup(w.s, strays(w.s, x => may(x, w))); return n ? { n } : E('没有需要改隶的部队，或者行政点不足'); },
   leader([id, n], w) { const u = S.U(id); if (!may(u, w) || u.t !== 'hq') return E(NOT); const c = cands(u).find(l => l.n === n); if (!c) return E('人选已不可用'); if (G.pool[w.s].ap < leaderCost(u, c)) return E('行政点不足'); const l = c.id ? c : S.mkLeader(u.s, c.n, c.r), e = changeLeader(u, l); return e ? E(e) : { n: l.n }; },
-  addsu([id, k], w) { const u = S.U(id), P = G.pool[w.s], T = Object.hasOwn(SU, k) ? SU[k] : null; if (!may(u, w) || u.t !== 'hq' || !T || T.s !== w.s) return E(NOT); const tot = Object.values(u.su || {}).reduce((a, b) => a + b, 0); if (tot >= 12 || (u.su?.[k] || 0) >= 4 || P.ap < 2 || P.arm < T.c * 10) return E('行政点、军备或名额不足'); P.ap -= 2; P.arm -= T.c * 10; u.su = u.su || {}; u.su[k] = (u.su[k] || 0) + 1; return {}; },
-  build([t], w) { const b = BUILD[w.s].find(x => x[0] === t && S.inYm(x[2], x[3])); if (!b || G.box) return E('现在不能组建这种部队'); const e = buildUnit(w.s, t, b[1]); return e ? E(e) : {}; },
+  addsu([id, k], w) { const u = S.U(id), P = G.pool[w.s], T = Object.hasOwn(SU, k) ? SU[k] : null; if (!may(u, w) || u.t !== 'hq' || !T || T.s !== w.s) return E(NOT); const tot = Object.values(u.su || {}).reduce((a, b) => a + b, 0); if (tot >= 12 || (u.su?.[k] || 0) >= 4 || P.ap < 2 || P.arm < T.c * 10) return E('行政点、军备或名额不足'); if (!takeTk(w.s, suEl(k))) return E('库存战车不足'); P.ap -= 2; P.arm -= T.c * 10; u.su = u.su || {}; u.su[k] = (u.su[k] || 0) + 1; return {}; },
+  build([t], w) { const b = BUILD[w.s].find(x => x[0] === t && S.inYm(x[2], x[3])); if (!b || G.box) return E('现在不能组建这种部队'); const e = buildUnit(w.s, t, buildCost(w.s, t, b[1])); return e ? E(e) : {}; },
   call([k], w) { const e = typeof k === 'string' ? request(w.s, k) : '无效的部队'; return e ? E(e) : {}; },
   delay([k], w) { const e = delay(w.s, k); return e ? E(e) : {}; },
   diff([k], w) { if (w.p != null) return E('联机时不能中途改难度'); if (![0, 1, 2].includes(k)) return E('无效的难度'); G.diff = k; return {}; },
