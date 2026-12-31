@@ -245,3 +245,7 @@ test('缺口提示：堵上标出的格子后，那条路线不再通；看不�
   const val = c => c.vp, L = gaps(0, () => true, val); assert.ok(L.length > 0); assert.equal(gaps(0, () => false, val).length, 0);
   let ok = 0; for (const z of L) { assert.ok(z.d >= 4 && z.path.includes(z.at) && S.G.own[z.at] === 0 && !S.combatAt(z.at).length); const u = S.divs(0).filter(u => S.combatAt(u.h, 0).length > 1)[0], f = u.h; S.place(u, z.at); T.fdist(0); if (!gaps(0, () => true, val, 99).some(q => q.to === z.to && q.path.join() === z.path.join())) ok++; S.place(u, f); T.fdist(0); } assert.equal(ok, L.length);
 });
+test('周报损失：从上次周报算到现在，苏军第一份周报也包含德军刚发起的进攻', () => {
+  start('blau'); for (const _ of A.aiTurn(0)); T.endSide(); T.beginSide(); const R = S.G.rpt[1]; assert.deepEqual(R.L0, [0, 0]); assert.ok(R.L1[1] > 0 && R.L1[1] === Math.round(S.G.loss[1].men)); const m = R.L1;
+  for (const _ of A.aiTurn(1)); T.endSide(); T.beginSide(); assert.deepEqual(S.G.rpt[0].L0.length, 2); T.endSide(); T.beginSide(); assert.deepEqual(S.G.rpt[1].L0, m);
+});

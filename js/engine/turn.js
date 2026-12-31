@@ -181,7 +181,7 @@ export function beginSide() {
     u.mpm = u.mp = calcMP(u); u.moved = 0;
   }
   if (G.human[s]) R.march = marchAll(s).go;
-  R.lossAtt = Math.round(G.loss[s].men - m0); G.rpt = G.rpt || [null, null]; G.rpt[s] = R;
+  R.lossAtt = Math.round(G.loss[s].men - m0); G.rpt = G.rpt || [null, null]; /* 双方累计损失：上次周报时与现在 */ R.L1 = G.loss.map(x => Math.round(x.men)); R.L0 = G.rpt[s] ? G.rpt[s].L1 : [0, 0]; G.rpt[s] = R;
   G.rs = rng.s;
   return R;
 }

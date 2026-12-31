@@ -48,11 +48,11 @@ const me = () => V.me;
 /** 本局目标：照现在的战果算什么结果、离更好的结果差多少、最近的目标在哪里 */
 export function goals(s = me()) {
   if (conq() || G.full) return null; const v = vp(), lv = SCEN[G.sid].lv, i = lv.findIndex(x => v.a >= x), r = i < 0 ? 4 : i, left = G.T - G.turn + 1, F = X.fdist?.[s];
-  const front = X.front?.[s] || [], far = c => front.length ? Math.min(...front.map(h => dist(h, c.h))) : 99;
-  const L = v.L.filter(x => x[2] !== s).map(([c, w]) => ({ c, w, d: far(c) })).filter(x => x.d <= 24).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 5);
+  const best = s === 0 ? r === 0 : r === 4, front = X.front?.[s] || [], far = c => front.length ? Math.min(...front.map(h => dist(h, c.h))) : 99;
+  const L = v.L.filter(x => x[2] !== s).map(([c, w]) => ({ c, w, d: far(c) })).filter(x => x.d <= (best ? 3 : 24)).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 5);
   const D = v.L.filter(x => x[2] === s && F && F[x[0].h] <= 8).map(([c, w]) => ({ c, w, d: F[c.h] })).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 5);
   const near = v.L.filter(x => x[2] !== s && x[1] >= 3 && x[1] <= 20).map(([c, w]) => ({ c, w, d: far(c) })).filter(x => x.d <= 6).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 3);
-  return { r, left, a: v.a, n: v.n, b: v.b, L, D, near, best: s === 0 ? r === 0 : r === 4 };
+  return { r, left, a: v.a, n: v.n, b: v.b, L, D, near, best };
 }
 const lossTxt = v => !SCEN[G.sid].los ? `城市 ${N(v.n)}` : `城市 ${N(v.n)}，战损${v.b < 0 ? `扣 ${N(-v.b)}` : `加 ${N(v.b)}`}`;
 const fallTxt = () => SCEN[G.sid].fall && !G.full ? `苏军在第 ${N(SCEN[G.sid].fall[0])} 周或更早攻克柏林并守住一周是决定性胜利，第 ${N(SCEN[G.sid].fall[1])} 周或更早是小胜，再晚是平局。` : '';
@@ -61,9 +61,12 @@ const open4 = (g, s) => { if (g.left > 4) return ''; const L = g.D.filter(x => !
 function goalBox(s = me()) {
   const g = goals(s); if (!g) return ''; const btn = L => L.map(x => `<button class="sm" data-a="goto:${x.c.h}">${x.c.n} ${N(x.w)}</button>`).join('');
   const lv = SCEN[G.sid].lv, nm = s ? ['', '小败', '平局', '小胜', '决定性胜利'] : ['决定性胜利', '小胜', '平局', '小败', ''];
-  const line = g.best ? s === 0 ? `已经是最好的结果，跌破 ${N(lv[0])} 分就会降级。` : `已经是最好的结果，轴心国到 ${N(lv[3])} 分就会降级。` : s === 0 ? `达到 ${[3, 2, 1, 0].filter(i => lv[i] > g.a).map(i => `${N(lv[i])} 分为${nm[i]}`).join('，')}。` : `压到 ${[1, 2, 3, 4].filter(i => lv[i - 1] <= g.a).map(i => `${N(lv[i - 1])} 分以下为${nm[i]}`).join('，')}。`;
-  return `<h3 class="sec" style="margin-top:0">本局目标</h3><div class="goal"><p>还剩 ${N(g.left)} 周，终局时按轴心国的胜利点判定，现在是 ${N(g.a)} 分（${lossTxt(g)}）。若此刻结束：<b>${LVN[g.r]}</b>。${line}${fallTxt()}</p>${g.L.length ? `<p><span class="mu">${s === 0 || g.a ? '值得争夺' : ''}</span>${btn(g.L)}</p>` : ''}${s === 1 || g.D.length ? `<p><span class="mu">需要守住</span>${btn(g.D) || '暂无受威胁的目标'}</p>` : ''}${open4(g, s)}</div>`;
+  const bar = s ? [`低于 ${N(lv[3])} 分是决定性胜利`, `低于 ${N(lv[2])} 分是小胜`, `低于 ${N(lv[1])} 分是平局`] : [`${N(lv[0])} 分以上是决定性胜利`, `${N(lv[1])} 分是小胜`, `${N(lv[2])} 分是平局`];
+  const line = g.best ? g.left > 4 ? `离终局还早，对方会反攻，关键是撑到最后：终局时 ${bar.join('，')}。` : s === 0 ? `已经是最好的结果，跌破 ${N(lv[0])} 分就会降级。` : `已经是最好的结果，轴心国到 ${N(lv[3])} 分就会降级。` : s === 0 ? `达到 ${[3, 2, 1, 0].filter(i => lv[i] > g.a).map(i => `${N(lv[i])} 分为${nm[i]}`).join('，')}。` : `压到 ${[1, 2, 3, 4].filter(i => lv[i - 1] <= g.a).map(i => `${N(lv[i - 1])} 分以下为${nm[i]}`).join('，')}。`;
+  return `<h3 class="sec" style="margin-top:0">本局目标</h3><div class="goal"><p>还剩 ${N(g.left)} 周，终局时按轴心国的胜利点判定，现在是 ${N(g.a)} 分（${lossTxt(g)}）。若此刻结束：<b>${LVN[g.r]}</b>。${line}${fallTxt()}</p>${g.L.length ? `<p><span class="mu">${g.best ? '可以顺手夺回' : s === 0 || g.a ? '值得争夺' : ''}</span>${btn(g.L)}</p>` : ''}${s === 1 || g.D.length ? `<p><span class="mu">需要守住</span>${btn(g.D) || '暂无受威胁的目标'}</p>` : ''}${open4(g, s)}</div>`;
 }
+/** 结束本周前还没处理的急事，最多三条 */
+export const urgent = () => { const L = brief().filter(x => x[0] === 3).slice(0, 3); return L.length ? `<span class="am">这些急事还没处理，点一下可以去看：</span><div class="brf" style="margin:6px 0 10px">${L.map(([p, t, x, a]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button></span>`).join('')}</div>` : ''; };
 /** 敌方最近一次行动中发起的进攻 */
 export function raids(s = me()) { const t = s === 0 ? G.turn - 1 : G.turn; return G.battles.filter(b => b.s !== s && b.t === t); }
 function raidBox(s = me()) {
@@ -127,8 +130,8 @@ function rep() {
   const s = me(), R = G.rpt?.[s] || {}, h = G.hist, a = h.at(-1), b = h.at(-2), k = s ? 'b' : 'a', o = s ? 'a' : 'b'; const P = G.pool[s]; const L = G.log.filter(l => l.t >= G.turn - 1 && logVis(l)).slice(-80).reverse();
   const tb = st.rep || 'key', nr = raids(s).length, foot = `${replayBtn()}<button class="pri" data-a="close">开始部署</button>`, bar3 = tabs('rep', [['key', '要点'], ['foe', `敌方进攻 ${nr}`], ['log', '后勤与大事']], tb), title = `${D(S.dateOf(G.turn))}　周报`;
   if (tb === 'foe') return { t: title, w: 860, h: bar3 + (raidBox(s) || '<p class="mu">上周敌方没有进攻。</p>'), f: foot };
-  const loss = (x, k) => x ? x[k].loss : 0; const w = [loss(a, k) - loss(b, k), loss(a, o) - loss(b, o)]; const cur = S.divs(s);
-  if (tb === 'key') return { t: title, w: 860, h: `${bar3}${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周损失', a ? wan(w[0]) : '无', 'bad'], ['敌方损失约', a ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
+  const loss = (x, k) => x ? x[k].loss : 0; const w = R.L0 ? [s, 1 - s].map(i => R.L1[i] - R.L0[i]) : [loss(a, k) - loss(b, k), loss(a, o) - loss(b, o)]; const cur = S.divs(s);
+  if (tb === 'key') return { t: title, w: 860, h: `${bar3}${kv([['在编师旅', cur.length], ['兵力', wan(cur.reduce((x, u) => x + S.men(u), 0))], ['坦克', nf(cur.reduce((x, u) => x + S.tanks(u), 0))], ['飞机', nf(G.air.filter(x => x.s === s).reduce((x, y) => x + total(y), 0))], ['上周损失', w[0] > 0 ? wan(w[0]) : '无', 'bad'], ['敌方损失约', w[1] > 0 ? wan(w[1] * (G.fow ? 1.1 : 1)) : '无', 'ok']])}
   ${conq() && G.ev.w ? `<div class="two" style="margin-bottom:12px">${[0, 1].map(z => { const p = h.at(-2)?.w?.[z], d = p == null ? 0 : Math.round(G.ev.w[z]) - p; return `<div class="${z ? 'so' : 'ax'}"><b>${S.sname[z]}战争意志 ${N(Math.round(G.ev.w[z]))}</b>${d ? ` <span class="${d < 0 ? 'bad' : 'ok'}">${d > 0 ? '+' : ''}${d}</span>` : ''}<div class="wbar s${z}"><i style="width:${G.ev.w[z]}%"></i><em style="left:${FALL}%"></em></div></div>`; }).join('')}</div>` : ''}
   ${choiceBox()}${goalBox()}${(B => B.length ? `<h3 class="sec" style="margin-top:0">参谋要点</h3><div class="brf">${B.map(([p, t, x, a, out, far]) => `<span><button class="p${p}" data-a="${a || `goto:${x}`}">${esc(t)}</button>${out ? `<button class="pri" data-a="breakout:${out.join(':')}">合力突围</button>` : ''}${far ? '<button data-a="tidy">就近改隶</button>' : ''}</span>`).join('')}</div>` : '')(brief())}`, f: foot };
   return { t: title, w: 860, h: `${bar3}
