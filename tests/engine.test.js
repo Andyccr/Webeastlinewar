@@ -150,3 +150,10 @@ test('终局意识：只在剧本最后四周生效，最后一周会占下无�
   const c = M.city.minsk; for (const u of S.live().filter(x => x.s === 1 && x.h >= 0)) if (dist(u.h, c.h) <= 30) { S.place(u, -1); u.dead = 't'; } const u = S.divs(0).find(x => TOE[x.t].mob === 'mot'), h = within(c.h, 2).find(j => dist(j, c.h) === 2 && S.passable(j) && !S.at(j).length);
   S.place(u, h); G.own[h] = 0; Object.assign(u, { mp: 12, fuel: 90, sup: 90, st: 0 }); G.turn = G.T; for (const _ of A.aiTurn(0)); assert.equal(G.own[c.h], 0);
 });
+test('复盘：逐仗累计与总损失对得上，逐周分数变化加起来等于总变化', async () => {
+  const R = await import('../js/engine/review.js'); start('road'); const g = SCEN.road.goal, n0 = M.cities.reduce((a, c) => a + (S.G.own0[c.h] === 0 ? g[c.id] || 0 : 0), 0); while (!S.G.over) side(); const G = S.G, v = T.vp();
+  assert.equal(R.swings().reduce((a, x) => a + x.dv, 0), G.hist.at(-1).v - n0); assert.equal(G.hist.at(-1).v, v.a); assert.equal(R.swings().reduce((a, x) => a + x.dn, 0), v.n - n0);
+  assert.equal(G.tly[0].a[0], G.tly[1].d[0]); assert.equal(G.tly[0].a[2], G.tly[1].d[3]); assert.ok(G.tly[0].a[0] > 20);
+  for (const s of [0, 1]) { const q = R.losses(s); assert.ok(q.att + q.def + q.cap <= q.all * 1.03, `${s} ${JSON.stringify(q)}`); assert.ok(G.tly[s].top.every(x => x.win) && G.tly[s].low.every(x => !x.win)); }
+  const t = Save.pack(); Save.restore(t); assert.deepEqual(S.G.tly, G.tly);
+});

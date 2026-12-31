@@ -1,4 +1,5 @@
 // 分段火力战斗：航空 -> 远程炮击 -> 支援火力 -> 直瞄 -> 突击，逐类装备结算
+import { tally } from './review.js';
 import { credit, heldCity } from './deeds.js';
 import { M, TER, nbs, dist, dirTo, placeName } from './geo.js';
 import { EQ, SU } from '../data/equip.js';
@@ -84,7 +85,7 @@ function reasons({ a, d }, x, all) {
 /** 执行进攻，返回战报 */
 export function attack(us, h, { delib = true, airOn = true } = {}) {
   const s = us[0].s, ds = 1 - s, df = combatAt(h, ds); us = us.filter(u => canAttack(u, h, delib)); if (!us.length || !df.length) return null;
-  const est = estimate(us, h, delib), w = G.wx[M.zone[h]];
+  const cap0 = G.loss[ds].cap, est = estimate(us, h, delib), w = G.wx[M.zone[h]];
   const rv = commit(h, ds, est.r), A = side(us, 1, h), D = side([...df, ...rv], 0, h);
   const cover = TER[M.ter[h]].def * (1 + G.fort[h] * .4), mods = [];
   const suA = commitSU(us, 1), suD = commitSU(df, 0);
@@ -145,7 +146,7 @@ export function attack(us, h, { delib = true, airOn = true } = {}) {
   const cap = s => s ? (S.ym() < '4301' ? 62 : 80) : 88;
   for (const u of [...us, ...df, ...rv]) if (!u.dead && u.exp < cap(u.s)) u.exp = Math.min(cap(u.s), u.exp + rng.r(.2, 1.1));
   credit(us, rep.dL.men, rep.dL.tk, rep.ret.filter(x => x[2] === '投降' || x[2] === '溃灭').length); credit([...df, ...rv], rep.aL.men, rep.aL.tk); if (!win) heldCity(df, h);
-  G.battles.push(rep); if (G.battles.length > 400) G.battles.splice(0, 100);
+  tally(rep, G.loss[ds].cap - cap0); G.battles.push(rep); if (G.battles.length > 400) G.battles.splice(0, 100);
   const hs = G.stats['b' + s] = G.stats['b' + s] || [0, 0]; hs[win ? 0 : 1]++;
   return rep;
 }

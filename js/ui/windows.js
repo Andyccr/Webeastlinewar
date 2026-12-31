@@ -1,4 +1,5 @@
 // 各指挥窗口
+import { swings, losses } from '../engine/review.js';
 import { ratio, risks, peril, chance, grade, pct, foeRes, foeHelp } from './odds.js';
 import { heroes, honorText } from '../engine/deeds.js';
 import { M, TER, dist, nbs, placeName, dirTo } from '../engine/geo.js';
@@ -46,7 +47,8 @@ export function goals(s = me()) {
   const front = X.front?.[s] || [], far = c => front.length ? Math.min(...front.map(h => dist(h, c.h))) : 99;
   const L = v.L.filter(x => x[2] !== s).map(([c, w]) => ({ c, w, d: far(c) })).filter(x => x.d <= 24).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 5);
   const D = v.L.filter(x => x[2] === s && F && F[x[0].h] <= 8).map(([c, w]) => ({ c, w, d: F[c.h] })).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 5);
-  return { r, left, a: v.a, n: v.n, b: v.b, L, D, best: s === 0 ? r === 0 : r === 4 };
+  const near = v.L.filter(x => x[2] !== s && x[1] >= 3 && x[1] <= 20).map(([c, w]) => ({ c, w, d: far(c) })).filter(x => x.d <= 6).sort((a, b) => b.w / (b.d + 4) - a.w / (a.d + 4)).slice(0, 3);
+  return { r, left, a: v.a, n: v.n, b: v.b, L, D, near, best: s === 0 ? r === 0 : r === 4 };
 }
 const lossTxt = v => !SCEN[G.sid].los ? `城市 ${N(v.n)}` : `城市 ${N(v.n)}，战损${v.b < 0 ? `扣 ${N(-v.b)}` : `加 ${N(v.b)}`}`;
 const fallTxt = () => SCEN[G.sid].fall && !G.full ? `苏军在第 ${N(SCEN[G.sid].fall[0])} 周或更早攻克柏林并守住一周是决定性胜利，第 ${N(SCEN[G.sid].fall[1])} 周或更早是小胜，再晚是平局。` : '';
@@ -198,7 +200,32 @@ export function batrep(r) {
   <details><summary style="cursor:pointer;padding:6px 0" class="mu">逐类装备结算</summary><div class="two">${[r.aEl, r.dEl].map(o => `<table><thead><tr><th>装备<th class="r">投入<th class="r">压制<th class="r">损毁</tr></thead>${el(o)}</table>`).join('')}</div></details>${fog && ds !== me() ? '<p class="mu">敌方数字来自战后清点。</p>' : ''}`, f: `<button data-a="goto:${r.h}">在地图上查看</button><button class="pri" data-a="close">关闭</button>` };
 }
 // ---------- 胜负 ----------
-const vicTabs = () => tabs('vic', [['now', G.over ? '战果' : '态势'], ['hist', '与史实对比']], st.vic || 'now');
+const vicTabs = () => tabs('vic', [['now', G.over ? '战果' : '态势'], ...(G.hist.length > 1 ? [['rev', '复盘']] : []), ['hist', '与史实对比']], st.vic || 'now');
+/** 复盘：分数在哪几周变了、损失花在哪里、哪几仗最划算和最亏、下一局怎么改 */
+function review() {
+  const s = me(), sg = s ? -1 : 1, W = swings(), r = G.tly?.[s], Q = losses(s), sc = !conq() && !G.full, cb = L => L.slice().sort((a, b) => b[1] - a[1]).slice(0, 6).map(([c, w]) => `<button class="sm" data-a="goto:${c.h}" style="margin:1px">${c.n} ${N(w)}</button>`).join('') + (L.length > 6 ? ` 等 ${N(L.length)} 座` : ''), pm = x => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}`;
+  const T = W.filter(x => x.dv).sort((a, b) => Math.abs(b.dv) - Math.abs(a.dv)).slice(0, 5).sort((a, b) => a.t - b.t);
+  let h = `<h3 class="sec" style="margin-top:0">分数变化最大的几周</h3>${T.length ? `<table class="rev"><thead><tr><th>周次<th class="r">对你<th>原因</tr></thead>${T.map(x => { const got = s ? x.down : x.up, gone = s ? x.up : x.down; return `<tr><td class="n" style="white-space:nowrap">第 ${x.t} 周<br><span class="mu">${S.iso(x.t).slice(2)}</span><td class="r n ${x.dv * sg > 0 ? 'ok' : 'bad'}">${pm(x.dv * sg)}<td style="line-height:2">${[got.length ? `占领 ${cb(got)}` : '', gone.length ? `失去 ${cb(gone)}` : '', x.db ? `战损分 ${N(pm(x.db * sg))}` : ''].filter(Boolean).join('<br>')}</tr>`; }).join('')}</table>` : '<p class="mu">城市和战损分都还没有变化。</p>'}`;
+  if (!r) return h + '<p class="mu">这一局开始于旧版本，没有逐仗统计。</p>';
+  const p = (a, b) => b ? Math.round(a / b * 100) + '%' : '无', bar = [['进攻中伤亡', Q.att], ['防守中伤亡', Q.def], ['投降和溃灭', Q.cap], ['其他原因', Q.oth]];
+  h += `<h3 class="sec">你的进攻和防守</h3>${kv([['进攻次数', nf(r.a[0])], ['攻克', p(r.a[1], r.a[0])], ['进攻中己方每损失 1 人，敌方损失', r.a[2] ? (r.a[3] / r.a[2]).toFixed(1) : '无'], ['遭到进攻', nf(r.d[0])], ['守住', p(r.d[1], r.d[0])], ['防守中己方每损失 1 人，敌方损失', r.d[2] ? (r.d[3] / r.d[2]).toFixed(1) : '无']])}
+  <h3 class="sec">人员损失花在哪里</h3><div class="spend">${bar.map(([n, v]) => `<span>${n}</span><i><u style="width:${(v / Math.max(1, Q.all) * 100).toFixed(1)}%"></u></i><b class="n">${wan(v)}</b>`).join('')}</div><p class="mu" style="margin:6px 0 0">其他原因包括轰炸、严寒、断粮和行军掉队。${G.tly.t ? `这一局中途换过版本，逐仗统计从第 ${G.tly.t} 周开始。` : ''}</p>`;
+  const bt = (t, L, none) => `<div><h3 class="sec">${t}</h3>${L.length ? `<table>${L.map(x => `<tr data-a="${G.battles.some(b => b.id === x.id) ? 'batrep:' + x.id : 'goto:' + x.h}"><td>${esc(x.pl)}<br><span class="mu n">${S.iso(x.t).slice(2)}</span><td class="r">己方 ${N(nf(x.own))}<br>敌方 ${N(nf(x.foe))}</tr>`).join('')}</table>` : `<p class="mu">${none}</p>`}</div>`;
+  h += `<div class="two">${bt('最划算的进攻', r.top, '还没有攻克过阵地。')}${bt('最亏的进攻', r.low, '还没有失败的进攻。')}</div>`;
+  const K = tips(s, r, Q, sc); return h + (K.length ? `<h3 class="sec">${G.over ? '下一局可以试试' : '接下来可以注意'}</h3><ul>${K.map(x => `<li>${x}</li>`).join('')}</ul>` : '');
+}
+/** 复盘建议，只说数字能支持的话，最多三条 */
+function tips(s, r, Q, sc) {
+  const K = [], g = sc ? goals(s) : null, lv = SCEN[G.sid].lv;
+  if (g && !g.best && !(SCEN[G.sid].fall && G.own[M.city.berlin.h] === 1)) { const i = s ? g.r : g.r - 1, gap = s ? g.a - lv[i] + 1 : lv[i] - g.a, C = g.near; if (gap > 0 && gap <= (lv[0] - lv[3]) * .3) K.push(`离更好的结果只差 ${N(gap)} 分。${C.length ? `战线附近就有${C.map(x => `${x.c.n}（${N(x.w)}）`).join('、')}，值得集中兵力去拿。` : ''}`); }
+  if (r.a[0] >= 10 && r.a[1] / r.a[0] < .5) K.push(`进攻有 ${N(Math.round((1 - r.a[1] / r.a[0]) * 100) + '%')} 没有攻克。少打几处，多挑把握在 50% 以上的目标，“胜算”图层会标出来。`);
+  if (Q.cap > 2e4 && Q.cap > Q.all * .25) K.push(`${N(Math.round(Q.cap / Q.all * 100) + '%')} 的损失来自投降和溃灭的部队。每周看一眼“险情”图层，后路变窄就先撤，已经被围的用“合力突围”。`);
+  if (Q.oth > 2e4 && Q.oth > Q.all * .35) K.push('战斗以外的损失偏多。看看“补给”图层，别让大批部队长时间停在补给差的地方。');
+  if (g?.b < 0 && K.length < 3) K.push(`战损分${s ? '给你加' : '扣'}了 ${N(-g.b)} 分。${s ? '保持这样的交换比，就能抵掉丢掉的城市。' : '少打亏本的进攻，多围歼，能把这些分赢回来。'}`);
+  if (g?.b > 0 && s && K.length < 3) K.push(`战损分让轴心国多了 ${N(g.b)} 分。少打亏本的进攻，多围歼，能把这些分压下去。`);
+  if (G.pool[s].ap >= 150 && K.length < 3) K.push(`还有 ${N(Math.floor(G.pool[s].ap))} 行政点没有用。可以换掉能力差的将领，或者理顺隶属关系。`);
+  return K.slice(0, 3);
+}
 /** 你的战局与同一时间的史实并排比较 */
 function annals() {
   const { rows, more, hist, game } = compare(), sg = s => `<b class="${s ? 'so' : 'ax'}">${S.sname[s]}</b>`, cb = c => `<button class="sm" data-a="goto:${c.h}" style="margin:1px">${c.n}</button>`, d = game[0] - hist[0], next = G.over ? [] : events(G.turn, G.turn + 3).slice(0, 12);
@@ -213,7 +240,7 @@ on({ risk: ([h]) => { act.flay(['dan']); act.goto([h]); }, annall: () => { st.an
 function vicConq() {
   const W2 = [will(0), will(1)], H = G.hist.filter(x => x.w), o = G.over, side = s => { const { v, L } = W2[s], K = keyCities(s), held = K.filter(([c]) => G.own[c.h] === s).sort((a, b) => b[1] - a[1]); return `<div><h3 class="sec ${s ? 'so' : 'ax'}" style="margin-top:0">${S.sname[s]}</h3><div class="willbig"><b class="n">${Math.round(v)}</b><div class="wbar s${s}"><i style="width:${v}%"></i><em style="left:${FALL}%"></em></div></div>
   ${L.length ? `<table>${L.slice(0, 12).map(([n, d, h]) => `<tr><td>${h != null ? `<button class="sm" data-a="goto:${h}">${n}</button>` : n}<td class="r n bad">−${d.toFixed(1)}</tr>`).join('')}</table>` : '<p class="mu">意志完好，尚无扣减。</p>'}<p class="mu" style="margin:10px 0 4px">仍在坚守的要地</p><p style="line-height:2">${held.map(([c, w]) => `<button class="sm" data-a="goto:${c.h}" style="margin:1px">${c.n} ${N(w.toFixed(w < 3 ? 1 : 0))}</button>`).join('') || '无'}</p></div>`; };
-  const foot = o ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}${o.how === 'peace' ? '<button data-a="goconq">撕毁停战，继续征服</button>' : ''}<button class="pri" data-a="close">查看地图</button>` : `${replayBtn()}<button data-a="peace">提议停战</button>`, t = o ? '战争结局' : '战争意志'; if (st.vic === 'hist') return { t, w: 900, h: vicTabs() + annals(), f: foot };
+  const foot = o ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}${o.how === 'peace' ? '<button data-a="goconq">撕毁停战，继续征服</button>' : ''}<button class="pri" data-a="close">查看地图</button>` : `${replayBtn()}<button data-a="peace">提议停战</button>`, t = o ? '战争结局' : '战争意志'; if (st.vic === 'hist') return { t, w: 900, h: vicTabs() + annals(), f: foot }; if (st.vic === 'rev') return { t, w: 900, h: vicTabs() + review(), f: foot };
   let h = vicTabs(); if (o) { const win = o.r < 2 ? 0 : o.r > 2 ? 1 : -1, tx = o.how === 'peace' ? ['轴心国主导的停战', '有利于轴心国的停战', '僵持停战', '有利于苏联的停战', '苏联主导的停战'][o.r] : o.how === 'both' ? '两败俱伤' : o.r === 4 ? '轴心国投降' : '苏联投降'; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${tx}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(o.t))}，历时 ${o.t} 周</p>`; }
   h += `<p>没有周数限制。战争意志降到 ${FALL} 以下并持续两周，该方投降。下面的数字是每项失利造成的扣减，收复城市可以挽回。</p><div class="two">${side(0)}${side(1)}</div>`;
   if (H.length > 1) h += '<h3 class="sec">意志变化</h3>' + chart([{ n: '轴心国', c: '#93a39f', v: H.map(x => x.w[0]) }, { n: '苏联', c: '#d9694d', v: H.map(x => x.w[1]) }], tick(H), 170);
@@ -226,7 +253,7 @@ const tick = H => H.map(x => H.length > 24 ? S.iso(x.t).slice(2, 7) : S.iso(x.t)
 function vic() {
   if (conq()) return vicConq();
   const v = vp(), c = SCEN[G.sid], H = G.hist, own = G.over; const names = ['轴心大胜', '轴心小胜', '平局', '苏联小胜'];
-  const foot = own ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}<button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>` : replayBtn(), t = own ? '战役结局' : '胜负态势'; if (st.vic === 'hist') return { t, w: 880, h: vicTabs() + annals(), f: foot };
+  const foot = own ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}<button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>` : replayBtn(), t = own ? '战役结局' : '胜负态势'; if (st.vic === 'hist') return { t, w: 880, h: vicTabs() + annals(), f: foot }; if (st.vic === 'rev') return { t, w: 880, h: vicTabs() + review(), f: foot };
   const L = v.L.sort((a, b) => b[1] - a[1]); let h = vicTabs(); if (own) { const R = LVN[own.r], win = own.r < 2 ? 0 : own.r > 2 ? 1 : -1; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${R}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(own.t))}</p>`; }
   h += kv([['轴心国胜利点', v.a, 'ax'], ['苏联胜利点', v.s, 'so'], ['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['剩余周数', own ? 0 : Math.max(0, G.T - G.turn + 1)]]);
   h += G.full ? '<p>完整战役打到 1945 年 6 月。苏军占领柏林并守住一周，即告大胜。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，也立即大胜。否则按终局时战线离柏林的距离判定。</p>' : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国的胜利点判定，现在是${lossTxt(v)}。${c.los ? `战损分看双方人员损失之比：这个剧本通常是轴心国每损失 1 人，苏联损失 ${N((c.los[1] / c.los[0]).toFixed(1))} 人，比这更好就加分，更差就扣分，最多 ${N(Math.round((c.lv[0] - c.lv[3]) / 2))} 分。` : ''}${fallTxt()}${G.box ? '轴心国提前占领几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
