@@ -290,7 +290,7 @@ async function playSide(id, s, it, who) {
     if (e.k === 'battle') { nb++; if (net) { if (performance.now() - tf > 250) { Net.flush(); tf = performance.now(); } Net.cast({ k: 'battle', h: e.rep.h, from: e.rep.from, s, r: e.rep.r, win: e.rep.win }); } if (e.rep.win) nw++; setReveal(e.rep.h); say(`进攻 ${nb} 次，突破 ${nw} 次`); if (sp > 0) { const big = sp === 2 || e.rep.win; if (big && !Map2.inView(e.rep.h) && sp === 2) { Map2.center(e.rep.h); await wait(260); } if (big && Map2.inView(e.rep.h)) { if (key++ % 3 === 0) sfx('battle'); Map2.invalidate(); await Map2.play({ k: 'boom', h: e.rep.h, from: e.rep.from, s, dur: sp === 2 ? 620 : 260, txt: `${W.ratio(e.rep.r)} ${e.rep.win ? '失守' : '守住'}` }); } } }
     else if (e.k === 'move' && sp === 2 && e.path.length > 1 && Map2.inView(e.path.at(-1)) && det(e.path.at(-1)) >= 2) { await Map2.play({ k: 'move', u: e.u, path: e.path, d: det(e.path.at(-1)), dur: 150 }); }
     if (PB.pause) { Map2.invalidate(); while (PB.pause && id === run) await wait(60); }
-    if (id !== run) return; if (performance.now() - t0 > 40) { if (performance.now() - td > (sp ? 220 : 700)) { Map2.invalidate(); td = performance.now(); } if (net && performance.now() - tf > 350) { Net.flush(); tf = performance.now(); } await wait(0); if (id !== run) return; t0 = performance.now(); }
+    if (id !== run) return; if (performance.now() - t0 > 40) { if (performance.now() - td > Math.max(sp ? 220 : 700, Map2.cost * (sp ? 3 : 8))) { Map2.invalidate(); td = performance.now(); } if (net && performance.now() - tf > 350) { Net.flush(); tf = performance.now(); } await wait(0); if (id !== run) return; t0 = performance.now(); }
   }
 }
 

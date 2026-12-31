@@ -19,7 +19,7 @@ let cv, cx, base, bx, mini, mx, dpr = 1, W = 0, H = 0; const tiles = {}; let low
 /** 全图缩略底图，供战史回放使用 */
 export const lowMap = snow => lowOf(snow ? 'w' : 's');
 /** 冬季缩略图用到时才下载，没到之前先用夏季的 */
-let lowW = 0; function lowOf(k) { if (k === 'w' && !low.w && !lowW) { lowW = 1; img('assets/map/w_low.webp').then(i => { low.w = i; invalidate(); }, () => { setTimeout(() => { lowW = 0; }, 4000); }); } return low[k] || low.s; }
+let lowW = 0; function lowOf(k) { if (k === 'w' && !low.w && !lowW) { lowW = 1; img('assets/map/w_low.webp').then(i => { low.w = i; gver++; invalidate(); }, () => { setTimeout(() => { lowW = 0; }, 4000); }); } return low[k] || low.s; }
 export const view = { x: 1300, y: 1000, z: .6 };
 const TW = 871, TH = 852, KP = 2; // 底图每公里像素
 const RAD = Math.PI / 180, COR = [...Array(6)].map((_, i) => [Math.cos((30 + 60 * i) * RAD), Math.sin((30 + 60 * i) * RAD)]);
@@ -34,7 +34,7 @@ export async function initMap(canvas, minimap) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let i = hexAtKm(Math.min(M.wkm - 14, Math.max(13, x * 12.5 + 6)), Math.min(M.hkm - 16, Math.max(15, y * 12.5 + 6))); zonePix.z[y * w + x] = i < 0 ? 2 : M.zone[i]; zonePix.i[y * w + x] = i; }
   addEventListener('resize', resize); resize();
 }
-function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; farOk = near.ok = false; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
+function tile(k, x, y) { const n = `${k}${x}_${y}`; let t = tiles[n]; if (t) return t.ok ? t.i : null; t = tiles[n] = { ok: 0 }; img(`assets/map/${n}.webp`).then(i => { t.i = i; t.ok = 1; gver++; farOk = near.ok = false; dirty(); }, () => { setTimeout(() => delete tiles[n], 4000); }); return null; }
 export function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; for (const c of [cv, base]) { c.width = W * dpr; c.height = H * dpr; } farOk = near.ok = false; clamp(); dirty(); }
 export const minZ = () => Math.max(.18, Math.min(W / M.wkm, H / M.hkm) * .94);
 export function clamp() {
@@ -54,10 +54,12 @@ export const inView = h => { const x = sx(M.cx[h]), y = sy(M.cy[h]); return x > 
 export function dirty(light) { if (!light) dB = true; dA = true; if (!raf) raf = requestAnimationFrame(frame); }
 export function invalidate() { V.odds = V.risk = null; oddC = null; supC = null; chgC = null; miniC = null; farOk = near.ok = false; dirty(); }
 
+/** 最近一次重画花了多少毫秒，观看对方行动时据此放慢重画 */
+export let cost = 0;
 function frame() {
-  raf = 0; if (!G || !W) return; if (dB) { drawBase(); dB = false; }
+  raf = 0; if (!G || !W) return; const t0 = performance.now(); if (dB) { drawBase(); dB = false; }
   if (dA || fx.length) { dA = false; cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(base, 0, 0); cx.setTransform(dpr, 0, 0, dpr, 0, 0); drawOver(); drawUnits(); drawNames(); drawTop(); drawFx(); drawMini(); }
-  if (fx.length && !raf) raf = requestAnimationFrame(frame);
+  cost = performance.now() - t0; if (fx.length && !raf) raf = requestAnimationFrame(frame);
 }
 function range() { const hw = W / 2 / view.z + 30, hh = H / 2 / view.z + 30; return [Math.max(0, Math.floor((view.x - hw) / 25)), Math.min(M.cols - 1, Math.ceil((view.x + hw) / 25)), Math.max(0, Math.floor((view.y - hh) / M.rs)), Math.min(M.rows - 1, Math.ceil((view.y + hh) / M.rs))]; }
 export function* vis() { const [a, b, c, d] = range(); for (let r = c; r <= d; r++) for (let q = a; q <= b; q++) yield r * M.cols + q; }
@@ -92,12 +94,22 @@ function drawNear() {
   blitNear(dx, dy);
 }
 function blitNear(dx, dy) { bx.setTransform(1, 0, 0, 1, 0, 0); bx.drawImage(near.c, Math.round((dx - (near.w - W) / 2) * dpr), Math.round((dy - (near.h - H) / 2) * dpr)); bx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+/** 地面（卫星图、积雪、泥泞）只随视野和天气变，占重画的大头。同一画面第二次重画时存成一幅，之后直接贴图；远景视野固定，第一次就存 */
+const gd = { c: null, k: '', want: '' }; let gver = 0;
 function paint(c, base) {
-  const z = view.z, hw = 25 * z; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a30'; c.fillRect(0, 0, W, H);
+  const k = [view.x, view.y, view.z, W, H, dpr, wxKey, gver].join(), hit = gd.k === k, keep = !hit && (gd.want === k || view.z === FAR && base === far);
+  if (hit) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(gd.c, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  else { ground(c, base); gd.want = [view.x, view.y, view.z, W, H, dpr, wxKey, gver].join(); if (keep) { gd.c = gd.c || document.createElement('canvas'); const g = gd.c; if (g.width !== base.width || g.height !== base.height) { g.width = base.width; g.height = base.height; } const x = g.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(base, 0, 0); gd.k = gd.want; for (const q of [wc, wt]) if (q) q.width = q.height = 0; } }
+  overlay(c);
+}
+function ground(c, base) {
+  const z = view.z; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#1d2a30'; c.fillRect(0, 0, W, H);
   c.imageSmoothingQuality = 'high'; drawTiles(c, 's');
   if (snowC) { if (!wc) { wc = document.createElement('canvas'); wcx = wc.getContext('2d'); } if (wc.width !== base.width || wc.height !== base.height) { wc.width = base.width; wc.height = base.height; } wcx.setTransform(dpr, 0, 0, dpr, 0, 0); wcx.globalCompositeOperation = 'copy'; wcx.drawImage(snowC, sx(0), sy(0), M.wkm * z, M.hkm * z); wcx.globalCompositeOperation = 'source-in'; drawTilesAtop(wcx, base); c.drawImage(wc, 0, 0, W, H); }
   if (mudC) { if (!wc) { wc = document.createElement('canvas'); wcx = wc.getContext('2d'); } if (wc.width !== base.width || wc.height !== base.height) { wc.width = base.width; wc.height = base.height; } wcx.setTransform(dpr, 0, 0, dpr, 0, 0); wcx.globalCompositeOperation = 'copy'; wcx.drawImage(mudC, sx(0), sy(0), M.wkm * z, M.hkm * z); wcx.globalCompositeOperation = 'source-in'; wcx.fillStyle = '#4a3a22'; wcx.fillRect(0, 0, W, H); c.globalAlpha = .34; c.drawImage(wc, 0, 0, W, H); c.globalAlpha = 1; }
-  const L = [...vis()], me = V.me;
+}
+function overlay(c) {
+  const z = view.z, hw = 25 * z, L = [...vis()], me = V.me;
   // 控制区着色
   if (V.opt.ctrl) { const al = .14; for (const s of [0, 1]) { c.beginPath(); for (const i of L) if (M.land[i] && G.own[i] === s) hexPath(c, i, 1.01); c.fillStyle = s ? `rgba(176,58,38,${al})` : `rgba(52,74,82,${al + .06})`; c.fill(); } }
   drawLayer(c, L, me);

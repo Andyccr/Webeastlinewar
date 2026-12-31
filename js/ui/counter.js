@@ -65,5 +65,12 @@ export function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcT
 export function tint(hex, k) { const n = parseInt(hex.slice(1), 16); const f = v => Math.max(0, Math.min(255, v + k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; }
 const url = new Map();
 /** HTML 中使用的兵牌小图 */
-export function badge(u, z = 34, d = 4) { const k = [u.c, u.g, u.t, u.lv, z, d >= 3 ? u.ab : '', d < 2 ? u.s : ''].join('|'); let r = url.get(k); if (r) return r; const D = 2, s = sprite({ ...u, st: 0, iso: 0, sup: 99 }, z * D, { det: d }); const c = document.createElement('canvas'); c.width = c.height = z * D + 4; c.getContext('2d').drawImage(s, 0, 0); r = `<img class="bdg" width="${z}" height="${z}" alt="" src="${c.toDataURL()}">`; url.set(k, r); return r; }
+export function badge(u, z = 34, d = 4) {
+  const k = [u.c, u.g, u.t, u.lv, z, d >= 3 ? u.ab : '', d < 2 ? u.s : ''].join('|'), r = url.get(k); if (r) return tag(z, `src="${r}"`); if (!now) setTimeout(() => { now = 0; }); if (now++ < 24) return tag(z, `src="${make(k, u, z, d)}"`);
+  let id = ids.get(k); if (id == null) ids.set(k, id = ids.size); if (!todo.size) requestAnimationFrame(fill); todo.set(id, [k, u, z, d]); return tag(z, `data-bk="${id}"`);
+}
+// 长名单里的小图很多：一次先画 24 个，其余在窗口打开之后分批补上
+let now = 0, bc = null; const ids = new Map(), todo = new Map(), tag = (z, a) => `<img class="bdg" width="${z}" height="${z}" alt="" ${a}>`;
+function make(k, u, z, d) { const s = sprite({ ...u, st: 0, iso: 0, sup: 99 }, z * 2, { det: d }); bc = bc || document.createElement('canvas'); bc.width = bc.height = z * 2 + 4; bc.getContext('2d').drawImage(s, 0, 0); const r = bc.toDataURL(); url.set(k, r); return r; }
+function fill() { const t = performance.now(); for (const [id, a] of todo) { if (performance.now() - t > 10) break; todo.delete(id); const L = document.querySelectorAll(`img[data-bk="${id}"]`); if (!L.length) continue; const r = url.get(a[0]) || make(...a); for (const e of L) { e.src = r; delete e.dataset.bk; } } if (todo.size) requestAnimationFrame(fill); }
 export const cvs = (u, me, blur) => { const f = x => x < 1 && x > 0 ? '1' : String(Math.round(x)); return [f(blur(S.cv(u, 'a'))), f(blur(S.cv(u, 'd')))]; };
