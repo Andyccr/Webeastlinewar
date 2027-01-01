@@ -275,3 +275,12 @@ test('司令部：被切断又没有友军时撤回后方，不会留在孤岛�
   S.place(q, isl); q.iso = 2; V2.escapeHQ(0); assert.equal(q.h, isl, '刚被切断时先不动'); q.iso = 4; V2.escapeHQ(0); assert.ok(q.h !== isl && D[q.h] < 1e8 && G.own[q.h] === 0 && !q.iso); sane('撤出');
 });
 test('芬兰军：电脑只在本土和边境附近作战，五个月后仍然守住', () => { start('barb', { seed: 4 }); const id = new Map(); for (let i = 0; i < 48; i++) { const s = S.G.side, F = S.divs(0).filter(u => u.c === 'F'); for (const u of F) id.set(u.id, u.h); for (const _ of A.aiTurn(s)); if (s === 0) for (const u of S.divs(0)) if (u.c === 'F' && u.h !== id.get(u.id)) assert.ok(within(u.h, 3).some(h => M.cty[h] === 'F'), u.n + ' 走得太远'); T.endSide(); if (!S.G.over) T.beginSide(); } const F = S.divs(0).filter(u => u.c === 'F'); assert.ok(F.length >= 6, '还剩 ' + F.length); assert.equal(S.G.own[M.city.helsinki.h], 0); });
+test('首个冬季：只削弱雪地里的德军和仆从军，进攻更受影响；芬兰军、苏军和来年不受影响', () => {
+  start('typh'); const G = S.G, at = y => { G.turn = 1; while (S.ym() < y) G.turn++; }, u = S.divs(0).find(x => x.c === 'G'), f = S.divs(0).find(x => x.c === 'F'), r = S.divs(1)[0]; G.ch = null;
+  at('4112'); assert.equal(S.ym(), '4112'); assert.equal(S.frost(u, 'a', 3), .5); assert.equal(S.frost(u, 'd', 3), .8); assert.ok(S.frost(u, 'a', 4) < .5); assert.equal(S.frost(u, 'a', 1), 1); assert.equal(S.frost(f, 'a', 4), 1); assert.equal(S.frost(r, 'a', 4), 1);
+  const c = S.coord(1); G.ch = { m: [{ s: 0, k: 'cold', v: -.5, to: 999 }] }; assert.equal(S.frost(u, 'a', 3), .75); at('4204'); assert.equal(S.frost(u, 'a', 4), 1); assert.ok(S.coord(1) < c);
+});
+test('首个冬季：电脑苏军 12 月会反攻', () => { start('barb', { seed: 3, mode: 'conq' }); let n = 0; while (S.ym() < '4201') { const w = S.ym() === '4112' && S.G.side === 1, o = w ? S.G.own.slice() : null; for (const _ of A.aiTurn(S.G.side)); if (w) for (let h = 0; h < M.N; h++) if (M.land[h] && o[h] === 0 && S.G.own[h] === 1) n++; T.endSide(); T.beginSide(); } assert.ok(n > 120, '只夺回 ' + n); });
+test('联机同步：房主整项删掉的数据，对方也会删掉', async () => {
+  globalThis.location ??= { search: '' }; const Sy = await import('../js/net/sync.js'); start('road'); const G = S.G; G.bh = [{ h: 1, s: 1, to: 3 }]; const f = Sy.full(); delete G.bh; const d = JSON.stringify(Sy.diff()); assert.equal(Sy.diff(), null); Sy.load(f); assert.ok(S.G.bh); Sy.apply(JSON.parse(d)); assert.ok(!('bh' in S.G));
+});

@@ -91,16 +91,20 @@ export function cv(u, k = 'a') {
   if (u.st === 2) r *= .3;
   if (toe(u).mob === 'mot' && k === 'a') r *= .6 + .4 * Math.min(1, u.fuel / 40);
   const w = G.wx[M.zone[u.h < 0 ? 0 : u.h]] ;
-  if (u.s === 0 && u.c !== 'F' && w === 4 && ym() <= '4203') r *= .72; // 首个冬季
+  r *= frost(u, k, w);
   return r;
 }
+/** 1941 年 12 月到次年 2 月：苏军冬季反攻 */
+export const first = () => { const y = ym(); return y >= '4112' && y <= '4202'; };
+/** 首个冬季：德军和仆从军缺冬装，战斗力下降，进攻受的影响更大；芬兰军例外。先运冬装的抉择能减轻一半 */
+export function frost(u, k, w = G.wx[M.zone[u.h]]) { if (u.s !== 0 || u.c === 'F' || w < 3 || ym() > '4203') return 1; return 1 - (1 - (first() ? (k === 'a' ? .5 : .8) : 1) * (w === 4 ? .85 : 1)) * Math.min(1, mod(0, 'cold')); }
 export const fortMul = f => 1 + f * .32;
 export const terMul = h => 1 + (TER[M.ter[h]].def - 1) * .75;
 export const defMul = h => terMul(h) * fortMul(G.fort[h]);
 export const defCV = (h, s) => combatAt(h, s).reduce((a, u) => a + cv(u, 'd'), 0) * defMul(h);
 
 /** 进攻协同：苏军早期各兵种协同薄弱 */
-export const coord = s => { const y = ym(); return s === 0 ? (y < '4401' ? 1 : .95) : y < '4111' ? .72 : y < '4211' ? .74 : y < '4307' ? .71 : y < '4406' ? .77 : y < '4501' ? .93 : 1; };
+export const coord = s => { const y = ym(); return s === 0 ? (y < '4401' ? 1 : .95) : y < '4111' ? .72 : first() ? .84 : y < '4211' ? .74 : y < '4307' ? .71 : y < '4406' ? .77 : y < '4501' ? .93 : 1; };
 export const leaderOf = u => X.lead.get(u.ld);
 export const hqOf = u => X.byId.get(u.hq);
 export function chain(u) { const o = []; let q = hqOf(u), n = 0; while (q && n++ < 6) { o.push(q); q = hqOf(q); } return o; }
