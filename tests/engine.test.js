@@ -323,3 +323,9 @@ test('征服模式：后方被捅穿时，电脑从别处抽调更多部队回�
 test('后方被捅穿的判断：敌军逼近柏林而主力远在东面才算，南翼靠近罗马尼亚不算', () => {
   assert.ok(A.pierced([26, 25, 27, 50], 55)); assert.ok(!A.pierced([38, 39, 40, 41], 62), '南翼'); assert.ok(!A.pierced([20, 21, 22], 30), '全线都已后退'); assert.ok(!A.pierced([25, 26], 55), '零星渗透');
 });
+test('战绩簿：好坏比较、同局只留最好一次、改过高级设置和联机的不评比、中途调低难度按低的算', async () => {
+  const R = await import('../js/ui/score.js'), e = (o = {}) => ({ id: 'a', sid: 'road', mode: 'scen', s: 0, d: 1, r: 1, v: 50, t: 9, ...o });
+  assert.ok(R.better(e({ r: 0 }), e({ d: 2 }))); assert.ok(R.better(e({ d: 2 }), e())); assert.ok(R.better(e({ v: 60 }), e())); assert.ok(R.better(e({ s: 1, v: 40 }), e({ s: 1 }))); assert.ok(R.better(e({ mode: 'conq', t: 8 }), e({ mode: 'conq' }))); assert.ok(R.better(e({ mode: 'conq', r: 4, t: 20 }), e({ mode: 'conq', r: 4 })));
+  let L = R.add([], e()); L = R.add(L, e({ r: 3 })); assert.equal(L.length, 1); assert.equal(L[0].r, 1); L = R.add(L, e({ r: 0 })); assert.equal(L[0].r, 0); L = R.add(L, e({ id: 'b', d: 2, r: 0, adj: 1 })); L = R.add(L, e({ id: 'c', d: 2, r: 0, net: 1 })); assert.equal(L.length, 3); assert.equal(R.best(L, () => 1).id, 'a');
+  start('road', { human: [true, false] }); const w = { s: 0, p: null }; assert.ok(!Cmd.run('diff', [0], w).err); assert.ok(!Cmd.run('diff', [2], w).err); S.G.gid = 'x'; S.G.over = { r: 4, t: 9 }; const q = R.entry(S.G, 1, 33.4); assert.deepEqual([q.r, q.d, q.v, q.s], [0, 0, 33, 1]); assert.equal(R.entry(S.G, 0, 33).r, 4);
+});

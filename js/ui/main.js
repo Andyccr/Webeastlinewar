@@ -33,6 +33,7 @@ import * as Save from './save.js';
 import { sfx } from './sound.js';
 import { adjBtn, adjText, adjStore } from './adjust.js';
 import { finder, resetFind } from './finder.js';
+import * as Rec from './records.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let run = 0; // 对局编号，离开对局时使后台流程失效
@@ -45,6 +46,7 @@ async function boot() {
   } catch (e) { console.error(e); window.SEF_BOOT?.fail('地图没有载入，请检查网络。'); }
 }
 const m = { sid: 'road', side: 0, diff: 1, fow: true, mode: 'scen', hot: false };
+addEventListener('sef-rec', () => { if (!$('#menu').hidden) drawMenu(); });
 adjStore.menu = [() => m.adj, v => { m.adj = v; const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; }];
 adjStore.game = [() => G.adj, v => V.do('adj', [v])];
 async function menu() {
@@ -62,10 +64,10 @@ async function fresh() {
   try { const t = await (await fetch(location.pathname, { cache: 'no-store' })).text(), b = t.match(/name="sef-build" content="(\w+)"/)?.[1]; if (b && b !== SEF_BUILD.all && !$('#menu').hidden) { const e = document.createElement('button'); e.className = 'pri'; e.textContent = '有新版本，点此更新'; e.onclick = () => SEF_BOOT.fix(); $('#menu .hd .row')?.prepend(e); } } catch { /* 离线时不提示 */ }
 }
 function drawMenu() {
-  const s = SCEN[m.sid], L = m.saves || [], seg = (k, o) => `<div class="seg">${o.map(([v, n]) => `<button class="${m[k] === v ? 'on' : ''}" data-a="mset:${k}:${JSON.stringify(v)}">${n}</button>`).join('')}</div>`; const md = m.mode === 'camp' && !s.full ? 'scen' : m.mode, T = md === 'camp' ? `${s.full} 周` : md === 'conq' ? '不限周数' : `${s.T} 周`;
-  $('#menu').innerHTML = `<div class="bg"></div><div class="in"><div class="hd"><div><h1>东线风云</h1><div class="en">Storm on the Eastern Front, 1941 to 1945</div></div><div class="row">${L.length ? `<button class="pri" data-a="load:${L[0].k}">继续：${esc(L[0].name)}，${L[0].date}</button>` : ''}<button data-a="mpopen">多人联机</button><button data-a="saves">存档</button><button data-a="win:help">作战手册</button></div></div>
-  <div class="scl"><div class="seg scg">${[[1, '局部战役'], [0, '全线战役']].map(([g, n]) => { const L = Object.entries(SCEN).filter(x => !!x[1].box === !!g); return `<button class="${!!s.box === !!g ? 'on' : ''}" data-a="mset:sid:&quot;${!!s.box === !!g ? m.sid : L[0][0]}&quot;">${n} ${L.length}</button>`; }).join('')}</div>${Object.entries(SCEN).filter(x => !!x[1].box === !!s.box).map(([k, v]) => `<button class="${k === m.sid ? 'on' : ''}" data-a="mset:sid:${JSON.stringify(k).replace(/"/g, '&quot;')}"><span class="n">${v.yr}</span><span><b>${v.n}</b></span><span class="mu sz">${v.size}，${v.T} 周</span></button>`).join('')}</div>
-  <div class="brief"><h2>${s.n}</h2><span class="mu">${s.yr}开始，${T}</span><p>${s.d}</p>
+  const s = SCEN[m.sid], L = m.saves || [], RL = Rec.load(), seg = (k, o) => `<div class="seg">${o.map(([v, n]) => `<button class="${m[k] === v ? 'on' : ''}" data-a="mset:${k}:${JSON.stringify(v)}">${n}</button>`).join('')}</div>`; const md = m.mode === 'camp' && !s.full ? 'scen' : m.mode, T = md === 'camp' ? `${s.full} 周` : md === 'conq' ? '不限周数' : `${s.T} 周`;
+  $('#menu').innerHTML = `<div class="bg"></div><div class="in"><div class="hd"><div><h1>东线风云</h1><div class="en">Storm on the Eastern Front, 1941 to 1945</div></div><div class="row">${L.length ? `<button class="pri" data-a="load:${L[0].k}">继续：${esc(L[0].name)}，${L[0].date}</button>` : ''}<button data-a="mpopen">多人联机</button><button data-a="saves">存档</button>${RL.length ? '<button data-a="records">战绩簿</button>' : ''}<button data-a="win:help">作战手册</button></div></div>
+  <div class="scl"><div class="seg scg">${[[1, '局部战役'], [0, '全线战役']].map(([g, n]) => { const L = Object.entries(SCEN).filter(x => !!x[1].box === !!g); return `<button class="${!!s.box === !!g ? 'on' : ''}" data-a="mset:sid:&quot;${!!s.box === !!g ? m.sid : L[0][0]}&quot;">${n} ${L.length}</button>`; }).join('')}</div>${Object.entries(SCEN).filter(x => !!x[1].box === !!s.box).map(([k, v]) => `<button class="${k === m.sid ? 'on' : ''}" data-a="mset:sid:${JSON.stringify(k).replace(/"/g, '&quot;')}"><span class="n">${v.yr}</span><span><b>${v.n}</b>${Rec.tag(RL, k)}</span><span class="mu sz">${v.size}，${v.T} 周</span></button>`).join('')}</div>
+  <div class="brief"><h2>${s.n}</h2><span class="mu">${s.yr}开始，${T}</span><p>${s.d}</p>${Rec.mine(RL, m.sid, md)}
   <fieldset><legend>指挥</legend>${seg('side', [[0, '轴心国'], [1, '苏联'], [2, '双人轮流']])}</fieldset>
   <fieldset><legend>难度</legend>${m.side === 2 ? '<p class="mu mdn">双人轮流没有电脑参战，不分难度。</p>' : seg('diff', S.DIFF.map((x, i) => [i, x[0]])) + `<p class="mu mdn">${S.DIFF[m.diff][1]}。</p>`}</fieldset>
   <fieldset><legend>模式</legend><div class="seg">${[['scen', '剧本'], ...(s.full ? [['camp', '完整战役']] : []), ['conq', '征服']].map(([v, n]) => `<button class="${md === v ? 'on' : ''}" data-a="mset:mode:&quot;${v}&quot;">${n}</button>`).join('')}</div><p class="mu mdn">${{ scen: `打 ${s.T} 周，按占领的城市和双方战损判定胜负。`, camp: '一直打到 1945 年 6 月，看苏军多早攻下柏林，或者能不能守住柏林。', conq: s.box ? '没有周数限制。摧毁对方的野战军、夺下全部要地，直到一方投降；越快越好。处境不利的一方会得到预备队。' : '没有周数限制。首都失守也不会结束战争，要把对方的战争意志打垮才算征服。' }[md]}</p></fieldset>
@@ -84,7 +86,7 @@ function reset() { Object.assign(V, { sel: [], hex: -1, hover: -1, mode: 'move',
 async function enter(fresh) {
   const id = ++run; closeAll(); reset(); $('#menu').hidden = true; $('#game').hidden = false; const hum = G.human; V.me = hum[0] && hum[1] ? G.side : hum[0] ? 0 : 1; Map2.resize(); Map2.fit();
   if (Net.R) return netEnter(id, fresh); if (fresh) { beginSide(); if (hum[G.side]) await humanStart(id, true); else { fdist(0); fdist(1); refresh(); await aiPlay(id); } }
-  else { refresh(); if (hum[G.side]) { if (G.over) W.show('vic'); } else await aiPlay(id); }
+  else { refresh(); if (hum[G.side]) { if (G.over) { record(); W.show('vic'); } } else await aiPlay(id); }
 }
 async function humanStart(id, first) {
   V.me = G.side; V.busy = false; V.undo = []; clearReveal(); if (G.human[0] && G.human[1]) await curtain(); if (id !== run) return;
@@ -286,7 +288,8 @@ async function finishSide(id) { $('#toasts').replaceChildren();
   V.sel = []; V.mode = 'move'; V.undo = []; V.busy = true; endSide(); if (G.over) return finish(); beginSide(); after();
   if (Net.R) return netStage(id); if (G.human[G.side]) await humanStart(id); else await aiPlay(id);
 }
-function finish() { V.busy = false; after(); refresh(); autosave(); if (Net.R) { Net.phase({ k: 'over', t: G.turn, s: G.side }); return netPhase(); } W.show('vic'); sfx('turn'); }
+const record = () => Rec.note(G, V.me, vp().a, Net.R ? 1 : 0);
+function finish() { V.busy = false; after(); refresh(); autosave(); if (Net.R) { Net.phase({ k: 'over', t: G.turn, s: G.side }); return netPhase(); } record(); W.show('vic'); sfx('turn'); }
 /** 让参谋部代为行动。ids 为集团军编号，null 表示全部有任务的集团军；rest 时连同其余部队 */
 async function staff(o, label) {
   if (!guard()) return false; const p0 = W.snap(), t0 = G.turn, rest = o.rest; try { return await staff0(o, label); } finally { if (G.turn === t0 && rest) V.staffed = t0 + '|' + G.side; V.snap = p0; }
@@ -367,7 +370,7 @@ function netPhase() {
   V.busy = p.k !== 'over' && (p.k !== 'play' || !mine || !!Net.me().done); const b = $('#banner'), off = R.host && p.k === 'play' && !Net.mates(p.s).some(x => x.on), L = Net.mates(p.s).filter(x => x.on && !x.done).map(x => x.n);
   const tx = p.k === 'over' ? '' : p.k === 'ai' ? [`${S.sname[p.s]}行动中`, '由电脑指挥'] : p.k === 'exec' ? ['参谋部行动中', `${p.n}的部队`] : off ? [`${S.sname[p.s]}玩家离线`, '等他们回来，或者'] : mine && !Net.me().done ? '' : [mine ? '你已完成本周' : `${S.sname[p.s]}部署中`, `等待${L.join('、')}`];
   b.hidden = !tx; if (tx) { b.className = 's' + p.s; b.innerHTML = `${esc(tx[0])} <span>${esc(tx[1])}</span>${off ? '<button class="sm" data-a="netai">让电脑代打本周</button>' : ''}`; }
-  if (fresh) { V.sel = []; V.mode = 'move'; V.undo = []; if (p.k === 'over') { closeAll(); refresh(); W.show('vic'); sfx('turn'); } else { if (!isOpen('mp') || first) closeAll(); if (first) { if (G.box) Map2.fit(); else focusFront(); } if (p.k === 'play' && mine) { clearReveal(); refresh(); sfx('turn'); if (!isOpen()) W.show('rep'); } } }
+  if (fresh) { V.sel = []; V.mode = 'move'; V.undo = []; if (p.k === 'over') { closeAll(); refresh(); record(); W.show('vic'); sfx('turn'); } else { if (!isOpen('mp') || first) closeAll(); if (first) { if (G.box) Map2.fit(); else focusFront(); } if (p.k === 'play' && mine) { clearReveal(); refresh(); sfx('turn'); if (!isOpen()) W.show('rep'); } } }
   refresh(true); Lobby.drawRoom();
 }
 let rt = 0; const soon = () => { if (rt) return; rt = setTimeout(() => { rt = 0; if (G && !$('#game').hidden) { if (Net.R?.host) after(); refresh(); if (isOpen('army') || isOpen('unit')) draw(); } }, 90); };
