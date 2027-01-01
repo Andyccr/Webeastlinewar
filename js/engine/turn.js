@@ -19,7 +19,7 @@ import { bookLoss, attrit } from './combat.js';
 import { duties } from './ai.js';
 import { choiceStep } from './choice.js';
 import { weekly, armyOf, order } from './army.js';
-import { holder, conq, conquestTick, initConquest, armistice } from './conquest.js';
+import { holder, conq, conquestTick, initConquest, armistice, levyLeft, levyWant } from './conquest.js';
 bindLoss((s, E) => bookLoss(s, E, .5));
 
 /** 到战线的格距（本方区域内） */
@@ -81,10 +81,17 @@ function spawn(s, tok, str, hint) {
   G.u.push(u); X.byId.set(u.id, u); place(u, h); u.arr = G.turn; return u;
 }
 export { spawn };
+/** 局部战役的征服模式：处境不利的一方得到统帅部预备队 */
+function levy(s) {
+  const w = levyWant(s); if (!w) return []; const k = Math.min(levyLeft(s), rng.round(w)), y = ym(), o = [];
+  for (let i = 0; i < k; i++) { const p = rng.f(), u = spawn(s, s ? p < .25 ? y < '4109' ? 'c' : 'tb' : p < .35 && y >= '4209' ? 'mc' : 'r' : p < .15 && y >= '4209' ? 'p' : 'i', s ? .7 : .8); if (u) { o.push(u); G.ev.lv[s]++; } }
+  if (o.length) log('event', s, `统帅部调来 ${o.length} 个师旅的预备队`, o[0].h); return o;
+}
 function reinforce(s) {
   const names = []; const now = G.rein.filter(r => r.s === s && r.t <= G.turn); G.rein = G.rein.filter(r => !now.includes(r));
   for (const r of now) { if (!r.free && ((r.c === 'R' && G.ev.rom) || (r.c === 'I' && G.ev.ita) || (r.c === 'H' && G.ev.hun))) continue; const u = r.toe ? buildArrive(r) : spawn(s, r.k, r.str); if (u && r.th) arrive(u, r); if (u) names.push(u.n); else if (r.tries < 4 || !r.tries) { r.tries = (r.tries || 0) + 1; r.t = G.turn + 1; G.rein.push(r); } }
   if (!G.box || conq()) for (const [a, b, sd, k, n, str] of RATES) if (sd === s && S.inYm(a, b)) { const lim = s ? (ym() < '4301' ? 440 : 330) : 230; const f = (G.human[s] ? [1.15, 1, .9][G.diff] : [.9, 1, 1.1][G.diff]) * S.adj(s, 'men') * Math.max(0, Math.min(1, (lim - S.divs(s).length) / 80)); const c = rng.round(n * f * (G.box ? .3 : 1)); for (let i = 0; i < c; i++) { const u = spawn(s, k, str); if (u) names.push(u.n); } }
+  for (const u of levy(s)) names.push(u.n);
   if (names.length) log('rein', s, `增援到达 ${names.length} 个单位：${names.slice(0, 6).join('、')}${names.length > 6 ? ' 等' : ''}`);
   for (const w of G.wd || []) if (w.t === G.turn && s === 0) for (const k of w.l) { const a = G.air.find(x => x.k === k); if (a) { G.air.splice(G.air.indexOf(a), 1); log('rein', 0, `${a.n}调往地中海战区`); continue; } const p = S.parseTok(k, 0, new Set(), ym()); const u = G.u.find(x => !x.dead && x.s === 0 && x.n === p.n); if (u && !u.iso) { log('rein', 0, `${u.n}调往西线`, u.h); removeUnit(u, 'wd'); } }
   goHome(s, removeUnit);

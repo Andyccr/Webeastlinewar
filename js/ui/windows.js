@@ -14,7 +14,7 @@ import { depotCap, prodRates, popCap, neck, stocked, buildCost, takeTk, suEl } f
 import { total, indCap, dirText } from '../engine/air.js';
 import { vp, LVN, leaderCost, outlook, campEnd } from '../engine/turn.js';
 import { exposed } from '../engine/sea.js';
-import { conq, will, keyCities, oil, captured, FALL } from '../engine/conquest.js';
+import { conq, will, keyCities, oil, captured, FALL, LEVW, levyLeft, tired } from '../engine/conquest.js';
 import { compare, diffText, events } from '../engine/annals.js';
 import { NOTE } from '../data/history.js';
 import { WXN } from '../engine/move.js';
@@ -301,8 +301,8 @@ function vicConq() {
   const W2 = [will(0), will(1)], H = G.hist.filter(x => x.w), o = G.over, side = s => { const { v, L } = W2[s], K = keyCities(s), held = K.filter(([c]) => G.own[c.h] === s).sort((a, b) => b[1] - a[1]); return `<div><h3 class="sec ${s ? 'so' : 'ax'}" style="margin-top:0">${S.sname[s]}</h3><div class="willbig"><b class="n">${Math.round(v)}</b><div class="wbar s${s}"><i style="width:${v}%"></i><em style="left:${FALL}%"></em></div></div>
   ${L.length ? `<table>${L.slice(0, 12).map(([n, d, h]) => `<tr><td>${h != null ? `<button class="sm" data-a="goto:${h}">${n}</button>` : n}<td class="r n bad">−${d.toFixed(1)}</tr>`).join('')}</table>` : '<p class="mu">意志完好，尚无扣减。</p>'}<p class="mu" style="margin:10px 0 4px">仍在坚守的要地</p><p style="line-height:2">${held.map(([c, w]) => `<button class="sm" data-a="goto:${c.h}" style="margin:1px">${c.n} ${N(w.toFixed(w < 3 ? 1 : 0))}</button>`).join('') || '无'}</p></div>`; };
   const foot = o ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}${o.how === 'peace' ? '<button data-a="goconq">撕毁停战，继续征服</button>' : ''}<button class="pri" data-a="close">查看地图</button>` : `${replayBtn()}<button data-a="peace">提议停战</button>`, t = o ? '战争结局' : '战争意志'; if (st.vic === 'hist') return { t, w: 900, h: vicTabs() + annals(), f: foot }; if (st.vic === 'rev') return { t, w: 900, h: vicTabs() + review(), f: foot };
-  let h = vicTabs(); if (o) { const win = o.r < 2 ? 0 : o.r > 2 ? 1 : -1, tx = o.how === 'peace' ? ['轴心国主导的停战', '有利于轴心国的停战', '僵持停战', '有利于苏联的停战', '苏联主导的停战'][o.r] : o.how === 'both' ? '两败俱伤' : o.r === 4 ? '轴心国投降' : '苏联投降'; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${tx}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(o.t))}，历时 ${o.t} 周</p>`; }
-  h += `<p>没有周数限制。战争意志降到 ${FALL} 以下并持续两周，该方投降。下面的数字是每项失利造成的扣减，收复城市可以挽回。</p><div class="two">${side(0)}${side(1)}</div>`;
+  let h = vicTabs(); if (o) { const win = o.r < 2 ? 0 : o.r > 2 ? 1 : -1, tx = o.how === 'peace' ? ['轴心国主导的停战', '有利于轴心国的停战', '僵持停战', '有利于苏联的停战', '苏联主导的停战'][o.r] : o.how === 'both' ? '两败俱伤' : o.r > 2 ? '轴心国投降' : '苏联投降'; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${tx}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(o.t))}，历时 ${o.t} 周${G.box && o.how === 'fall' ? `，${LVN[o.r]}` : ''}</p>`; }
+  h += `<p>没有周数限制。战争意志降到 ${FALL} 以下并持续两周，该方投降。下面的数字是每项失利造成的扣减，收复城市可以挽回。</p>${G.box && !o ? `<p>第 ${N(SCEN[G.sid].cq)} 周结束前迫使对方投降是决定性胜利，再晚是小胜；拖过第 ${N(tired())} 周，双方意志都会每周下降。意志低于 ${LEVW} 的一方会陆续得到统帅部预备队：轴心国还有 ${N(levyLeft(0))} 个师旅，苏联还有 ${N(levyLeft(1))} 个。</p>` : ''}<div class="two">${side(0)}${side(1)}</div>`;
   if (H.length > 1) h += '<h3 class="sec">意志变化</h3>' + chart([{ n: '轴心国', c: '#93a39f', v: H.map(x => x.w[0]) }, { n: '苏联', c: '#d9694d', v: H.map(x => x.w[1]) }], tick(H), 170);
   h += kv([['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['轴心国坦克损失', nf(G.loss[0].tk)], ['苏联坦克损失', nf(G.loss[1].tk)]]);
   h += epilogue();

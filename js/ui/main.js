@@ -68,7 +68,7 @@ function drawMenu() {
   <div class="brief"><h2>${s.n}</h2><span class="mu">${s.yr}开始，${T}</span><p>${s.d}</p>
   <fieldset><legend>指挥</legend>${seg('side', [[0, '轴心国'], [1, '苏联'], [2, '双人轮流']])}</fieldset>
   <fieldset><legend>难度</legend>${m.side === 2 ? '<p class="mu mdn">双人轮流没有电脑参战，不分难度。</p>' : seg('diff', S.DIFF.map((x, i) => [i, x[0]])) + `<p class="mu mdn">${S.DIFF[m.diff][1]}。</p>`}</fieldset>
-  <fieldset><legend>模式</legend><div class="seg">${[['scen', '剧本'], ...(s.full ? [['camp', '完整战役']] : []), ['conq', '征服']].map(([v, n]) => `<button class="${md === v ? 'on' : ''}" data-a="mset:mode:&quot;${v}&quot;">${n}</button>`).join('')}</div><p class="mu mdn">${{ scen: `打 ${s.T} 周，按占领的城市和双方战损判定胜负。`, camp: '一直打到 1945 年 6 月，看苏军多早攻下柏林，或者能不能守住柏林。', conq: s.box ? '没有周数限制。摧毁对方的野战军、夺下全部要地，直到一方投降。' : '没有周数限制。首都失守也不会结束战争，要把对方的战争意志打垮才算征服。' }[md]}</p></fieldset>
+  <fieldset><legend>模式</legend><div class="seg">${[['scen', '剧本'], ...(s.full ? [['camp', '完整战役']] : []), ['conq', '征服']].map(([v, n]) => `<button class="${md === v ? 'on' : ''}" data-a="mset:mode:&quot;${v}&quot;">${n}</button>`).join('')}</div><p class="mu mdn">${{ scen: `打 ${s.T} 周，按占领的城市和双方战损判定胜负。`, camp: '一直打到 1945 年 6 月，看苏军多早攻下柏林，或者能不能守住柏林。', conq: s.box ? '没有周数限制。摧毁对方的野战军、夺下全部要地，直到一方投降；越快越好。处境不利的一方会得到预备队。' : '没有周数限制。首都失守也不会结束战争，要把对方的战争意志打垮才算征服。' }[md]}</p></fieldset>
   <label><input type="checkbox" data-c="mfow" ${m.fow ? 'checked' : ''}>战争迷雾（敌情需要侦察）</label><div class="adv">${adjBtn('menu')}<span class="mu">${adjText(m.adj)}</span></div><button class="go" data-a="start">开始战役</button></div></div>`;
 }
 on({

@@ -298,3 +298,11 @@ test('完整战役：越早攻下柏林苏联的结果越好，守到最后按�
     G.own[b] = 0; G.turn = c.full; T.fdist(0); T.fdist(1); const e = T.verdict(true); assert.equal(e, T.campEnd().r); assert.ok(e <= 2);
   }
 });
+test('局部战役的征服模式：弱势方得到有限的预备队，迫降越快结果越好，久拖双方意志下降', async () => {
+  const Q = await import('../js/engine/conquest.js'); for (const [sid, c] of Object.entries(SCEN)) assert.equal(!!c.box, !!c.cq, sid);
+  start('kursk', { mode: 'conq' }); const G = S.G, lim = Math.round(S.divs(0).length * Q.LEVY); assert.equal(Q.levyLeft(0), lim); assert.equal(Q.levyWant(0), 0); G.ev.w[0] = 30; assert.ok(Q.levyWant(0) > 5); G.ev.lv[0] = lim; assert.equal(Q.levyWant(0), 0); G.ev.lv[0] = 0; G.ev.w[0] = 100;
+  let m = 0; while (!G.over && G.turn < 60) { side(); m = Math.max(m, G.ev.lv[0]); } assert.ok(G.over); assert.ok(m > 0 && m <= lim, '预备队 ' + m); sane('局部征服');
+  start('kursk', { mode: 'conq' }); const g = S.G, cq = SCEN.kursk.cq; for (const k in SCEN.kursk.goal) { const c = M.city[k]; if (g.own0[c.h] === 0) { g.own[c.h] = 1; g.city[k].t = -9; } } for (const u of S.divs(0)) if (S.rng.f() < .9) S.removeUnit(u, 'x'); S.X.supd = null;
+  g.turn = cq; g.ev.low = [1, 0]; assert.equal(Q.conquestTick(), 4); g.turn = cq + 1; g.ev.low = [1, 0]; assert.equal(Q.conquestTick(), 3);
+  const a = Q.will(1).v; g.turn = Q.tired() + 10; assert.ok(Math.abs(a - Q.will(1).v - 20) < 1.5);
+});
