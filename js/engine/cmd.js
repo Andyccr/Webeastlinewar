@@ -70,6 +70,7 @@ const C = {
   call([k], w) { const e = typeof k === 'string' ? request(w.s, k) : '无效的部队'; return e ? E(e) : {}; },
   delay([k], w) { const e = delay(w.s, k); return e ? E(e) : {}; },
   diff([k], w) { if (w.p != null) return E('联机时不能中途改难度'); if (![0, 1, 2].includes(k)) return E('无效的难度'); G.diff = k; return {}; },
+  adj([o], w) { if (w.p != null) return E('联机时不能中途改高级设置'); const a = S.cleanAdj(o); if (a) G.adj = a; else delete G.adj; return {}; },
   choose([k, i], w) { const e = pick(w.s, k, i); return e ? E(e) : {}; },
   duty([k, v], w) { if (!dutyOk(w.s, k)) return E('这件事不能代管'); ((G.duty ||= [{}, {}])[w.s])[k] = v ? 1 : 0; return {}; },
   focus([k], w) { if (!mobOn()) return E('局部剧本不能调整动员重点'); if (k !== null && k !== 'bal' && !Object.hasOwn(FOC, k)) return E('无效的动员重点'); setFoc(w.s, k); return {}; },

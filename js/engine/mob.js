@@ -14,7 +14,7 @@ const STEP = .125, MIN = 8; // 参谋部至少隔八周才改主意
 /** 局部剧本太短，看不到效果，只在征服模式里开放 */
 export const mobOn = () => !G.box || conq();
 /** 某一方向当前的产量倍数 */
-export function mobMul(s, k) { const W = G.pool[s].mob || {}; let m = 1; for (const x in W) m += x === k ? FOC[k].up * W[x] : -FOC[k].dn * W[x]; return m * S.mod(s, k); }
+export function mobMul(s, k) { const W = G.pool[s].mob || {}; let m = 1; for (const x in W) m += x === k ? FOC[k].up * W[x] : -FOC[k].dn * W[x]; return m * S.mod(s, k) * S.adj(s, k === 'rail' ? 'sup' : k === 'men' ? 'men' : 'ind'); }
 /** 各方向的紧缺程度，数值越大越急 */
 export function needs(s) {
   const P = G.pool[s], o = { truck: 1 - (P.truckF ?? 1), rail: (P.railGap || 0) * .7, men: Math.max(P.men < (P.menW || 0) * 1.5 ? .2 : 0, P.arm < (P.armW || 0) * 1.5 ? .15 : 0), tk: 0, air: 0 };

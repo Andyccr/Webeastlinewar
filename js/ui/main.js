@@ -31,6 +31,7 @@ import * as W from './windows.js';
 import { COACH } from './help.js';
 import * as Save from './save.js';
 import { sfx } from './sound.js';
+import { adjBtn, adjText, adjStore } from './adjust.js';
 import { finder, resetFind } from './finder.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -44,6 +45,8 @@ async function boot() {
   } catch (e) { console.error(e); window.SEF_BOOT?.fail('地图没有载入，请检查网络。'); }
 }
 const m = { sid: 'road', side: 0, diff: 1, fow: true, mode: 'scen', hot: false };
+adjStore.menu = [() => m.adj, v => { m.adj = v; const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; }];
+adjStore.game = [() => G.adj, v => V.do('adj', [v])];
 async function menu() {
   const saves = await Save.list(); m.saves = saves; $('#menu').hidden = false; $('#game').hidden = true; drawMenu(); fresh();
 }
@@ -66,12 +69,12 @@ function drawMenu() {
   <fieldset><legend>指挥</legend>${seg('side', [[0, '轴心国'], [1, '苏联'], [2, '双人轮流']])}</fieldset>
   <fieldset><legend>难度</legend>${m.side === 2 ? '<p class="mu mdn">双人轮流没有电脑参战，不分难度。</p>' : seg('diff', S.DIFF.map((x, i) => [i, x[0]])) + `<p class="mu mdn">${S.DIFF[m.diff][1]}。</p>`}</fieldset>
   <fieldset><legend>模式</legend><div class="seg">${[['scen', '剧本'], ...(s.full ? [['camp', '完整战役']] : []), ['conq', '征服']].map(([v, n]) => `<button class="${md === v ? 'on' : ''}" data-a="mset:mode:&quot;${v}&quot;">${n}</button>`).join('')}</div><p class="mu mdn">${{ scen: `打 ${s.T} 周，按占领的城市和双方战损判定胜负。`, camp: '一直打到 1945 年 6 月，看谁更接近柏林或莫斯科。', conq: s.box ? '没有周数限制。摧毁对方的野战军、夺下全部要地，直到一方投降。' : '没有周数限制。首都失守也不会结束战争，要把对方的战争意志打垮才算征服。' }[md]}</p></fieldset>
-  <label><input type="checkbox" data-c="mfow" ${m.fow ? 'checked' : ''}>战争迷雾（敌情需要侦察）</label><button class="go" data-a="start">开始战役</button></div></div>`;
+  <label><input type="checkbox" data-c="mfow" ${m.fow ? 'checked' : ''}>战争迷雾（敌情需要侦察）</label><div class="adv">${adjBtn('menu')}<span class="mu">${adjText(m.adj)}</span></div><button class="go" data-a="start">开始战役</button></div></div>`;
 }
 on({
   mset: ([k, ...v]) => { m[k] = JSON.parse(v.join(':')); const y = $('#menu').scrollTop; drawMenu(); $('#menu').scrollTop = y; if (k === 'sid' && innerWidth <= 860 && innerHeight > innerWidth) $('#menu .go').scrollIntoView({ behavior: 'smooth', block: 'end' }); }, mfow: (p, t) => { m.fow = t.checked; },
-  start: () => { const human = m.side === 2 ? [true, true] : [m.side === 0, m.side === 1]; S.newGame(m.sid, { human, diff: m.diff, fow: m.fow, mode: m.mode }); enter(true); },
-  mpopen: () => { Lobby.setDefaults({ sid: m.sid, mode: m.mode === 'camp' && !SCEN[m.sid].full ? 'scen' : m.mode, diff: m.diff, fow: m.fow }); act.mp([]); }, mpsaves: () => { const L = (m.saves || []).filter(x => x.net); open('saves', () => ({ t: '用存档开房', w: 720, h: L.length ? W.slotTable(L, 1) : '<p class="mu">还没有联机存档。你当房主的对局每周会自动保存一次。</p>' })); },
+  start: () => { const human = m.side === 2 ? [true, true] : [m.side === 0, m.side === 1]; S.newGame(m.sid, { human, diff: m.diff, fow: m.fow, mode: m.mode, adj: m.adj }); enter(true); },
+  mpopen: () => { Lobby.setDefaults({ sid: m.sid, mode: m.mode === 'camp' && !SCEN[m.sid].full ? 'scen' : m.mode, diff: m.diff, fow: m.fow, adj: m.adj }); act.mp([]); }, mpsaves: () => { const L = (m.saves || []).filter(x => x.net); open('saves', () => ({ t: '用存档开房', w: 720, h: L.length ? W.slotTable(L, 1) : '<p class="mu">还没有联机存档。你当房主的对局每周会自动保存一次。</p>' })); },
   saves: () => { open('saves', () => ({ t: '存档', w: 720, h: W.slotTable(m.saves || [], 1) + '<div class="row" style="margin-top:12px"><button data-a="import">导入存档文件</button></div>' })); },
   tomenu: () => { const go = async () => { await flush(); run++; V.busy = false; closeAll(); $('#coach').hidden = true; $('#banner').hidden = true; if (Net.R) Net.leave(); Lobby.drawRoom(); menu(); }; if (Net.R) return act.mpleave(); G.over ? go() : confirmBox('返回主菜单', '进度已经自动保存，之后可以在主菜单点“继续”接着打。', go, '返回主菜单'); },
 });
@@ -344,7 +347,7 @@ async function playSide(id, s, it, who) {
 let lastPh = '', pt = 0;
 /** 房主开局或从存档恢复 */
 act.netstart = async resumed => {
-  const c = Net.R.cfg, hum = [0, 1].map(s => Net.mates(s).length > 0); if (resumed) G.human = hum; else { S.newGame(c.sid, { human: hum, diff: c.diff, fow: c.fow, mode: c.mode }); Net.deal(0); Net.deal(1); } await enter(!resumed);
+  const c = Net.R.cfg, hum = [0, 1].map(s => Net.mates(s).length > 0); if (resumed) G.human = hum; else { S.newGame(c.sid, { human: hum, diff: c.diff, fow: c.fow, mode: c.mode, adj: c.adj }); Net.deal(0); Net.deal(1); } await enter(!resumed);
 };
 async function netEnter(id, fresh) { V.me = Net.me().s; lastPh = ''; if (Net.R.host) { if (fresh) beginSide(); after(); Net.begin(); Lobby.drawRoom(); refresh(); if (G.over) return finish(); await netStage(id, !fresh); } }
 /** 房主：新的一方开始行动 */

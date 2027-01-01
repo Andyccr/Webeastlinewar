@@ -31,6 +31,7 @@ import { V, det, selUnits, blur, saveOpt } from './view.js';
 import { badge } from './counter.js';
 import { act, on, open, draw, esc, nf, wan, pc, N, D, bar, col, chart, toast, topWin, close } from './ui.js';
 import { games } from './save.js';
+import { adjBtn, adjText } from './adjust.js';
 import { replayBtn } from './replay.js';
 import { TABS, page, SY } from './help.js';
 import { logVis, STN, I, priBtns, expBtn } from './panels.js';
@@ -159,7 +160,7 @@ function oob() {
   return { t: '战斗序列', w: 860, h: `<div class="tree">${top.map(u => node(u, 0)).join('')}${orphan.length ? `<details><summary><b>无隶属部队</b><span class="r n">${orphan.length}</span></summary>${orphan.map(u => node(u, 9)).join('')}</details>` : ''}</div>` };
 }
 // ---------- 后勤 ----------
-const SWHY = { r: ['铁路货运已经用满，补给站分不到足够的物资', '把次要方向的补给站调成“低”，让主攻方向优先'], q: ['部队过于集中，附近补给站的吞吐量不够', '把最挤的补给站扩建，或者把部队分散到几个补给站附近'], d: ['不少部队离补给站太远', '让铁道部队朝主攻方向抢修铁路，或者停下来等补给跟上'], t: ['卡车不够', '部队离补给站越近，占用的卡车越少。也可以在“生产”窗口把动员重点放在卡车上'], w: ['天气拖慢了运输', '天气好转后会恢复，坏天气里少安排进攻'] };
+const SWHY = { r: ['铁路货运已经用满，补给站分不到足够的物资', '把次要方向的补给站调成“低”，让主攻方向优先'], q: ['部队过于集中，附近补给站的吞吐量不够', '把最挤的补给站扩建，或者把部队分散到几个补给站附近'], d: ['不少部队离补给站太远', '让铁道部队朝主攻方向抢修铁路，或者停下来等补给跟上'], t: ['卡车不够', '部队离补给站越近，占用的卡车越少。也可以在“生产”窗口把动员重点放在卡车上'], a: ['开局的高级设置降低了补给', '这是这一局的规则，单人对局可以在“系统”里调整'], w: ['天气拖慢了运输', '天气好转后会恢复，坏天气里少安排进攻'] };
 /** 上周送不够的主要原因和办法 */
 function supWhy(R) {
   if (!R?.why) return ''; const L = Object.entries(R.why), t = L.reduce((a, x) => a + x[1], 0); if (t < R.dem * .15) return '<p>上周补给基本送到了位。</p>';
@@ -192,7 +193,7 @@ function focus(s, P) {
   const B = (v, n) => `<button class="${k === v ? 'on' : ''}" data-a="focus:${v}">${n}</button>`, F = FOC[P.mobK], full = P.mobK && (W[P.mobK] || 0) >= 1;
   return `<h3 class="sec">动员重点</h3><div class="row focus" style="gap:5px">${B('', '参谋部决定')}${Object.entries(FOC).map(([x, f]) => B(x, f.n)).join('')}${B('bal', '均衡')}</div>
   <p style="margin:8px 0 4px">${k ? '' : F ? `参谋部现在的重点是${F.n}。` : '参谋部现在保持均衡。'}${top.length ? `眼下${top.map(x => NEED[x](P)).join('，')}。` : '眼下没有明显的短缺。'}${F && !full ? W[P.mobK] ? `工厂和劳力正在转移，已完成 ${pc(W[P.mobK])}。` : '下周开始转移。' : ''}</p>
-  ${Object.keys(W).length ? `<p class="mu" style="margin:0">本周与均衡时相比：${Object.keys(FOC).map(x => `<span style="white-space:nowrap">${FOC[x].n} ${sg(mobMul(s, x))}</span>`).join('　')}</p>` : ''}<p class="mu" style="margin:2px 0 0">${F ? `全力生产${F.n}时，${F.d}增加 ${pc(F.up)}，其他方向减少 3% 到 25%。` : ''}转移大约要八周。</p>`;
+  ${Object.keys(W).length ? `<p class="mu" style="margin:0">本周与均衡时相比：${Object.keys(FOC).map(x => `<span style="white-space:nowrap">${FOC[x].n} ${sg(mobMul(s, x) / S.adj(s, x === 'rail' ? 'sup' : x === 'men' ? 'men' : 'ind'))}</span>`).join('　')}</p>` : ''}<p class="mu" style="margin:2px 0 0">${F ? `全力生产${F.n}时，${F.d}增加 ${pc(F.up)}，其他方向减少 3% 到 25%。` : ''}转移大约要八周。</p>`;
 }
 /** 库存战车能装备哪些新部队 */
 function spare(s) { const L = G.box ? [] : BUILD[s].filter(b => S.inYm(b[2], b[3]) && stocked(s, b[0])); return L.length ? `<p class="mu">库存够装备${L.slice(0, 3).map(b => TOE[b[0]].n).join('、')}${L.length > 3 ? '等' : ''}，现在组建行政点打七五折。<button class="sm" data-a="win:rein">去组建</button></p>` : ''; }
@@ -323,7 +324,7 @@ function duty() {
 const dutyBtn = () => { const n = Object.values(G.duty?.[me()] || {}).filter(Boolean).length; return `<button data-a="win:duty">日常事务代管${n ? `（${n} 项）` : ''}</button>`; };
 function sys() {
   const o = V.opt, c = (k, n) => `<label class="row" style="padding:4px 0"><input type="checkbox" data-c="opt:${k}" ${o[k] ? 'checked' : ''}>${n}</label>`;
-  return { t: '系统', w: 760, h: `<div class="two"><div><h3 class="sec" style="margin-top:0">地图显示</h3>${c('grid', '六角格')}${c('names', '地名')}${c('rails', '铁路')}${c('rivers', '江河障碍')}${c('front', '战线')}${c('ctrl', '控制区着色')}${c('units', '兵牌')}${c('hqline', '指挥关系线')}${c('plan', '集团军任务箭头')}</div><div><h3 class="sec" style="margin-top:0">播放</h3>${c('sound', '音效')}${c('report', '每次进攻后显示战报')}<p style="margin:10px 0 4px" class="mu">对方行动的演示速度</p><div class="row">${['跳过', '较快', '完整'].map((n, i) => `<button class="${o.speed === i ? 'on' : ''}" data-a="speed:${i}">${n}</button>`).join('')}</div></div></div>${G.human[0] !== G.human[1] && !V.who().p ? `<h3 class="sec">难度</h3><div class="row">${S.DIFF.map((x, i) => `<button class="${G.diff === i ? 'on' : ''}" data-a="diff:${i}">${x[0]}</button>`).join('')}</div><p class="mu" style="margin:6px 0 0">${S.DIFF[G.diff][1]}。随时可以调整，立即生效。</p>` : ''}<h3 class="sec">存档</h3><div class="row"><button class="pri" data-a="savenew">保存当前进度</button><button data-a="export">导出存档文件</button><button data-a="import">导入存档文件</button><button data-a="tomenu">返回主菜单</button></div><div id="slots" style="margin-top:12px">${st.slots ? slotTable(st.slots) : ''}</div>` };
+  return { t: '系统', w: 760, h: `<div class="two"><div><h3 class="sec" style="margin-top:0">地图显示</h3>${c('grid', '六角格')}${c('names', '地名')}${c('rails', '铁路')}${c('rivers', '江河障碍')}${c('front', '战线')}${c('ctrl', '控制区着色')}${c('units', '兵牌')}${c('hqline', '指挥关系线')}${c('plan', '集团军任务箭头')}</div><div><h3 class="sec" style="margin-top:0">播放</h3>${c('sound', '音效')}${c('report', '每次进攻后显示战报')}<p style="margin:10px 0 4px" class="mu">对方行动的演示速度</p><div class="row">${['跳过', '较快', '完整'].map((n, i) => `<button class="${o.speed === i ? 'on' : ''}" data-a="speed:${i}">${n}</button>`).join('')}</div></div></div>${G.human[0] !== G.human[1] && !V.who().p ? `<h3 class="sec">难度</h3><div class="row">${S.DIFF.map((x, i) => `<button class="${G.diff === i ? 'on' : ''}" data-a="diff:${i}">${x[0]}</button>`).join('')}</div><p class="mu" style="margin:6px 0 0">${S.DIFF[G.diff][1]}。随时可以调整，立即生效。</p>` : ''}${!V.who().p || G.adj ? `<h3 class="sec">高级设置</h3><p class="mu" style="margin:0 0 6px">${adjText(G.adj) || '双方都是标准条件。'}</p>${V.who().p ? '' : adjBtn('game')}` : ''}<h3 class="sec">存档</h3><div class="row"><button class="pri" data-a="savenew">保存当前进度</button><button data-a="export">导出存档文件</button><button data-a="import">导入存档文件</button><button data-a="tomenu">返回主菜单</button></div><div id="slots" style="margin-top:12px">${st.slots ? slotTable(st.slots) : ''}</div>` };
 }
 on({ diff: ([i]) => V.do('diff', [+i]), opt: ([k], t) => { V.opt[k] = t.checked ? 1 : 0; saveOpt(); act.redraw(); }, speed: ([i]) => { V.opt.speed = +i; saveOpt(); draw(); } });
 const when = t => new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), KIND = { week: '自动', mid: '周中自动', man: '手动' };

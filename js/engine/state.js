@@ -79,7 +79,13 @@ export const guns = u => { let m = 0; for (const e in u.el) if (EQ[e].cat === 'a
 export const EDGE = [1.25, 1, .85];
 export const DIFF = [['从容', '你的部队战斗力高四分之一，补充也更快，适合熟悉玩法'], ['标准', '双方条件相同'], ['严峻', '你的部队战斗力低一成半，电脑补充更快，也更敢反击']];
 const edge = s => G.human[s] && !G.human[1 - s] ? EDGE[G.diff] ?? 1 : 1;
-export const quality = u => (.35 + .9 * u.exp / 100) * (.2 + u.mor / 100) * edge(u.s);
+/** 高级设置：双方各项的百分比，G.adj = { cv: [轴心国, 苏联], … }，全是 100 时为 null */
+export const ADJ = [['cv', '战斗力', '所有部队进攻和防守的战斗力'], ['sup', '补给', '铁路货运量和送到部队手里的补给'], ['men', '兵员与军备', '每周新增的人力、军备和增援部队'], ['ind', '坦克、飞机和卡车', '每周的产量，打得越久越明显']];
+export const ADJR = [50, 150, 10];
+export const adj = (s, k) => (G.adj?.[k]?.[s] ?? 100) / 100;
+/** 只留下有效的数值；没有任何改动时返回 null */
+export function cleanAdj(o) { const r = {}; let n = 0; for (const [k] of ADJ) { const v = [0, 1].map(s => { const x = Math.round(+o?.[k]?.[s] / ADJR[2]) * ADJR[2]; return x >= ADJR[0] && x <= ADJR[1] ? x : 100; }); if (v[0] !== 100 || v[1] !== 100) { r[k] = v; n++; } } return n ? r : null; }
+export const quality = u => (.35 + .9 * u.exp / 100) * (.2 + u.mor / 100) * edge(u.s) * adj(u.s, 'cv');
 export const supF = u => (.35 + .65 * Math.min(1, u.sup / 60)) * (.55 + .45 * Math.min(1, u.amm / 50));
 export const CVK = 120;
 /** 战斗值：k 'a' 进攻 / 'd' 防御（不含地形工事） */
@@ -205,6 +211,7 @@ export function newGame(sid, opt = {}) {
     own: new Uint8Array(M.N), own0: null, fort: new Float32Array(M.N), rail: new Float32Array(M.N), box: S.box || null,
     u: [], lead: [], air: [], pool: [{}, {}], city: {}, wx: [0, 0, 0, 0, 0], wa: 0, dep: [{}, {}], rr: [], rein: [], loss: [nl(), nl()], el: [{}, {}], hist: [], log: [], rec: [{}, {}], ev: {}, battles: [], stats: {}, over: null, S1: { surprise: B.surprise ? 1 : 0 },
   };
+  const aj = cleanAdj(opt.adj); if (aj) G.adj = aj;
   resetX(); rng.s = G.rs; X.at = new Map(); X.byId = new Map(); X.lead = new Map(); X.zoc = [new Uint8Array(M.N), new Uint8Array(M.N)]; reindex();
   // 控制区
   const poly = l => l.map(p => llKm(...p));

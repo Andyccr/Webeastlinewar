@@ -97,6 +97,7 @@ export const FLOOR = 75; export const drift = (v, f) => { const n = v - 37 + 80 
 export function supplyPhase(s) {
   sieges(s);
   const net = network(s), dp = depots(s, net), P = G.pool[s], y = ym(), rep = { dep: 0, del: 0, dem: 0, iso: 0, low: 0, trucks: 0, why: { r: 0, q: 0, d: 0, t: 0, w: 0 } }; // why：各原因造成的缺口（吨）
+  const AJ = S.adj(s, 'sup');
   // 总运量
   const base = (s ? (y < '4201' ? 150e3 : y < '4301' ? 175e3 : y < '4401' ? 218e3 : 280e3) : (y < '4201' ? 185e3 : y < '4301' ? 200e3 : y < '4401' ? 200e3 : 180e3)) * (G.box ? .5 : 1) * (.55 + .45 * indCap(s)) * mobMul(s, 'rail');
   // 需求：每个单位由最近（卡车路程）的补给站负责
@@ -124,7 +125,7 @@ export function supplyPhase(s) {
     for (const u of us) {
       const w = G.wx[M.zone[u.h]], d = D[u.h] / [1, 1.2, 2, 1.2, 1.45][w]; let f = r * (thin(d, s, y)) * (.4 + .6 * tf) * [1, .97, .75, .93, .84][w];
       if (u.t !== 'hq') { const a = Math.min(1, r), b = thin(d, s, y), d1 = thin(D[u.h], s, y), t = .4 + .6 * tf, W = rep.why; W[k1 < 1e3 ? 'r' : 'q'] += u.dem * (1 - a); W.d += u.dem * a * (1 - d1); W.t += u.dem * a * d1 * (1 - t); W.w += Math.max(0, u.dem * (a * d1 * t - a * b * t * [1, .97, .75, .93, .84][w])); }
-      f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
+      if (AJ !== 1) { const g = Math.min(1, f * AJ); if (u.t !== 'hq' && g < f) rep.why.a = (rep.why.a || 0) + u.dem * (f - g); f = g; } f *= S.leadRoll(u, 'adm') ? 1.06 : .94; if (s === 0 && y >= '4112' && y <= '4202' && w === 4) f *= .85; u.f = Math.min(1, f); rep.del += u.dem * u.f; if (u.f < .45 && u.t !== 'hq') rep.low++;
     }
   }
   P.railGap = rep.why.r / Math.max(1, rep.dem);

@@ -7,6 +7,7 @@ import { supported } from '../net/link.js';
 import { V } from './view.js';
 import { $, act, on, open, draw, close, isOpen, esc, toast, confirmBox } from './ui.js';
 import { sfx } from './sound.js';
+import { adjBtn, adjText, adjStore } from './adjust.js';
 
 const L = { busy: '', err: '', inv: '', ans: '', wait: '', unread: 0, code: '', cfg: null };
 const NK = 'sef-name', getName = () => { try { return localStorage.getItem(NK) || ''; } catch { return ''; } }, name = () => { const n = ($('[data-keep=name]')?.value ?? getName()).trim().slice(0, 12); try { localStorage.setItem(NK, n); } catch { /* 隐私模式 */ } return n || '指挥官'; };
@@ -38,7 +39,7 @@ function lobby() {
   const R = Net.R, c = R.cfg, s = SCEN[c.sid], h = R.host, n = [0, 1].map(z => Net.mates(z).length), emp = n[0] ? n[1] ? -1 : 1 : 0;
   return { t: '等候室', w: 900, modal: true, h: `${share()}<div class="two" style="margin-top:10px"><div><h3 class="sec" style="margin-top:0">玩家 ${R.players.length} / ${Net.MAX}</h3>${players()}${emp >= 0 ? `<p class="mu">${sd(emp)}没有玩家，由电脑指挥。</p>` : ''}${chat()}</div><div><h3 class="sec" style="margin-top:0">战役</h3>
   ${h ? `<select data-c="mpsid" class="wide">${Object.entries(SCEN).map(([k, v]) => `<option value="${k}" ${k === c.sid ? 'selected' : ''}>${v.n}，${v.yr}</option>`).join('')}</select>` : `<b style="font:700 20px var(--serif)">${s.n}</b><span class="mu">　${s.yr}开始</span>`}<p class="mu">${s.d}</p>
-  <h5>模式</h5>${seg('mode', c.mode, [['scen', '剧本'], ...(s.full ? [['camp', '完整战役']] : []), ['conq', '征服']], !h)}${emp >= 0 ? `<h5>电脑难度</h5>${seg('diff', c.diff, [[0, '从容'], [1, '标准'], [2, '严峻']], !h)}` : ''}<h5>每周限时</h5>${seg('timer', c.timer, [[0, '不限'], [5, '5 分'], [10, '10 分'], [20, '20 分'], [40, '40 分']], !h)}<h5>战争迷雾</h5>${seg('fow', c.fow ? 1 : 0, [[1, '开启'], [0, '关闭']], !h)}</div></div>`, f: `<button data-a="mpleave">离开房间</button>${h ? '<button class="pri" data-a="mpstart">开始战役</button>' : '<span class="mu">等待房主开始</span>'}` };
+  <h5>模式</h5>${seg('mode', c.mode, [['scen', '剧本'], ...(s.full ? [['camp', '完整战役']] : []), ['conq', '征服']], !h)}${emp >= 0 ? `<h5>电脑难度</h5>${seg('diff', c.diff, [[0, '从容'], [1, '标准'], [2, '严峻']], !h)}` : ''}<h5>每周限时</h5>${seg('timer', c.timer, [[0, '不限'], [5, '5 分'], [10, '10 分'], [20, '20 分'], [40, '40 分']], !h)}<h5>战争迷雾</h5>${seg('fow', c.fow ? 1 : 0, [[1, '开启'], [0, '关闭']], !h)}<h5>高级设置</h5>${h ? adjBtn('room') : ''}<p class="mu" style="margin:6px 0 0">${adjText(c.adj) || '双方都是标准条件。'}</p></div></div>`, f: `<button data-a="mpleave">离开房间</button>${h ? '<button class="pri" data-a="mpstart">开始战役</button>' : '<span class="mu">等待房主开始</span>'}` };
 }
 // ---------- 对局中的房间面板 ----------
 function room() { const R = Net.R; L.unread = 0; return { t: '房间', w: 720, h: `${share()}<h3 class="sec">玩家</h3>${players()}${chat()}`, f: `${R.host && R.ph?.k === 'play' ? `<button data-a="mpforce">立即结束${S.sname[G.side]}本周</button>` : ''}<button data-a="mpleave">离开房间</button><button class="pri" data-a="close">关闭</button>` }; }
@@ -49,6 +50,7 @@ export function drawRoom() {
 }
 setInterval(() => { if (Net.R?.started && Net.R.ph?.end) drawRoom(); }, 1000);
 
+adjStore.room = [() => Net.R?.cfg.adj, v => { const R = Net.R; if (!R?.host || R.started) return; R.cfg.adj = v; Net.sync(); }];
 const up = () => { if (isOpen('mp')) draw(); drawRoom(); };
 Net.H.lobby = () => { up(); act.netlobby?.(); };
 Net.H.chat = o => { if (isOpen('mp')) { draw(); const c = $('.chat'); if (c) c.scrollTop = 1e6; } else { if (o.p >= 0) { L.unread++; if (o.p !== Net.R.me) { toast(`${o.n}：${o.m}`); sfx('pick'); } } else if (Net.R.started) toast(o.m); drawRoom(); } };

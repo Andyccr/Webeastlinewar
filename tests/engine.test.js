@@ -284,3 +284,10 @@ test('首个冬季：电脑苏军 12 月会反攻', () => { start('barb', { seed
 test('联机同步：房主整项删掉的数据，对方也会删掉', async () => {
   globalThis.location ??= { search: '' }; const Sy = await import('../js/net/sync.js'); start('road'); const G = S.G; G.bh = [{ h: 1, s: 1, to: 3 }]; const f = Sy.full(); delete G.bh; const d = JSON.stringify(Sy.diff()); assert.equal(Sy.diff(), null); Sy.load(f); assert.ok(S.G.bh); Sy.apply(JSON.parse(d)); assert.ok(!('bh' in S.G));
 });
+test('高级设置：数值会校正，默认等于没有设置，各项真的起作用，存档后保留', async () => {
+  assert.equal(S.cleanAdj(null), null); assert.equal(S.cleanAdj({ cv: [100, 100], x: [1, 2] }), null); assert.deepEqual(S.cleanAdj({ cv: [123, 999], sup: 'x', men: [50] }), { cv: [120, 100], men: [50, 100] });
+  const run = adj => { start('uran', { adj }); const P = S.G.pool[1], m = S.divs(1).reduce((a, u) => a + S.cv(u), 0); S.G.side = 1; Sup.supplyPhase(1); const f = S.divs(1).filter(u => !u.iso).reduce((a, u) => a + u.f, 0), fr = P.freight, t0 = P.eq.t34 || 0, n0 = P.men; Sup.production(1); return { m, f, fr, tk: (P.eq.t34 || 0) - t0, mn: P.menW, adj: S.G.adj }; };
+  const a = run(null), b = run({ cv: [100, 100] }), c = run({ cv: [100, 150], sup: [100, 50], men: [100, 150], ind: [100, 50] }); assert.ok(!('adj' in S.G) || S.G.adj); assert.equal(b.adj, undefined); assert.equal(a.m, b.m); assert.equal(a.fr, b.fr);
+  assert.ok(Math.abs(c.m / a.m - 1.5) < .01); assert.ok(c.f < a.f * .65); assert.ok(Math.abs(c.fr / a.fr - .5) < .01); assert.ok(c.mn > a.mn * 1.2); assert.ok(Math.abs(c.tk / a.tk - .5) < .02);
+  Save.restore(Save.pack()); assert.deepEqual(S.G.adj.sup, [100, 50]);
+});
