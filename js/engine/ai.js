@@ -12,7 +12,7 @@ import { flow, sources } from './gap.js';
 import { aiSea } from './sea.js';
 import { aiDrop, kept } from './drop.js';
 import { attack, atkCost, canAttack, estimate, riverMul, barCost } from './combat.js';
-import { buildCost, stocked, aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.js';
+import { flush, buildCost, stocked, aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.js';
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
 import { stiff, rosters, order, prep, center, troops, strays, regroup, makeArmy } from './army.js';
@@ -442,7 +442,7 @@ function admin(s, on = () => true) {
   if (on('ld') && P.ap > 40) { const q = G.u.filter(u => u.t === 'hq' && u.s === s && !u.dead && u.lv >= 2 && u.lv < 4).map(u => [u, S.leaderOf(u)]).filter(x => x[1]).sort((a, b) => sc(a[1]) - sc(b[1]))[0]; if (q && sc(q[1]) < 20) { const L = { ...q[1] }; const n = S.mkLeader(s, null, q[1].r); for (const k of ['ini', 'adm', 'inf', 'mech', 'mor']) n[k] = Math.min(8, Math.max(n[k], L[k] + 1)); if (P.ap >= leaderCost(q[0], n)) changeLeader(q[0], n); } }
   if (on('th')) aiTheater(s);
   // 组建
-  if (on('bd') && !G.box) for (let i = 0; i < 4; i++) { const o = BUILD[s].filter(b => S.inYm(b[2], b[3], y) && buildCost(s, b[0], b[1]) <= P.ap - 25 && !['sfr', 'gs', 'sk41', 'sc41', 'sab'].includes(b[0])), K = o.filter(b => stocked(s, b[0])); if (!o.length || P.men < 120000 || P.arm < 40000 || S.divs(s).length > (s ? 420 : 260)) break; const b = rng.pick(K.length ? K : o); buildUnit(s, b[0], buildCost(s, b[0], b[1])); }
+  if (on('bd') && !G.box) for (let i = 0; i < 4; i++) { const o = BUILD[s].filter(b => S.inYm(b[2], b[3], y) && buildCost(s, b[0], b[1]) <= P.ap - 25 && !['sfr', 'gs', 'sk41', 'sc41', 'sab'].includes(b[0])), K = o.filter(b => stocked(s, b[0])); if (!o.length || P.men < 120000 || P.arm < 40000 || S.divs(s).length > (s ? 420 : 260)) break; const F = o.filter(b => flush(s, b[0])), b = rng.pick(F.length && (!K.length || rng.p(.7)) ? F : K.length ? K : o); buildUnit(s, b[0], buildCost(s, b[0], b[1])); }
   if (on('ex') && (G.box || y >= '4211' || G.human[s])) aiExpand(s, G.box ? 20 : 60);
   if (on('dig') && W[s].dig) aiDig(s, W[s].dig, D);
 }

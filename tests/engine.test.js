@@ -27,7 +27,7 @@ test('番号不重复：各剧本开局、组建之后都没有同名的部队',
 test('补给：到货少但后路通着的部队停在相称的水平，不会掉到零', () => { let a = 100, b = 0; for (let i = 0; i < 30; i++) { a = Sup.drift(a, .4); b = Sup.drift(b, .4); } assert.ok(Math.abs(a - 30) < 1 && Math.abs(b - 30) < 1); assert.equal(Sup.drift(60, 0), 23); assert.ok(Sup.drift(50, .8) > 70); for (let f = 0; f < 1; f += .05) for (let v = 0; v <= 100; v += 5) assert.ok(Sup.drift(v, f + .05) >= Sup.drift(v, f) - 1e-9, v + ' ' + f); });
 test('组建与换将扣除行政点', () => { start('barb'); const P = S.G.pool[0]; P.ap = 30; assert.equal(T.buildUnit(0, 'gs', 10), null); assert.equal(P.ap, 20); const q = S.G.u.find(u => u.t === 'hq' && u.lv === 2 && u.s === 0), l = S.mkLeader(0, null, 3); assert.equal(T.changeLeader(q, l), null); assert.equal(q.ld, l.id); assert.ok(P.ap < 20); });
 test('库存战车够用时组建更省行政点、到达即满装；库存不够时照旧', () => {
-  start('zita'); const P = S.G.pool[1], q = S.G.u.find(u => u.t === 'hq' && u.lv === 2 && u.s === 1); P.ap = 100; for (const e in P.eq) P.eq[e] = 0; assert.equal(Sup.buildCost(1, 'tc43', 22), 22);
+  start('zita'); const P = S.G.pool[1], q = S.G.u.find(u => u.t === 'hq' && u.lv === 2 && u.s === 1); P.men = 2e5; P.ap = 100; for (const e in P.eq) P.eq[e] = 0; assert.equal(Sup.buildCost(1, 'tc43', 22), 22);
   P.eq.t34 = 200; P.eq.t70 = 50; P.eq.su76 = 20; assert.equal(Sup.buildCost(1, 'tc43', 22), 17); assert.equal(Sup.buildCost(1, 'sr43', 9), 9); assert.equal(T.buildUnit(1, 'tc43', 17), null); assert.deepEqual([P.eq.t34, P.eq.t70, P.eq.su76], [40, 0, 0]);
   const r = S.G.rein.at(-1); for (let i = 0; i < 9 && !S.G.u.some(u => u.n === r.n); i++) side(); const u = S.G.u.find(u => u.n === r.n); assert.ok(u && u.el.t34 >= 150, '到达时战车满编'); assert.ok(q);
 });
@@ -328,4 +328,8 @@ test('战绩簿：好坏比较、同局只留最好一次、改过高级设置�
   assert.ok(R.better(e({ r: 0 }), e({ d: 2 }))); assert.ok(R.better(e({ d: 2 }), e())); assert.ok(R.better(e({ v: 60 }), e())); assert.ok(R.better(e({ s: 1, v: 40 }), e({ s: 1 }))); assert.ok(R.better(e({ mode: 'conq', t: 8 }), e({ mode: 'conq' }))); assert.ok(R.better(e({ mode: 'conq', r: 4, t: 20 }), e({ mode: 'conq', r: 4 })));
   let L = R.add([], e()); L = R.add(L, e({ r: 3 })); assert.equal(L.length, 1); assert.equal(L[0].r, 1); L = R.add(L, e({ r: 0 })); assert.equal(L[0].r, 0); L = R.add(L, e({ id: 'b', d: 2, r: 0, adj: 1 })); L = R.add(L, e({ id: 'c', d: 2, r: 0, net: 1 })); assert.equal(L.length, 3); assert.equal(R.best(L, () => 1).id, 'a');
   start('road', { human: [true, false] }); const w = { s: 0, p: null }; assert.ok(!Cmd.run('diff', [0], w).err); assert.ok(!Cmd.run('diff', [2], w).err); S.G.gid = 'x'; S.G.over = { r: 4, t: 9 }; const q = R.entry(S.G, 1, 33.4); assert.deepEqual([q.r, q.d, q.v, q.s], [0, 0, 33, 1]); assert.equal(R.entry(S.G, 0, 33).r, 4);
+});
+test('兵员充足：储备兵员超过 30 万时步兵师旅组建打六折，其他兵种不变，电脑会用掉闲置兵员', () => {
+  start('zita'); const P = S.G.pool[1]; P.men = Sup.MANY - 1; assert.equal(Sup.buildCost(1, 'sr43', 9), 9); P.men = Sup.MANY; assert.equal(Sup.buildCost(1, 'sr43', 9), 6); assert.equal(Sup.buildCost(0, 'gi43', 22), S.G.pool[0].men >= Sup.MANY ? 14 : 22); assert.ok(!Sup.flush(1, 'tc43')); assert.ok(!Sup.flush(1, 'spb'));
+  let n = 0; for (const seed of [7, 8, 9]) { S.newGame('zita', { seed, human: [false, false] }); T.beginSide(); side(); S.G.pool[1].men = 9e5; S.G.pool[1].ap = 150; const k = S.G.rein.length; for (const _ of A.aiTurn(1)); n += S.G.rein.slice(k).filter(r => r.toe && TOE[r.toe].sym === 'inf').length; } assert.ok(n >= 6, `组建步兵 ${n}`);
 });

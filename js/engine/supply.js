@@ -198,8 +198,11 @@ export function takeTk(s, el, dry) {
 const TKU = 40, CUT = .75;
 /** 库存战车够装备这种部队（只对战车部队而言） */
 export const stocked = (s, t) => TOE[t].tk >= TKU && !!takeTk(s, TOE[t].el, 1);
-/** 组建需要的行政点：现成战车够用时打七五折 */
-export const buildCost = (s, t, ap) => stocked(s, t) ? Math.ceil(ap * CUT) : ap;
+/** 储备兵员超过 MANY 人时，步兵师旅的组建打六折，免得兵员闲置 */
+export const MANY = 300000; const MCUT = .6;
+export const flush = (s, t) => TOE[t].sym === 'inf' && TOE[t].men >= 4000 && G.pool[s].men >= MANY;
+/** 组建需要的行政点：现成战车够用时打七五折，兵员充足时步兵打六折 */
+export const buildCost = (s, t, ap) => Math.ceil(ap * (stocked(s, t) ? CUT : flush(s, t) ? MCUT : 1));
 /** 支援营团当前的装备 */
 export const suEl = k => { const T = SU[k]; return T.up && ym() >= T.up[1] ? { [T.up[0]]: 21 } : T.el; };
 export function replacements(s) {

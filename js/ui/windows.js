@@ -10,7 +10,7 @@ import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
 import { estimate, canAttack, atkCost, riverMul, barCost } from '../engine/combat.js';
 import { digs, digLeft, DIG, DNUM } from '../engine/works.js';
-import { depotCap, prodRates, popCap, neck, stocked, buildCost, takeTk, suEl } from '../engine/supply.js';
+import { depotCap, prodRates, popCap, neck, stocked, flush, MANY, buildCost, takeTk, suEl } from '../engine/supply.js';
 import { total, indCap, dirText } from '../engine/air.js';
 import { vp, LVN, leaderCost, outlook, campEnd } from '../engine/turn.js';
 import { exposed } from '../engine/sea.js';
@@ -223,7 +223,7 @@ function rein() {
   const s = me(), P = G.pool[s], y = S.ym(); const L = G.rein.filter(r => r.s === s).sort((a, b) => a.t - b.t), by = new Map(); const nm = r => { if (r.n) return r.n; try { return S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n; } catch { return r.k; } };
   for (const r of L) (by.get(r.t) || by.set(r.t, []).get(r.t)).push(r.k?.includes('*') ? S.parseTok(r.k, r.s, new Set(), S.ym(r.t)).n.replace(/第\d+/, '新编') : nm(r));
   const B = BUILD[s].filter(b => S.inYm(b[2], b[3], y));
-  return { t: '增援与组建', w: 900, h: `${G.box ? `<p class="mu">${conq() ? '局部剧本的征服模式会持续获得少量补充部队，但不能自行组建。' : '局部剧本没有增援，也不能组建新部队。'}</p>` : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => { const c = buildCost(s, b[0], b[1]); return `<tr><td>${TOE[b[0]].n}${stocked(s, b[0]) ? ' <span class="ok" style="white-space:nowrap">战车现成</span>' : ''}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n ${c < b[1] ? 'ok' : ''}">${c}<td class="r"><button class="sm" data-a="build:${b[0]}" ${P.ap < c ? 'disabled' : ''}>组建</button></tr>`; }).join('')}</table>${B.some(b => stocked(s, b[0])) ? '<p class="mu">标着“战车现成”的编制，库存里的坦克和自行火炮够直接装备：行政点打七五折，到达时战车满编，只需补充人员。</p>' : ''}${theater(s, P)}
+  return { t: '增援与组建', w: 900, h: `${G.box ? `<p class="mu">${conq() ? '局部剧本的征服模式会持续获得少量补充部队，但不能自行组建。' : '局部剧本没有增援，也不能组建新部队。'}</p>` : `<h3 class="sec" style="margin-top:0">组建新部队　<span class="mu" style="font:13px var(--sans)">现有 ${N(Math.floor(P.ap))} 行政点，三周后到达，需要时间整补</span></h3><table><thead><tr><th>编制<th>兵种<th class="r">编制人数<th class="r">行政点<th></tr></thead>${B.map(b => { const c = buildCost(s, b[0], b[1]); return `<tr><td>${TOE[b[0]].n}${stocked(s, b[0]) ? ' <span class="ok" style="white-space:nowrap">战车现成</span>' : flush(s, b[0]) ? ' <span class="ok" style="white-space:nowrap">兵员充足</span>' : ''}<td class="mu">${SY[TOE[b[0]].sym]}<td class="r n">${nf(TOE[b[0]].men)}<td class="r n ${c < b[1] ? 'ok' : ''}">${c}<td class="r"><button class="sm" data-a="build:${b[0]}" ${P.ap < c ? 'disabled' : ''}>组建</button></tr>`; }).join('')}</table>${B.some(b => stocked(s, b[0])) ? '<p class="mu">标着“战车现成”的编制，库存里的坦克和自行火炮够直接装备：行政点打七五折，到达时战车满编，只需补充人员。</p>' : ''}${B.some(b => flush(s, b[0])) ? `<p class="mu">储备兵员超过 ${N(MANY / 1e4)} 万，步兵师旅的组建行政点打六折。</p>` : ''}${theater(s, P)}
   <h3 class="sec">预定到达</h3><table>${[...by].slice(0, 40).map(([t, l]) => `<tr><td class="n" style="white-space:nowrap;vertical-align:top">${S.iso(t)}<td>${l.map(esc).join('、')}</tr>`).join('') || '<tr><td class="mu">没有预定的增援。</tr>'}</table>`}`, f: dutyBtn() };
 }
 // ---------- 损失 ----------
