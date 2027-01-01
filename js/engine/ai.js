@@ -318,13 +318,15 @@ function* advance(s, P, pf) {
 }
 const depth = (h, D0, s) => { if (D0[h] < 900) return 0; let k = 1, f = [h]; const seen = new Set(f); while (k < 16) { const n = []; for (const x of f) for (let d = 0; d < 6; d++) { const j = M.nb[x * 6 + d]; if (j < 0 || seen.has(j)) continue; if (D0[j] < 900) return k; seen.add(j); n.push(j); } f = n; k++; } return k; };
 
+/** 是否被捅穿：至少三格受威胁的前线离本土核心不到 30 格，而且比战线中位数 dm 近 14 格以上。只看相对距离会把靠近罗马尼亚的南翼误判成突破口 */
+export const pierced = (d, dm) => d.filter(x => x < Math.min(30, dm - 14)).length >= 3;
 function* line(s, P, pf) {
   const es = 1 - s, D = fdist(s), F = X.front[s]; if (!F.length) return; const eA = influence(es, 'a', 3), oD = influence(s, 'd', 2); const Y = ym();
   // 各地段后撤深度（工事越厚越守得住，hf 为每级工事的分量）
   const back = new Map(); const g = SCEN[G.sid].goal, E = endgame(s);
   for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]) / (1 + G.fort[h] * W[s].hf); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= (E ? 3 : 8)); if (c && k && E >= .8) k = 0; else if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
-  // 一翼被捅穿、敌军已深入后方三百多公里：离本土最远的一半战线全线收缩
-  if (W[s].back && s === 0 && !G.box && (conq() || G.full) && Y > '4111') { const H = M.city.berlin.h, d = F.map(h => dist(h, H)).sort((a, b) => a - b), dm = d[d.length >> 1]; if (F.filter(h => eA[h] > 3 && dist(h, H) < dm - 14).length >= 3) for (const h of F) if (dist(h, H) > dm - 4) back.set(h, Math.max(back.get(h), W[s].back)); }
+  // 一翼被捅穿、敌军离柏林不到 750 公里，而主力还远在东面：离本土最远的一半战线全线收缩
+  if (W[s].back && s === 0 && !G.box && (conq() || G.full) && Y > '4111') { const H = M.city.berlin.h, d = F.map(h => dist(h, H)).sort((a, b) => a - b), dm = d[d.length >> 1]; if (pierced(F.filter(h => eA[h] > 3).map(h => dist(h, H)), dm)) for (const h of F) if (dist(h, H) > dm - 4) back.set(h, Math.max(back.get(h), W[s].back)); }
   // 相邻地段的后撤深度每格最多差 1，防线才接得上
   if (W[s].sm) for (const h of F.slice().sort((a, b) => back.get(a) - back.get(b))) { const k = back.get(h); for (const j of within(h, 3)) if (back.get(j) > k + dist(h, j)) back.set(j, k + dist(h, j)); }
   // 每格对应最近前线格的后撤深度，得到目标防线

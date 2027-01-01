@@ -320,3 +320,6 @@ test('征服模式：后方被捅穿时，电脑从别处抽调更多部队回�
     for (const h of within(w, 7)) if (M.land[h] && !S.at(h).length) G.own[h] = 1; const P = within(w, 6).filter(h => S.passable(h) && !S.at(h).length); L.forEach((u, i) => S.place(u, P[i * 7 % P.length])); T.endSide(); T.beginSide();
     for (const _ of A.aiTurn(0)); tr += S.divs(0).filter(u => u.tr && dist(u.tr.h, w) < 14).length; } assert.ok(tr >= 26, `调往华沙方向 ${tr}`);
 });
+test('后方被捅穿的判断：敌军逼近柏林而主力远在东面才算，南翼靠近罗马尼亚不算', () => {
+  assert.ok(A.pierced([26, 25, 27, 50], 55)); assert.ok(!A.pierced([38, 39, 40, 41], 62), '南翼'); assert.ok(!A.pierced([20, 21, 22], 30), '全线都已后退'); assert.ok(!A.pierced([25, 26], 55), '零星渗透');
+});
