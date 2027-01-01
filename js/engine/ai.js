@@ -15,7 +15,7 @@ import { attack, atkCost, canAttack, estimate, riverMul, barCost } from './comba
 import { buildCost, stocked, aiExpand, depots, field, network, supplyMap, isoCheck } from './supply.js';
 import { autoAir, relocate } from './air.js';
 import { conq, WILL } from './conquest.js';
-import { rosters, order, prep, center, troops, strays, regroup, makeArmy } from './army.js';
+import { stiff, rosters, order, prep, center, troops, strays, regroup, makeArmy } from './army.js';
 import { route } from './march.js';
 import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from './turn.js';
 
@@ -121,7 +121,7 @@ export function* runArmies(s, qs, { rest = false, ok = () => true, style = 1 } =
       const o = order(q), L = troops(q).filter(ok); if (o === 'free' || !L.length) continue; for (const u of L) done.add(u.id); ONLY = new Set(L.map(u => u.id)); GOAL = -1;
       if (o === 'ret' && !pressed(s, q.ao.L)) { yield* retire(s, L, q.ao.L); continue; }
       if (o === 'mov') { yield* march(s, L, q.ao.h); continue; } if (o === 'res') { yield* rest2(s, L); continue; }
-      if (o === 'att') { GOAL = q.ao.h; FORCE = { att: Math.min(2.1, P0.att), ex: Math.max(.6, P0.ex), wd: 5 }; if (G.wx[2] === 2) FORCE.att += .5; } else FORCE = { att: 99, ex: 0, wd: o === 'hold' ? 99 : P0.wd };
+      if (o === 'att') { GOAL = q.ao.h; FORCE = { att: Math.min(2.1, P0.att), ex: stiff(s) ? P0.ex : Math.max(.6, P0.ex), wd: 5 }; if (G.wx[2] === 2) FORCE.att += .5; } else FORCE = { att: 99, ex: 0, wd: o === 'hold' ? 99 : P0.wd };
       yield* aiTurn(s, { air: false });
     }
     FORCE = null; GOAL = -1; if (rest) { const L = S.divs(s).filter(u => !done.has(u.id) && ok(u)); if (L.length) { ONLY = new Set(L.map(u => u.id)); ONLY.rest = 1; yield* aiTurn(s, { air: false }); } }

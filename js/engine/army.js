@@ -15,6 +15,8 @@ export const ORD = {
   mov: { n: '机动', d: '全军转移到目标附近，优先使用铁路', t: 1 },
   res: { n: '休整', d: '撤到二线整补。补员加快三成半，战役准备积累最快' },
 };
+/** 1942 年 11 月以前的苏军参谋部不会组织纵深穿插，执行进攻任务时只做正面突破 */
+export const stiff = s => s === 1 && S.ym() < '4211';
 export const isArmy = q => q?.t === 'hq' && q.lv === 2 && !q.dead;
 export const armies = s => G.u.filter(q => isArmy(q) && q.s === s && q.h >= 0);
 /** 单位所属的集团军，直属方面军或统帅部时返回 null */
