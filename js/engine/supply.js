@@ -10,7 +10,7 @@ import { attrit } from './combat.js';
 import { armyOf, order } from './army.js';
 import { captured, oil } from './conquest.js';
 import { mobMul, mobStep } from './mob.js';
-import { beaches } from './sea.js';
+import { beaches, shut } from './sea.js';
 import { airFed } from './drop.js';
 
 const AZOV = new Set(['rostov', 'taganrog', 'mariupol', 'berdyansk']);
@@ -51,8 +51,8 @@ export function aiExpand(s, keep = 20) {
 export function depots(s, net = network(s)) {
   const o = new Map();
   for (const [h, d] of net) if (M.cityAt.has(h) || G.dep[s][h]) o.set(h, d);
-  for (const c of M.cities) if (c.f.includes('p') && !AZOV.has(c.id) && G.own[c.h] === s && !o.has(c.h) && S.active(c.h) && !(s === 0 && c.id === 'kronstadt')) o.set(c.h, -1);
-  for (const b of beaches(s)) if (!o.has(b.h)) o.set(b.h, -1);
+  for (const c of M.cities) if (c.f.includes('p') && !AZOV.has(c.id) && G.own[c.h] === s && !o.has(c.h) && S.active(c.h) && !(s === 0 && c.id === 'kronstadt') && !shut(c.h, s)) o.set(c.h, -1);
+  for (const b of beaches(s)) if (!o.has(b.h) && !shut(b.h, s)) o.set(b.h, -1);
   if (s === 1 && G.own[M.city.leningrad.h] === 1 && S.active(M.city.leningrad.h) && !net.has(M.city.leningrad.h)) o.set(M.city.leningrad.h, -1);
   return o;
 }

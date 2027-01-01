@@ -14,7 +14,7 @@ import { landing, BREAK } from '../engine/forecast.js';
 import { V, det, selUnits, blur } from './view.js';
 import { badge } from './counter.js';
 import { armyOf, isArmy, orderText, prep } from '../engine/army.js';
-import { SEAS, dock, boardWhy, landWhy, seaLeft, beaches, landLoss } from '../engine/sea.js';
+import { SEAS, shut, portSea, dock, boardWhy, landWhy, seaLeft, beaches, landLoss } from '../engine/sea.js';
 import { isPara, dropWhy, dropLoss, airFed, DR } from '../engine/drop.js';
 import * as Net from '../net/room.js';
 import { ready, resRange, reserves } from '../engine/reserve.js';
@@ -84,6 +84,7 @@ export function drawSide() {
   let ct = ''; // 城市与补给站：格内有我方部队时排在部队后面，手机上不用翻过去才看到部队
   if (c) { const q = G.city[c.id]; ct += `<div class="city"><div>${N(c.pop * 10 >= 1 ? wan(c.pop * 1e5) : '少量')}人口</div><div>${N(c.ind || 0)}工业</div><div>${N(vp().L.find(x => x[0].id === c.id)?.[1] || 0)}胜利点</div><div>${N(Math.round(q.d) + '%', q.d > 40 ? 'bad' : '')}损毁</div></div>`; }
   const dp = G.dep[V.me][h]; if (dp && own === V.me) ct += `<div class="acts" style="display:block;font-size:13px;color:var(--mu)">补给站　库存 ${N(nf(dp.st))} 吨　本周到货 ${N(nf(dp.in || 0))}　需求 ${N(nf(dp.dem || 0))}<div class="row" style="margin-top:5px;gap:3px">优先级 ${priBtns(dp, h)}</div>${dp.rd >= 0 ? `<div class="row" style="margin-top:5px">每周最多接收 ${N(nf(depotCap(h, V.me, dp.rd)))} 吨　${expBtn(dp, h)}</div>` : ''}${seaF(h) < 1 || G.sg?.[M.cityAt.get(h)?.id] ? `<div style="margin-top:5px" class="${seaF(h) < 1 ? 'bad' : 'am'}">孤立港口第 ${N(G.sg[M.cityAt.get(h).id])} 周，海运只能送到正常的 ${N(Math.round(seaF(h) * 100) + '%')}</div>` : ''}</div>`;
+  if (!dp && own === V.me && !G.box && portSea(h) && shut(h, V.me)) ct += '<div class="acts"><span class="am">船队被封锁在芬兰湾里，到芬兰退出战争为止，这座港口得不到海运补给，要靠铁路。</span></div>';
   if (!mine.length) s += ct;
   if (mine.length && !V.busy) {
     const us = selUnits().filter(u => u.h === h), dv = us.filter(u => u.t !== 'hq'); let b = `<button data-a="selall">全选</button>`;

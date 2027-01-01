@@ -21,7 +21,7 @@ import { fdist, evacuate, buildUnit, mergeCorps, changeLeader, leaderCost } from
 
 /** 姿态受年代限制；严峻难度下，苏军在 1941、1942 年也会穿插反击 */
 /** 可调权重，由新旧版本自动对打筛选得出：[轴心, 苏联] */
-const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1, sea: 4, evac: 1.3, para: 3, hf: .5, plug: 30, pmp: 38, gz: 3, sm: 1 };
+const BASE = { att: 1, ex: 1.4, wd: 1, pull: 6, risk: 1, cut: .9, dep: 1, en: .1, zone: .9, off: 1.1, zs: 3, share: 1, rv: .5, rel: 1, lim: 1, mop: .9, trap: .6, hunt: 0, hm: 1, rsv: 0, bo: 0, pc: .35, pm: .6, rq: .1, rh: 1, end: 1, sea: 4, evac: 1.3, para: 3, hf: .5, plug: 30, pmp: 38, gz: 3, sm: 1, back: 3, deep: .8 };
 // 苏军不计工事（hf 0）：计入后 1941、1942 年守得过稳，征服长局平均提早三十周结束
 export const W = [{ ...BASE, ex: 1, wd: .75, lim: .85, risk: 1.6, cut: 1.2, hunt: 15, dig: 4, hm: .9, rsv: 1, bo: 2 }, { ...BASE, hf: 0, ex: 2, att: .9, wd: 1.5, cut: 1.2, risk: .6, lim: .85, pull: 10, dig: 4 }];
 let ONLY = null, FORCE = null, GOAL = -1, ZN = null; // 参谋代行：只动用这些部队、强制姿态、指定目标；ZN 为主攻地段
@@ -323,6 +323,8 @@ function* line(s, P, pf) {
   // 各地段后撤深度（工事越厚越守得住，hf 为每级工事的分量）
   const back = new Map(); const g = SCEN[G.sid].goal, E = endgame(s);
   for (const h of F) { const r = eA[h] / Math.max(.6, oD[h]) / (1 + G.fort[h] * W[s].hf); let k = 0, deep = false; if (r > P.wd && eA[h] > 6) k = r > P.wd * 2.2 ? 3 : 2; if (s === 0 && Y > '4306' && k) k++; if (P.ex < .7 && Y > '4111' && r > .9) { const sh = salient(h, s); if (sh > .68) { k = Math.max(k, r > 1.6 ? 4 : 3); deep = sh > .74 || r > 1.6; } else if (sh > .61 && r > 1.3) k = Math.max(k, 2); } const c = within(h, 2).map(j => M.cityAt.get(j)).find(c => c && G.own[c.h] === s && (g ? g[c.id] || 0 : c.vp) >= (E ? 3 : 8)); if (c && k && E >= .8) k = 0; else if (c && k && !deep) k = r > P.wd * 2.5 ? 1 : 0; if (s === 1 && Y === '4106' && k > 2) k = 2; back.set(h, k); }
+  // 一翼被捅穿、敌军已深入后方三百多公里：离本土最远的一半战线全线收缩
+  if (W[s].back && s === 0 && !G.box && (conq() || G.full) && Y > '4111') { const H = M.city.berlin.h, d = F.map(h => dist(h, H)).sort((a, b) => a - b), dm = d[d.length >> 1]; if (F.filter(h => eA[h] > 3 && dist(h, H) < dm - 14).length >= 3) for (const h of F) if (dist(h, H) > dm - 4) back.set(h, Math.max(back.get(h), W[s].back)); }
   // 相邻地段的后撤深度每格最多差 1，防线才接得上
   if (W[s].sm) for (const h of F.slice().sort((a, b) => back.get(a) - back.get(b))) { const k = back.get(h); for (const j of within(h, 3)) if (back.get(j) > k + dist(h, j)) back.set(j, k + dist(h, j)); }
   // 每格对应最近前线格的后撤深度，得到目标防线
@@ -391,10 +393,12 @@ function transfer(s, mv, need, eA, oD, D) {
   const net = network(s), hole = []; for (const [h, w] of need) if (oD[h] < .9) { let k = 0; for (const x of hole) if (dist(x[1], h) < 3) k++; if (k < 1) hole.push([w + Math.min(4, eA[h] * .2) + (M.cityAt.get(h) ? 1 : 0), h]); }
   // 首都外围出现敌军而守备单薄时，优先回防
   if (!G.box) { const c = M.city[s ? 'moscow' : 'berlin'].h; if (G.own[c] === s && D[c] <= 14 && oD[c] < 7) { need.set(c, 9); hole.push([20, c]); for (const j of within(c, 2)) if (j !== c && G.own[j] === s && passable(j) && hole.length < 40) { need.set(j, 4); hole.push([12, j]); if (hole.filter(x => x[0] === 12).length >= 3) break; } } }
+  // 后方被捅穿：比战线中位数更靠近本土的缺口优先，抽调更多部队
+  let deep = 0; if (!G.box && (conq() || G.full) && W[s].deep && ym() > '4111') { const H = M.city[s ? 'moscow' : 'berlin'].h, d = X.front[s].map(h => dist(h, H)).sort((a, b) => a - b), dm = d[d.length >> 1]; for (const x of hole) { const k = dm - dist(x[1], H) - 10; if (k > 0 && eA[x[1]] > 0) { x[0] += Math.min(12, k * W[s].deep); deep++; } } }
   if (hole.length < 3) return; for (const u of mv) if (u.tr) { let b = -1, bd = 7; hole.forEach((x, i) => { const d = dist(x[1], u.tr.h); if (d < bd) { bd = d; b = i; } }); if (b >= 0) hole.splice(b, 1); }
-  hole.sort((a, b) => b[0] - a[0]); const lim = Math.min(hole.length, Math.ceil(mv.length * .06)), used = new Set();
+  hole.sort((a, b) => b[0] - a[0]); const lim = Math.min(hole.length, Math.ceil(mv.length * (deep > 2 ? .15 : .06))), used = new Set();
   const C = mv.filter(u => !u.tr && u.c !== 'F' && !u.iso && u.st === 0 && u.mp > 3 && (combatAt(u.h, s).length > 1 || nbs(u.h).some(j => combatAt(j, s).length > 1) || D[u.h] > 1)).map(u => [oD[u.h] / (2 + eA[u.h]) + (D[u.h] > 1 ? 1 : 0) + (net.has(u.h) ? .15 : 0), u]).sort((a, b) => b[0] - a[0]);
-  let n = 0; for (const [q, u] of C) { if (n >= lim || q < .4) break; if (used.has(u.h)) continue; const t = hole.map(x => [x[0] - dist(x[1], u.h) * .06, x]).sort((a, b) => b[0] - a[0])[0]; if (!t) break; if (dist(t[1][1], u.h) < 5) continue; hole.splice(hole.indexOf(t[1]), 1); u.tr = { h: t[1][1], t: G.turn }; used.add(u.h); for (const j of nbs(u.h)) used.add(j); n++; }
+  let n = 0; for (const [q, u] of C) { if (n >= lim || q < (deep > 2 ? .3 : .4)) break; if (used.has(u.h)) continue; const t = hole.map(x => [x[0] - dist(x[1], u.h) * .06, x]).sort((a, b) => b[0] - a[0])[0]; if (!t) break; if (dist(t[1][1], u.h) < 5) continue; hole.splice(hole.indexOf(t[1]), 1); u.tr = { h: t[1][1], t: G.turn }; used.add(u.h); for (const j of nbs(u.h)) used.add(j); n++; }
 }
 /** 突出部程度：半径 6 格内敌控陆地的比例，平直战线约 .5 */
 function salient(h, s) { let e = 0, n = 0; for (const j of within(h, 6)) if (passable(j)) { n++; if (G.own[j] !== s) e++; } return n > 40 ? e / n : .5; }

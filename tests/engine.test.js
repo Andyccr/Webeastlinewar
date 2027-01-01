@@ -310,3 +310,13 @@ test('局部战役的征服模式：弱势方得到有限的预备队，迫降�
   g.turn = cq; g.ev.low = [1, 0]; assert.equal(Q.conquestTick(), 4); g.turn = cq + 1; g.ev.low = [1, 0]; assert.equal(Q.conquestTick(), 3);
   const a = Q.will(1).v; g.turn = Q.tired() + 10; assert.ok(Math.abs(a - Q.will(1).v - 20) < 1.5);
 });
+test('波罗的海封锁：1941 年 10 月到芬兰退出战争期间，苏军不能从海上给芬兰湾以外的港口补给或运兵，黑海和轴心国不受影响', async () => {
+  const Sea = await import('../js/engine/sea.js'); start('blau'); const G = S.G, R = M.city.riga.h, K = M.city.sevastopol.h; G.own[R] = G.own[K] = 1;
+  assert.ok(Sea.shut(R, 1)); assert.ok(!Sea.shut(R, 0)); assert.ok(!Sea.shut(K, 1)); assert.ok(!Sea.shut(M.city.leningrad.h, 1)); assert.ok(!Sup.depots(1, new Map()).has(R)); assert.ok(Sup.depots(1, new Map()).has(K));
+  G.ev.fin = G.turn; assert.ok(!Sea.shut(R, 1)); assert.equal(Sup.depots(1, new Map()).get(R), -1); start('barb'); S.G.own[R] = 1; assert.ok(!Sea.shut(R, 1), '1941 年夏天还能运');
+});
+test('征服模式：后方被捅穿时，电脑从别处抽调更多部队回防', () => {
+  let tr = 0; for (const seed of [7, 8]) { S.newGame('uran', { seed, mode: 'conq', human: [false, false] }); T.beginSide(); side(); const G = S.G, w = M.city.warsaw.h, L = S.divs(1).filter(u => !X.zoc[0][u.h]).slice(0, 12); assert.equal(G.side, 1);
+    for (const h of within(w, 7)) if (M.land[h] && !S.at(h).length) G.own[h] = 1; const P = within(w, 6).filter(h => S.passable(h) && !S.at(h).length); L.forEach((u, i) => S.place(u, P[i * 7 % P.length])); T.endSide(); T.beginSide();
+    for (const _ of A.aiTurn(0)); tr += S.divs(0).filter(u => u.tr && dist(u.tr.h, w) < 14).length; } assert.ok(tr >= 26, `调往华沙方向 ${tr}`);
+});

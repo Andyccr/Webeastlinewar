@@ -19,9 +19,11 @@ function waters() {
 /** 港口通向哪片海，没有就是 0。河口港离海两格以内也算 */
 export function portSea(h) { const c = M.cityAt.get(h); if (!c || !c.f.includes('p')) return 0; const W = waters(); for (const j of within(h, 2)) if (W[j]) return W[j]; return 0; }
 const coast = h => { const W = waters(); for (const j of nbs(h)) if (W[j]) return W[j]; return 0; };
-/** 从 h 出海到各海洋格的航程。芬兰退出战争前，苏联舰队被封锁在芬兰湾东部 */
+/** 1941 年 10 月起，到芬兰退出战争为止，苏联船队出不了芬兰湾：列宁格勒 200 公里以外的波罗的海港口既不能进也不能出 */
+export const shut = (h, s) => s === 1 && !G.ev.fin && ym() >= '4110' && dist(h, M.city.leningrad.h) > LR && (portSea(h) || coast(h)) === 1;
+/** 从 h 出海到各海洋格的航程 */
 function sail(h, s, lim) {
-  const W = waters(), k = portSea(h) || coast(h), D = new Map(); if (k === 1 && s === 1 && !G.ev.fin) lim = Math.min(lim, 8); let f = within(h, 2).filter(j => W[j] === k); f.forEach(j => D.set(j, 1));
+  const W = waters(), k = portSea(h) || coast(h), D = new Map(); if (shut(h, s)) return D; if (k === 1 && s === 1 && !G.ev.fin) lim = Math.min(lim, 8); let f = within(h, 2).filter(j => W[j] === k); f.forEach(j => D.set(j, 1));
   for (let n = 2; n <= lim && f.length; n++) { const g = []; for (const x of f) for (const j of nbs(x)) if (W[j] === k && !D.has(j)) { D.set(j, n); g.push(j); } f = g; } return D;
 }
 /** 能上船的地方：通海的港口，或还在接收海运的滩头 */
@@ -37,7 +39,7 @@ const iced = h => M.zone[h] === 1 && G.wx[1] === 4;
 const mobile = u => u.t !== 'hq' && TOE[u.t].mob !== 'mot';
 /** 这些部队现在不能上船的原因，可以时返回 null */
 export function boardWhy(us) {
-  if (G.box) return '局部战役没有海运'; const s = us[0]?.s, h = us[0]?.h; if (!us.length || us.some(u => u.h !== h)) return '请选同一格的部队'; const k = dock(h, s); if (!k) return '只能从通海的港口或滩头上船';
+  if (G.box) return '局部战役没有海运'; const s = us[0]?.s, h = us[0]?.h; if (!us.length || us.some(u => u.h !== h)) return '请选同一格的部队'; const k = dock(h, s); if (!k) return '只能从通海的港口或滩头上船'; if (shut(h, s)) return '芬兰退出战争以前，船队被封锁在芬兰湾里，到不了这里';
   if (us.some(u => u.st === 3 || TOE[u.t]?.stat)) return '这支部队不能上船'; if (iced(h)) return '海面封冻，船队无法出港'; if (us.some(u => u.t !== 'hq' && u.mp < u.mpm * .5)) return '剩余机动力不足一半，来不及装船'; if (seaLeft(s, k) < us.reduce((a, u) => a + railCost(u), 0)) return `${SEAS[k - 1]}船队本周运力不足（需 ${us.reduce((a, u) => a + railCost(u), 0)}，余 ${Math.floor(seaLeft(s, k))}）`; return null;
 }
 /** 能登陆的原因检查，不含目标 */
