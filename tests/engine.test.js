@@ -291,3 +291,10 @@ test('高级设置：数值会校正，默认等于没有设置，各项真的�
   assert.ok(Math.abs(c.m / a.m - 1.5) < .01); assert.ok(c.f < a.f * .65); assert.ok(Math.abs(c.fr / a.fr - .5) < .01); assert.ok(c.mn > a.mn * 1.2); assert.ok(Math.abs(c.tk / a.tk - .5) < .02);
   Save.restore(Save.pack()); assert.deepEqual(S.G.adj.sup, [100, 50]);
 });
+test('完整战役：越早攻下柏林苏联的结果越好，守到最后按战线远近判定', () => {
+  for (const [sid, c] of Object.entries(SCEN).filter(x => x[1].full)) {
+    S.newGame(sid, { seed: 1, mode: 'camp' }); const G = S.G, b = M.city.berlin.h; G.side = 1; assert.ok(c.ff[0] < c.ff[1] && c.ff[1] < c.full, sid); G.own[b] = 1;
+    for (const [t, r] of [[c.ff[0], 4], [c.ff[1], 3], [c.ff[1] + 1, 2], [c.full, 2]]) { G.city.berlin.t = t; G.turn = t + 1; assert.equal(T.verdict(false), -1); G.turn = t + 2; assert.equal(T.verdict(false), r, sid + t); assert.equal(T.verdict(true), r); }
+    G.own[b] = 0; G.turn = c.full; T.fdist(0); T.fdist(1); const e = T.verdict(true); assert.equal(e, T.campEnd().r); assert.ok(e <= 2);
+  }
+});

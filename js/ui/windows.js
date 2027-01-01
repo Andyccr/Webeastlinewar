@@ -12,7 +12,7 @@ import { estimate, canAttack, atkCost, riverMul, barCost } from '../engine/comba
 import { digs, digLeft, DIG, DNUM } from '../engine/works.js';
 import { depotCap, prodRates, popCap, neck, stocked, buildCost, takeTk, suEl } from '../engine/supply.js';
 import { total, indCap, dirText } from '../engine/air.js';
-import { vp, LVN, leaderCost, outlook } from '../engine/turn.js';
+import { vp, LVN, leaderCost, outlook, campEnd } from '../engine/turn.js';
 import { exposed } from '../engine/sea.js';
 import { conq, will, keyCities, oil, captured, FALL } from '../engine/conquest.js';
 import { compare, diffText, events } from '../engine/annals.js';
@@ -59,7 +59,15 @@ const lossTxt = v => !SCEN[G.sid].los ? `城市 ${N(v.n)}` : `城市 ${N(v.n)}�
 const fallTxt = () => SCEN[G.sid].fall && !G.full ? `苏军在第 ${N(SCEN[G.sid].fall[0])} 周或更早攻克柏林并守住一周是决定性胜利，第 ${N(SCEN[G.sid].fall[1])} 周或更早是小胜，再晚是平局。` : '';
 /** 最后四周提醒：敌军会抢城，列出够得着又没有驻军的己方城市 */
 const open4 = (g, s) => { if (g.left > 4) return ''; const L = g.D.filter(x => !S.combatAt(x.c.h, s).length); return `<p>最后几周敌军会全力抢占有分的城市。${L.length ? `<span class="mu">无人驻守</span>${L.map(x => `<button class="sm" data-a="goto:${x.c.h}">${x.c.n} ${N(x.w)}</button>`).join('')}` : ''}</p>`; };
+/** 完整战役：攻下柏林的早晚对应的结果 */
+const weekEnd = t => `<span style="white-space:nowrap">${S.iso(t + 1)}</span>`;
+const campTable = () => { const [a, b] = SCEN[G.sid].ff; return `<table><thead><tr><th>什么时候攻下柏林<th class="r">结果</tr></thead><tbody>${[[`${weekEnd(a)} 之前`, '苏联大胜'], [`${weekEnd(b)} 之前`, '苏联小胜'], ['更晚，史实是 1945-05-02', '平局'], ['到最后没有攻下，但苏军离柏林不到 100 公里', '平局'], ['到最后没有攻下', '轴心小胜'], ['到最后没有攻下，战线还在 550 公里以外', '轴心大胜']].map(([x, y]) => `<tr><td>${x}<td class="r">${y}</tr>`).join('')}</tbody></table>`; };
+function campBox() {
+  const [a, b] = SCEN[G.sid].ff, d = campEnd().d, left = Math.max(0, G.T - G.turn + 1), n = b - G.turn, tx = G.own[M.city.berlin.h] === 1 ? '苏军已经进入柏林，守住一周战役就结束。' : n >= 0 ? `苏军在 ${N(weekEnd(b))} 之前攻下柏林是小胜（${N(weekEnd(a))} 之前是大胜），再晚是平局。` : '苏军现在攻下柏林是平局，轴心国守到最后就能取胜。';
+  return `<h3 class="sec" style="margin-top:0">本局目标</h3><div class="goal"><p>还剩 ${N(left)} 周，苏军战线离柏林约 ${N(d * 25)} 公里。${tx}</p></div>`;
+}
 function goalBox(s = me()) {
+  if (G.full && !conq()) return campBox();
   const g = goals(s); if (!g) return ''; const btn = L => L.map(x => `<button class="sm" data-a="goto:${x.c.h}">${x.c.n} ${N(x.w)}</button>`).join('');
   const lv = SCEN[G.sid].lv, nm = s ? ['', '小败', '平局', '小胜', '决定性胜利'] : ['决定性胜利', '小胜', '平局', '小败', ''];
   const bar = s ? [`低于 ${N(lv[3])} 分是决定性胜利`, `低于 ${N(lv[2])} 分是小胜`, `低于 ${N(lv[1])} 分是平局`] : [`${N(lv[0])} 分以上是决定性胜利`, `${N(lv[1])} 分是小胜`, `${N(lv[2])} 分是平局`];
@@ -308,7 +316,7 @@ function vic() {
   const foot = own ? `<button data-a="tomenu">返回主菜单</button>${replayBtn()}<button data-a="goconq">继续征服</button><button class="pri" data-a="close">查看地图</button>` : replayBtn(), t = own ? '战役结局' : '胜负态势'; if (st.vic === 'hist') return { t, w: 880, h: vicTabs() + annals(), f: foot }; if (st.vic === 'rev') return { t, w: 880, h: vicTabs() + review(), f: foot };
   const L = v.L.sort((a, b) => b[1] - a[1]); let h = vicTabs(); if (own) { const R = LVN[own.r], win = own.r < 2 ? 0 : own.r > 2 ? 1 : -1; h += `<div class="verd ${win === me() ? 'ok' : win < 0 ? 'am' : 'bad'}" style="font-size:36px;margin:8px 0 2px">${R}</div><p style="text-align:center" class="mu">${esc(G.name)}，战至 ${D(S.dateOf(own.t))}</p>`; }
   h += kv([['轴心国胜利点', v.a, 'ax'], ['苏联胜利点', v.s, 'so'], ['轴心国人员损失', wan(G.loss[0].men)], ['苏联人员损失', wan(G.loss[1].men)], ['剩余周数', own ? 0 : Math.max(0, G.T - G.turn + 1)]]);
-  h += G.full ? '<p>完整战役打到 1945 年 6 月。苏军占领柏林并守住一周，即告大胜。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，也立即大胜。否则按终局时战线离柏林的距离判定。</p>' : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国的胜利点判定，现在是${lossTxt(v)}。${c.los ? `战损分看双方人员损失之比：这个剧本通常是轴心国每损失 1 人，苏联损失 ${N((c.los[1] / c.los[0]).toFixed(1))} 人，比这更好就加分，更差就扣分，最多 ${N(Math.round((c.lv[0] - c.lv[3]) / 2))} 分。` : ''}${fallTxt()}${G.box ? '进攻一方提前夺下几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
+  h += G.full ? '<p>完整战役打到 1945 年 6 月，看苏军多早攻下柏林并守住一周。轴心国同时占领莫斯科、列宁格勒和斯大林格勒，立即大胜。</p>' + campTable() : `<table><thead><tr>${names.map(n => `<th>${n}`).join('')}<th>苏联大胜</tr></thead><tr>${c.lv.map((x, i) => `<td class="n" style="font-size:17px">${i ? '' : '≥ '}${i ? `${x} 至 ${c.lv[i - 1] - 1}` : x}`).join('')}<td class="n" style="font-size:17px">&lt; ${c.lv[3]}</tr></table><p class="mu">按终局时轴心国的胜利点判定，现在是${lossTxt(v)}。${c.los ? `战损分看双方人员损失之比：这个剧本通常是轴心国每损失 1 人，苏联损失 ${N((c.los[1] / c.los[0]).toFixed(1))} 人，比这更好就加分，更差就扣分，最多 ${N(Math.round((c.lv[0] - c.lv[3]) / 2))} 分。` : ''}${fallTxt()}${G.box ? '进攻一方提前夺下几乎全部目标时，战役立即结束。' : '占领柏林，或同时占领莫斯科、列宁格勒、斯大林格勒，战役会提前结束。'}</p>`;
   if (H.length) h += chart([{ n: '轴心国胜利点', c: '#e5ad43', v: H.map(x => x.v) }], tick(H), 190, G.full ? null : c.lv.map((x, i) => [x, ['轴心大胜', '轴心小胜', '平局', '苏联小胜'][i] + '线']));
   h += `<h3 class="sec">目标城市</h3><div class="two">${[0, 1].map(s => `<div><b class="${s ? 'so' : 'ax'}">${S.sname[s]}控制</b><p style="line-height:2">${L.filter(x => x[2] === s).map(x => `<button class="sm" data-a="goto:${x[0].h}" style="margin:1px">${x[0].n} ${N(x[1])}</button>`).join('')}</p></div>`).join('')}</div>`;
   h += epilogue();
