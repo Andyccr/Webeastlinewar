@@ -9,6 +9,7 @@ import { G, X } from '../engine/state.js';
 import { supplyMap, depotCap } from '../engine/supply.js';
 import { vp } from '../engine/turn.js';
 import { armies, armyOf, rosters, order, center as mid, prep, ORD } from '../engine/army.js';
+import { heat, TINT } from './tint.js';
 import { V, det, selUnits, blur } from './view.js';
 import { sprite, cvs } from './counter.js';
 import { beaches } from '../engine/sea.js';
@@ -179,19 +180,18 @@ function drawTilesAtop(c, base) { // 冬季底图只落在积雪蒙版内
 }
 let wt, wtx;
 function fort(c, i, f, hw) { const x = sx(M.cx[i]), y = sy(M.cy[i]) - hw * .44; c.strokeStyle = 'rgba(30,26,18,.9)'; c.fillStyle = '#e9dfbd'; c.lineWidth = 1; const n = Math.min(5, f), w = hw * .09; for (let k = 0; k < n; k++) { const a = x + (k - (n - 1) / 2) * w * 1.35 - w / 2; c.fillRect(a, y, w, w); c.strokeRect(a, y, w, w); } }
-const heat = t => `hsla(${Math.max(0, 120 - 120 * t)},62%,42%,.46)`;
 function drawLayer(c, L, me) {
   const k = V.layer, fill = (f) => { const B = new Map(); for (const i of L) { const q = f(i); if (q) (B.get(q) || B.set(q, []).get(q)).push(i); } for (const [q, l] of B) { c.beginPath(); for (const i of l) hexPath(c, i, 1.01); c.fillStyle = q; c.fill(); } };
   if (k === 'army') { const A = new Map(); for (const u of S.divs(me)) { const q = armyOf(u); if (q) A.set(u.h, `hsla(${q.id * 137.5 % 360},62%,58%,.5)`); } fill(i => A.get(i)); }
-  else if (k === 'sup') { supC = supC || supplyMap(me).D; fill(i => !M.land[i] || G.own[i] !== me ? null : supC[i] > 1e8 ? 'rgba(20,16,30,.62)' : heat(Math.round(Math.min(1, supC[i] / 46) * 10) / 10)); }
-  else if (k === 'chg') { chgC = chgC || [weekAgo()]; const o = chgC[0]; if (o) fill(i => !M.land[i] || o[i] === G.own[i] ? null : G.own[i] === me ? 'rgba(255,205,70,.62)' : 'rgba(214,40,24,.66)'); }
-  else if (k === 'odd') { oddC = oddC || chances(); fill(i => { const r = oddC.get(i); return r == null ? null : ['rgba(206,44,24,.5)', 'rgba(240,180,40,.62)', 'rgba(120,190,60,.68)', 'rgba(40,190,90,.78)'][grade(r)]; }); }
-  else if (k === 'dan') { const R = risks(); fill(i => { const r = R.get(i); return r == null ? null : ['rgba(60,170,90,.5)', 'rgba(240,190,50,.62)', 'rgba(232,110,30,.7)', 'rgba(205,25,20,.8)'][peril(r)]; }); }
-  else if (k === 'wx') fill(i => M.land[i] ? ['rgba(214,180,80,.28)', 'rgba(110,140,90,.36)', 'rgba(96,62,30,.55)', 'rgba(200,220,235,.42)', 'rgba(120,160,215,.58)'][G.wx[M.zone[i]]] : null);
-  else if (k === 'fort') fill(i => G.fort[i] >= 1 && (G.own[i] === me || det(i) >= 2) ? `rgba(196,120,30,${(.18 + Math.floor(G.fort[i]) * .15).toFixed(2)})` : null);
-  else if (k === 'ter') fill(i => [null, 'rgba(226,206,140,.6)', 'rgba(150,176,96,.65)', 'rgba(52,96,52,.72)', 'rgba(164,130,86,.66)', 'rgba(108,84,70,.8)', 'rgba(84,140,136,.68)', 'rgba(180,90,70,.7)', 'rgba(150,50,40,.8)', null][M.ter[i]]);
-  else if (k === 'det') fill(i => !M.land[i] || G.own[i] === me ? null : ['rgba(10,12,10,.6)', 'rgba(20,24,20,.4)', 'rgba(40,60,60,.24)', 'rgba(80,120,120,.14)', null][det(i)]);
-  else if (k === 'cv') { const A = new Map(); for (const u of S.divs()) if (u.s === me || det(u.h) >= 2) A.set(u.h, (A.get(u.h) || 0) + S.cv(u, 'd') * S.defMul(u.h)); fill(i => { const v = A.get(i); if (!v) return null; const t = Math.min(1, v / 40); return G.own[i] ? `rgba(196,50,30,${(.2 + .6 * t).toFixed(1)})` : `rgba(30,70,96,${(.2 + .6 * t).toFixed(1)})`; }); }
+  else if (k === 'sup') { supC = supC || supplyMap(me).D; fill(i => !M.land[i] || G.own[i] !== me ? null : supC[i] > 1e8 ? TINT.cut : heat(Math.round(Math.min(1, supC[i] / 46) * 10) / 10)); }
+  else if (k === 'chg') { chgC = chgC || [weekAgo()]; const o = chgC[0]; if (o) fill(i => !M.land[i] || o[i] === G.own[i] ? null : G.own[i] === me ? TINT.chg[0] : TINT.chg[1]); }
+  else if (k === 'odd') { oddC = oddC || chances(); fill(i => { const r = oddC.get(i); return r == null ? null : TINT.odd[grade(r)]; }); }
+  else if (k === 'dan') { const R = risks(); fill(i => { const r = R.get(i); return r == null ? null : TINT.dan[peril(r)]; }); }
+  else if (k === 'wx') fill(i => M.land[i] ? TINT.wx[G.wx[M.zone[i]]] : null);
+  else if (k === 'fort') fill(i => G.fort[i] >= 1 && (G.own[i] === me || det(i) >= 2) ? TINT.fort(G.fort[i]) : null);
+  else if (k === 'ter') fill(i => TINT.ter[M.ter[i]]);
+  else if (k === 'det') fill(i => !M.land[i] || G.own[i] === me ? null : TINT.det[det(i)]);
+  else if (k === 'cv') { const A = new Map(); for (const u of S.divs()) if (u.s === me || det(u.h) >= 2) A.set(u.h, (A.get(u.h) || 0) + S.cv(u, 'd') * S.defMul(u.h)); fill(i => { const v = A.get(i); if (!v) return null; const t = Math.min(1, v / 40); return TINT.cv(G.own[i], t); }); }
 }
 function drawCities(c, L, hw) {
   const Q = []; for (const i of L) { const t = M.cityAt.get(i); if (t) Q.push(t); } names = []; const V0 = V.layer === 'vp' ? new Map(vp().L.map(x => [x[0].id, x[1]])) : null, GL = SCEN[G.sid]?.goal, top = GL ? Math.max(...Object.values(GL)) : 0; Q.sort((a, b) => imp(b) + (GL?.[b.id] || 0) - imp(a) - (GL?.[a.id] || 0)); c.textAlign = 'center'; c.textBaseline = 'middle';

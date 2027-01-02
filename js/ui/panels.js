@@ -11,6 +11,7 @@ import { MISSION, STAND, dirText, total } from '../engine/air.js';
 import { vp } from '../engine/turn.js';
 import { conq, FALL } from '../engine/conquest.js';
 import { landing, BREAK } from '../engine/forecast.js';
+import { legend } from './tint.js';
 import { V, det, selUnits, blur } from './view.js';
 import { badge } from './counter.js';
 import { armyOf, isArmy, orderText, prep } from '../engine/army.js';
@@ -30,9 +31,14 @@ export const LAY = [['', '地形图'], ['sup', '补给'], ['fort', '工事'], ['
 const LMAIN = ['', 'sup', 'odd', 'dan', 'chg', 'det', 'vp']; // 常用图层，其余收在“更多”里
 const FI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15.5 15.5 21 21"/></svg>';
 export function drawRail() { $('#rail').innerHTML = WINS.map(([k, n]) => `<button data-a="win:${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>${n}</button>`).join('') + `<button class="mf" data-a="find">${FI}查找</button>`; }
-export function drawLayers() { $('#layers').classList.toggle('all', !!V.opt.lay); $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}${LMAIN.includes(k) ? '' : ' ex'}" ${i < 10 ? `title="快捷键 ${(i + 1) % 10}"` : k === 'odd' ? 'title="快捷键 O"' : k === 'dan' ? 'title="快捷键 X"' : ''}>${n}</button>`).join('') + '<button data-a="laymore" class="mo"></button>'; }
+export function drawLayers() { $('#layers').classList.toggle('all', !!V.opt.lay); $('#layers').innerHTML = `<button data-a="laytog" class="lt ${V.layer ? 'on' : ''}">图层${V.layer ? '：' + LAY.find(x => x[0] === V.layer)[1] : ''}</button>` + LAY.map(([k, n], i) => `<button data-a="layer:${k}" class="${V.layer === k ? 'on' : ''}${LMAIN.includes(k) ? '' : ' ex'}" ${i < 10 ? `title="快捷键 ${(i + 1) % 10}"` : k === 'odd' ? 'title="快捷键 O"' : k === 'dan' ? 'title="快捷键 X"' : ''}>${n}</button>`).join('') + '<button data-a="laymore" class="mo"></button>'; drawLeg(); }
 
+/** 当前图层的图例 */
+export function drawLeg() {
+  const L = V.layer ? legend(V.layer, V.me) : [], e = $('#leg'), t = L.map(([c, n, s]) => `<span>${c ? `<i class="${s || ''}" style="--c:${c}"></i>` : ''}${n}</span>`).join(''); e.hidden = !t; if (e.innerHTML !== t) e.innerHTML = t;
+}
 export function drawTop() {
+  drawLeg();
   const d = S.dateOf(G.turn), e = new Date(+d + 6 * S.DAY), v = vp(), P = G.pool[V.me], ztxt = ['中欧', '北方', '中央', '南方', '黑海'];
   $('#top').innerHTML = `<div class="ttl">东线风云</div>
   <div class="cell date">${N(`${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日至${e.getUTCMonth() === d.getUTCMonth() ? '' : e.getUTCMonth() + 1 + '月'}${e.getUTCDate()}日`)}<small>${esc(G.name)}，第 ${G.turn} 周${conq() ? '，征服模式' : `，共 ${G.T} 周`}</small></div>
