@@ -333,3 +333,8 @@ test('兵员充足：储备兵员超过 30 万时步兵师旅组建打六折，�
   start('zita'); const P = S.G.pool[1]; P.men = Sup.MANY - 1; assert.equal(Sup.buildCost(1, 'sr43', 9), 9); P.men = Sup.MANY; assert.equal(Sup.buildCost(1, 'sr43', 9), 6); assert.equal(Sup.buildCost(0, 'gi43', 22), S.G.pool[0].men >= Sup.MANY ? 14 : 22); assert.ok(!Sup.flush(1, 'tc43')); assert.ok(!Sup.flush(1, 'spb'));
   let n = 0; for (const seed of [7, 8, 9]) { S.newGame('zita', { seed, human: [false, false] }); T.beginSide(); side(); S.G.pool[1].men = 9e5; S.G.pool[1].ap = 150; const k = S.G.rein.length; for (const _ of A.aiTurn(1)); n += S.G.rein.slice(k).filter(r => r.toe && TOE[r.toe].sym === 'inf').length; } assert.ok(n >= 6, `组建步兵 ${n}`);
 });
+test('征服模式：靠近本土的地段有人守但敌众我寡时，电脑也会成批调兵增援', () => {
+  let tr = 0; for (const seed of [7, 8, 9]) { S.newGame('uran', { seed, mode: 'conq', human: [false, false] }); T.beginSide(); side(); const G = S.G, w = M.city.konigsberg.h, L = S.divs(1).filter(u => !X.zoc[0][u.h] && S.toe(u).sz <= 2).slice(0, 30), E = S.divs(0).filter(u => X.fdist[0][u.h] > 1).slice(0, 14);
+    const put = (L, P, k) => L.forEach((u, i) => S.place(u, P[i * k % P.length])), free = h => S.passable(h) && !S.at(h).length; for (const h of within(w, 5)) if (M.land[h] && !S.at(h).length) G.own[h] = 1; put(L, within(w, 4).filter(free), 7); put(E, within(w, 6).filter(h => dist(h, w) === 6 && free(h) && G.own[h] === 0), 5);
+    T.endSide(); T.beginSide(); for (const _ of A.aiTurn(0)); tr += S.divs(0).filter(u => u.tr && dist(u.tr.h, w) < 14).length; } assert.ok(tr >= 15, `调往柯尼斯堡方向 ${tr}`);
+});

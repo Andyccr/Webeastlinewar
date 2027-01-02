@@ -389,6 +389,7 @@ function* stage(s) {
     if (b < 0) continue; const f = u.h, m = moveStack([u], b, R); if (m) { n++; add(b, r); gain.clear(); yield { k: 'move', u, f, path: m.path }; }
   }
 }
+const NEAR = 36; // 900 公里
 /** 战略调动：战线出现大缺口时，从压力小的地段抽调部队，途中数周保持目标 */
 function transfer(s, mv, need, eA, oD, D) {
   for (const u of mv) if (u.tr && (G.turn > u.tr.t + 5 || dist(u.h, u.tr.h) <= 5 || u.iso)) delete u.tr;
@@ -396,7 +397,11 @@ function transfer(s, mv, need, eA, oD, D) {
   // 首都外围出现敌军而守备单薄时，优先回防
   if (!G.box) { const c = M.city[s ? 'moscow' : 'berlin'].h; if (G.own[c] === s && D[c] <= 14 && oD[c] < 7) { need.set(c, 9); hole.push([20, c]); for (const j of within(c, 2)) if (j !== c && G.own[j] === s && passable(j) && hole.length < 40) { need.set(j, 4); hole.push([12, j]); if (hole.filter(x => x[0] === 12).length >= 3) break; } } }
   // 后方被捅穿：比战线中位数更靠近本土的缺口优先，抽调更多部队
-  let deep = 0; if (!G.box && (conq() || G.full) && W[s].deep && ym() > '4111') { const H = M.city[s ? 'moscow' : 'berlin'].h, d = X.front[s].map(h => dist(h, H)).sort((a, b) => a - b), dm = d[d.length >> 1]; for (const x of hole) { const k = dm - dist(x[1], H) - 10; if (k > 0 && eA[x[1]] > 0) { x[0] += Math.min(12, k * W[s].deep); deep++; } } }
+  let deep = 0; if (!G.box && (conq() || G.full) && W[s].deep && ym() > '4111') { const H = M.city[s ? 'moscow' : 'berlin'].h, d = X.front[s].map(h => dist(h, H)).sort((a, b) => a - b), dm = d[d.length >> 1]; const near = Math.min(NEAR, dm - 10);
+    // 敌军已在本土 900 公里内而且兵力明显占优：有人守也算缺口，差得越多派得越多
+    for (const [h, w] of need) { const a = eA[h]; if (oD[h] < .9 || a < 4 || a < 1.3 * oD[h] || dist(h, H) >= near || hole.some(x => dist(x[1], h) < 3)) continue; hole.push([w + Math.min(3, a / oD[h]), h]); }
+    for (const x of hole) { const k = dm - dist(x[1], H) - 10; if (k > 0 && eA[x[1]] > 0) { x[0] += Math.min(12, k * W[s].deep); deep++; } }
+    if (deep) for (const x of hole.slice()) if (dist(x[1], H) < near && eA[x[1]] > 4) { const k = Math.min(2, Math.round(eA[x[1]] / Math.max(2, oD[x[1]]))); for (let i = 1; i <= k; i++) hole.push([x[0] - i * 2, x[1]]); } }
   if (hole.length < 3) return; for (const u of mv) if (u.tr) { let b = -1, bd = 7; hole.forEach((x, i) => { const d = dist(x[1], u.tr.h); if (d < bd) { bd = d; b = i; } }); if (b >= 0) hole.splice(b, 1); }
   hole.sort((a, b) => b[0] - a[0]); const lim = Math.min(hole.length, Math.ceil(mv.length * (deep > 2 ? .15 : .06))), used = new Set();
   const C = mv.filter(u => !u.tr && u.c !== 'F' && !u.iso && u.st === 0 && u.mp > 3 && (combatAt(u.h, s).length > 1 || nbs(u.h).some(j => combatAt(j, s).length > 1) || D[u.h] > 1)).map(u => [oD[u.h] / (2 + eA[u.h]) + (D[u.h] > 1 ? 1 : 0) + (net.has(u.h) ? .15 : 0), u]).sort((a, b) => b[0] - a[0]);
