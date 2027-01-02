@@ -1,10 +1,11 @@
 // 进攻胜算预估：地图标签、“胜算”图层与进攻窗口共用同一算法
-import { M, TER, nbs, dist, placeName } from '../engine/geo.js';
+import { M, TER, nbs, dist, within, placeName } from '../engine/geo.js';
 import { gaps } from '../engine/gap.js';
 import { SCEN } from '../data/scen.js';
 import * as S from '../engine/state.js';
 import { G, X } from '../engine/state.js';
-import { estimate, canAttack, barCost } from '../engine/combat.js';
+import { estimate, canAttack, barCost, riverMul } from '../engine/combat.js';
+import { may } from '../engine/cmd.js';
 import { dangers, ease } from '../engine/threat.js';
 import { reserves, helpCV } from '../engine/reserve.js';
 import { V, det, selUnits, blur } from './view.js';
@@ -16,7 +17,19 @@ export const foeHelp = (h, L = foeRes(h)) => helpCV(h, 1 - V.me, L.map(x => [x[0
 /** 某些部队进攻 h 的战力比（按己方掌握的敌情）。能准备进攻就按准备进攻算；谁都打不了返回 null */
 export function odds(us, h) {
   const delib = us.some(u => canAttack(u, h, true)), J = us.filter(u => canAttack(u, h, delib)), F = S.combatAt(h, 1 - V.me); if (!J.length || !F.length) return null;
-  const e = estimate(J, h, delib), k = blur(1, F[0], det(h)); const r = e.a / (e.d * k); return { r, p: chance(J, h, delib, e.a / (e.d * k + foeHelp(h)), e.a), delib, n: J.length };
+  const e = estimate(J, h, delib), k = blur(1, F[0], det(h)); const r = e.a / (e.d * k); return { r, p: sure(J, h, delib, e.a, e.d * k), delib, n: J.length };
+}
+const hd = [];
+/** 敌军前线平均有多大机会得到预备队增援、来的有多强。只用全线平均数，不透露具体位置 */
+function hidden(s) {
+  const c = hd[s]; if (c && c.G === G && c.t === G.turn && c.a === G.side) return c; let n = 0, m = 0, v = 0; for (const h of X.front[s]) if (S.combatAt(h, s).length) { n++; const L = reserves(h, s); if (L.length) { m++; v += helpCV(h, s, L) / S.defMul(h); } }
+  return hd[s] = { G, t: G.turn, a: G.side, q: m / Math.max(1, n), v: v / Math.max(1, m) };
+}
+/** 攻克的把握，并计入没侦察到的预备队：周围没看清的地方越多，碰上的可能越大。a 攻方战力，d 守军战力 */
+export function sure(us, h, delib, a, d, bar, L = foeRes(h)) {
+  const v = foeHelp(h, L), p = chance(us, h, delib, a / (d + v), a, bar); if (!G.fow || L.length) return p;
+  const Z = within(h, 4).filter(j => j !== h && M.land[j] && G.own[j] === 1 - V.me), u = Z.length ? Z.filter(j => det(j) < 2).length / Z.length : 0; if (!u) return p;
+  const H = hidden(1 - V.me), q = H.q * u; return (1 - q) * p + q * chance(us, h, delib, a / (d + H.v * S.defMul(h)), a, bar);
 }
 const bk = [];
 /** 平均每支作战部队分到多少支援部队。轮到对方行动时才会补充，所以每个行动阶段算一次 */
@@ -41,6 +54,16 @@ export function targets() {
 export function chances() {
   const o = new Map(); if (G.over || G.side !== V.me) return o; const seen = new Set();
   for (const u of S.divs(V.me)) for (const h of nbs(u.h)) { if (seen.has(h)) continue; seen.add(h); if (S.combatAt(h, 1 - V.me).length && S.active(h)) { const r = odds(around(h), h); if (r) o.set(h, r.p); } } return o;
+}
+/** 从周围部队里挑出够用的兵力：从最强的开始加，把握到 goal 就停；够不着就取把握最大的组合。返回 { us, p, delib } */
+export function force(h, goal = .9) {
+  const L = around(h).filter(u => !V.who || may(u, V.who())), dl = L.some(u => canAttack(u, h, true)), J = L.filter(u => canAttack(u, h, dl)).map(u => [S.cv(u, 'a') * riverMul(u, h), u]).sort((a, b) => b[0] - a[0] || a[1].id - b[1].id).map(x => x[1]); let o = null;
+  for (let n = 1; n <= J.length; n++) { const us = J.slice(0, n), r = odds(us, h); if (r && (!o || r.p > o.p + .005)) o = { us, p: r.p, delib: dl }; if (o && o.p >= goal) break; } return o;
+}
+/** 本周值得打的目标：把握在 min 以上，要地、被围的和把握大的在前。返回 { h, p, us, delib, F 守军, c 城市, iso } */
+export function hits(min = .6) {
+  const o = []; for (const [h, p] of chances()) { if (p < min) continue; const f = force(h); if (!f || f.p < min) continue; const F = S.combatAt(h, 1 - V.me), c = M.cityAt.get(h), iso = det(h) >= 2 && F.every(u => u.iso); o.push({ h, ...f, F, c, iso, v: f.p * 4 + (c ? 2 + Math.min(4, c.vp / 3) : 0) + (iso ? 1.5 : 0) + (M.rail[h] ? .3 : 0) }); }
+  return o.sort((a, b) => b.v - a.v);
 }
 /** 我方防线各格的险情：h → 敌我战力比乘以时期系数，按侦察到的敌情推算 */
 export const risks = () => V.risk ||= G.over ? new Map() : new Map([...dangers(V.me, h => det(h), blur)].map(([h, r]) => [h, r * ease(V.me)]));

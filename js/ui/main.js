@@ -182,6 +182,7 @@ on({
     if (q.go && S.U(q.go.id)) { await Map2.play({ k: 'move', u: S.U(q.go.id), path: q.go.path, d: 4, dur: 240 }); if (id !== run) return; }
     after(); tellCut(iso); const L = q.sel.map(S.U).filter(u => u && !u.dead && u.h >= 0), h0 = S.U(q.go?.id)?.h ?? L[0]?.h; V.sel = L.filter(u => u.h === h0).map(u => u.id); V.hex = h0 ?? h; refresh(); if (V.opt.report) open('batrep', () => W.batrep(r)); else toast(`${r.pl}：${r.win ? '攻克阵地' : '未能突破'}，我军损失 ${r.aL.men}，敌军 ${r.dL.men}`);
   },
+  hit: ([h]) => { if (!guard()) return; closeAll(); V.sel = []; V.hex = +h; Map2.center(+h, 1.8); refresh(true); W.planHit(+h); }, hitnext: () => { closeAll(); W.showHits(); },
   win: ([k]) => W.show(k), layer: ([k]) => { setLayer(k); coachTick(); }, mode: ([k]) => setMode(k), next: () => next(), undo: () => undo(),
   pick: ([id], t, e) => { const i = +id, u = S.U(i); if (!u) return; if (V.sel.includes(i)) V.sel = V.sel.filter(x => x !== i); else { const h = selUnits()[0]?.h; if (h !== u.h || (u.t === 'hq') || S.U(V.sel[0])?.t === 'hq') V.sel = []; V.sel.push(i); } V.hex = u.h; refresh(true); },
   selall: () => { V.sel = S.combatAt(V.hex, V.me).filter(u => u.st !== 3).map(u => u.id); refresh(true); },
