@@ -6,6 +6,12 @@ import { G, X } from './state.js';
 import { riverMul } from './combat.js';
 import { helpCV } from './reserve.js';
 
+/** 同样的战力比，不同时期的攻方打下来的难易不同：[1941 年 1 月起的月数, 系数]，由电脑对局统计得出 */
+const EASE = [[[6, .75], [12, 1.1], [30, 1.3], [40, 1.3], [42, 2]], [[6, 1.3], [12, .95], [24, .6], [41, .65], [44, .9]]];
+export function ease(s, y = S.ym()) {
+  const L = EASE[s], m = (y.slice(0, 2) - 41) * 12 + +y.slice(2); if (m <= L[0][0]) return L[0][1];
+  for (let i = 1; i < L.length; i++) if (m <= L[i][0]) { const [a, p] = L[i - 1], [b, q] = L[i]; return p + (q - p) * (m - a) / (b - a); } return L.at(-1)[1];
+}
 const MOB = new Set(['arm', 'mech', 'mot', 'cav']);
 /** h → 敌我战力比。see(h) 是敌情等级，est(v, u, d) 给出对敌方数值的估计；只知道有动静的敌军按普通部队计 */
 export function dangers(s, see, est) {
