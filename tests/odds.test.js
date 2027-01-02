@@ -2,10 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { loadMap } from '../js/engine/geo.js';
+import { loadMap, M } from '../js/engine/geo.js';
 import * as S from '../js/engine/state.js';
 import * as T from '../js/engine/turn.js';
 import { ease } from '../js/engine/threat.js';
+import { gaps } from '../js/engine/gap.js';
+import { aiTurn } from '../js/engine/ai.js';
+import { pack } from '../js/ui/save.js';
 import { V } from '../js/ui/view.js';
 import { chances } from '../js/ui/odds.js';
 import { legend, TINT } from '../js/ui/tint.js';
@@ -26,4 +29,14 @@ test('各图层都有图例，险情配色与四档对应', () => {
 test('险情分档按守方和年代修正', () => {
   assert.ok(ease(0, '4407') > ease(0, '4307') && ease(0, '4307') > ease(0, '4107')); assert.ok(ease(1, '4307') < ease(1, '4107'));
   assert.equal(ease(0, '4107'), .75 + .35 / 6); assert.equal(ease(1, '4505'), .9);
+});
+test('敌军远离铁路时防线缺口变少，推算不改动状态', () => {
+  const run = cut => {
+    let n = 0; for (const seed of [3, 4, 5]) {
+      const G = S.newGame('bagr', { seed, human: [false, false] }); for (let i = 0; i < 5; i++) { T.beginSide(); for (const _ of aiTurn(G.side)); T.endSide(); } T.beginSide(); T.fdist(0); T.fdist(1);
+      if (cut) for (let h = 0; h < M.N; h++) if (G.own[h] === 1 && G.rail[h] <= 0) G.rail[h] = 1;
+      const net = S.X.net1, a = pack(); n += gaps(0, () => true, () => 1, 99).reduce((x, z) => x + z.d, 0); assert.equal(S.X.net1, net); assert.equal(pack(), a);
+    } return n;
+  };
+  const a = run(false), b = run(true); assert.ok(a > 0 && b < a * .8, `${a} ${b}`);
 });
